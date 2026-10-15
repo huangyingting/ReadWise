@@ -1,9 +1,8 @@
 /**
  * Shared `better-sqlite3` access for the translation lab / production batch
- * script. Provider-dbs are always opened READ-ONLY (matches the existing
- * repo convention in `scripts/difficulty-eval.ts` and `sample.ts` — these
- * are ingestion source databases, never mutated by scripts) — writes always
- * go to a separate output database (see `store.ts`).
+ * script. The lab and `translate-articles.ts` open provider-dbs READ-ONLY
+ * and write to separate stores. The explicitly writable `provider-worker.ts`
+ * uses these helpers to fill existing provider-db `Translation` tables.
  */
 import { createRequire } from "node:module";
 

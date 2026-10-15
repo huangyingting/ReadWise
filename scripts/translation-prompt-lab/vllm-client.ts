@@ -5,6 +5,7 @@
  * retries/budgets/ledger for the *production* AI features; this lab is an
  * offline experimentation tool with its own tiny transport.
  */
+import { setTimeout as sleep } from "node:timers/promises";
 
 export type ChatMessage = { role: "system" | "user" | "assistant"; content: string };
 
@@ -17,6 +18,7 @@ export type VllmClientOptions = {
   maxTokens?: number;
   /** Request timeout in ms. */
   timeoutMs?: number;
+  signal?: AbortSignal;
   /**
    * Qwen3-family "thinking" mode. Defaults to `false`: translation and
    * judging are deterministic transformation tasks that don't benefit from
@@ -66,7 +68,10 @@ export async function chatComplete(
 ): Promise<ChatCompletionResult> {
   const baseUrl = options.baseUrl ?? DEFAULT_BASE_URL;
   const model = options.model ?? DEFAULT_MODEL;
-  const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const timeoutMs = options.timeoutMs ?? Number(process.env.VLLM_TIMEOUT_MS ?? DEFAULT_TIMEOUT_MS);
+  if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 2_147_483_647) {
+    throw new Error("Invalid vLLM request timeout");
+  }
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -82,7 +87,9 @@ export async function chatComplete(
         max_tokens: options.maxTokens ?? 3072,
         chat_template_kwargs: { enable_thinking: options.enableThinking ?? false },
       }),
-      signal: controller.signal,
+      signal: options.signal
+        ? AbortSignal.any([controller.signal, options.signal])
+        : controller.signal,
     });
     if (!response.ok) {
       throw new VllmClientError(
@@ -134,12 +141,14 @@ export async function chatCompleteWithRetry(
 ): Promise<ChatCompletionResult> {
   let lastError: unknown;
   for (let attempt = 1; attempt <= attempts; attempt++) {
+    options.signal?.throwIfAborted();
     try {
       return await chatComplete(messages, options);
     } catch (err) {
       lastError = err;
+      options.signal?.throwIfAborted();
       if (attempt < attempts) {
-        await new Promise((resolve) => setTimeout(resolve, 500 * attempt));
+        await sleep(500 * attempt, undefined, { signal: options.signal });
       }
     }
   }

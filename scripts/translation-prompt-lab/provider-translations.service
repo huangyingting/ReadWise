@@ -1,0 +1,27 @@
+[Unit]
+Description=ReadWise missing provider article translations
+Wants=network-online.target vllm.service
+After=network-online.target vllm.service
+Conflicts=krea2pipe.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=@USER@
+WorkingDirectory=@REPO_ROOT@
+Environment=VLLM_BASE_URL=http://127.0.0.1:8000/v1
+Environment=VLLM_MODEL=@VLLM_MODEL@
+Environment=VLLM_TIMEOUT_MS=600000
+ExecStart=@NODE_BIN@ --experimental-strip-types --no-warnings --import @REPO_ROOT@/scripts/register-ts.mjs @REPO_ROOT@/scripts/translation-prompt-lab/provider-worker.ts
+Restart=on-failure
+RestartSec=30
+TimeoutStopSec=150
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=@REPO_ROOT@/prisma/provider-dbs
+
+[Install]
+WantedBy=multi-user.target

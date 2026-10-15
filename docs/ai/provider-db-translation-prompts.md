@@ -1,22 +1,24 @@
 ---
 type: "reference"
 status: "current"
-last_updated: "2026-07-22"
-description: "Category-aware Simplified Chinese translation prompts for prisma/provider-dbs articles: the offline prompt lab, evaluation methodology, and current recommendation. Prompts only — no batch translation has been run against provider-dbs yet."
+last_updated: "2026-10-15"
+description: "Category-aware Simplified Chinese translation prompts, offline batch translation, and a resumable vLLM-backed service for missing provider-db translations."
 ---
 
-# Provider-DB translation prompt lab
+# Provider-DB translation
 
 This documents the **offline experiment** used to pick Simplified Chinese
 (zh-CN) translation prompts for articles stored in `prisma/provider-dbs/*.db`,
 targeting a locally hosted `Qwen/Qwen3.6-27B` served by vLLM
 (`http://localhost:8000/v1`, OpenAI-compatible).
 
-**Scope note:** this is a prompt-selection exercise only. The lab scripts
-never write to `prisma/provider-dbs/*.db` or any application database — they
-read a sample of articles, translate the sample, and score the result. A
-batch job that actually persists provider-db translations is a separate,
-not-yet-built follow-up.
+The prompt-selection lab reads a sample of articles, translates the sample,
+and scores the result without changing provider databases.
+`translate-articles.ts` also keeps provider databases read-only and saves
+title/body translations to separate `prisma/provider-db-translations` stores.
+The explicitly writable `provider-worker.ts` service instead fills missing
+`Translation` rows in `prisma/provider-dbs/*.db`; it never changes English
+article titles or bodies.
 
 ## Why category-aware prompts
 
@@ -50,6 +52,8 @@ scripts/translation-prompt-lab/
   sample.ts         samples article excerpts from provider-dbs
   translate.ts      runs prompt variants against the sample via vLLM
   evaluate.ts       heuristics + LLM-judge scoring, aggregated per variant
+  translate-articles.ts  batch title/body translation to separate SQLite stores
+  provider-worker.ts     resumable missing-body translation directly into provider-dbs
 ```
 
 ```bash
@@ -147,10 +151,10 @@ either prompt.
 `recommendedPrompt(profile)` / `recommendedPromptForCategory(category)`,
 currently pointing at the specialized prompt for every profile
 (`news/v2-specialized`, `technical/v2-specialized`,
-`narrative/v3-specialized`, `sports/v2-specialized`). A future batch
-translation script should import from there rather than re-deriving prompts.
+`narrative/v3-specialized`, `sports/v2-specialized`). Both batch translators
+reuse these prompts rather than re-deriving them.
 
-**Before trusting this for a real batch run:** re-run
+**For new prompt/model deployments:** re-run
 `translation-lab:sample` with a larger `--per-category` (10+) across more
 provider dbs, and treat variant deltas smaller than roughly one point on the
 1–5 judge scale as noise at the current sample sizes and `temperature: 0.3`
@@ -159,12 +163,100 @@ code-switching fix are the two conclusions with the strongest evidence; the
 news/technical/sports "specialized ≥ baseline" conclusion is a reasonable
 default, not yet a statistically established result.
 
+## Continuous provider translation service
+
+`provider-worker.ts` translates articles without a `zh-CN` row in their
+provider database's `Translation` table. It discovers all provider `.db`
+files by default, reads at most 64 articles per batch, and translates up to
+32 articles concurrently. It checks both vLLM `/health` and the configured
+model in `/v1/models` before inference, including between batches.
+The systemd unit sets `VLLM_TIMEOUT_MS=600000` (ten minutes per model request)
+so long indivisible HTML blocks can finish; other lab runs retain the
+two-minute default unless explicitly configured.
+
+```bash
+VLLM_BASE_URL=http://127.0.0.1:8000/v1 \
+VLLM_MODEL='your-served-model-id' \
+VLLM_TIMEOUT_MS=600000 \
+npm run translate-providers
+
+# Restrict a manual run or tune its bounded throughput.
+npm run translate-providers -- --db new-yorker --concurrency 8 --batch-size 32
+```
+
+Results are written immediately to the existing `Translation` table, with
+the served model ID and millisecond timestamps matching Prisma's SQLite
+representation. Each insert atomically verifies that the source title/body
+still matches the inference input and preserves any concurrently created
+translation. Existing translations are skipped, so restarting resumes from
+database state without re-translating completed work. The worker does not
+create standalone translation databases or translate titles: the destination
+schema stores body translations only.
+
+The worker accepts unflagged results and results flagged **only** for
+`suspicious-untranslated-block`, matching the operator-approved QA policy.
+Other QA failures remain untranslated and are retried; the service never
+automatically deletes articles. Failed rows do not block later pages.
+After a pass, remaining work is retried after 60 seconds. Provider outages
+return the worker to readiness polling. The worker exits successfully only
+when no untranslated articles remain, or when explicitly stopped; permanent
+failures remain visible through controlled error codes and aggregate counts
+rather than being counted as completed.
+
+Logs contain provider names, counts, and fixed error/QA codes, never prompts,
+article text, titles, or translations. SIGTERM aborts readiness waits and
+in-flight requests; already committed translations remain durable.
+
+### systemd installation
+
+The template is
+[`scripts/translation-prompt-lab/provider-translations.service`](../../scripts/translation-prompt-lab/provider-translations.service).
+Render its placeholders for the checkout, Node 24 executable, service user,
+and **actual model ID returned by vLLM**:
+
+```bash
+MODEL='your-served-model-id'
+sed \
+  -e "s|@USER@|$(id -un)|g" \
+  -e "s|@REPO_ROOT@|$(pwd)|g" \
+  -e "s|@NODE_BIN@|$(command -v node)|g" \
+  -e "s|@VLLM_MODEL@|$MODEL|g" \
+  scripts/translation-prompt-lab/provider-translations.service \
+  | sudo tee /etc/systemd/system/readwise-provider-translations.service >/dev/null
+
+# Recover vLLM after failures and prevent simultaneous GPU model services.
+sudo install -d /etc/systemd/system/vllm.service.d
+sudo install -m 644 scripts/translation-prompt-lab/vllm-translations.conf \
+  /etc/systemd/system/vllm.service.d/readwise-translations.conf
+sudo systemctl daemon-reload
+
+# Do not run both GPU model services concurrently.
+sudo systemctl disable --now krea2pipe.service
+sudo systemctl enable --now vllm.service
+sudo systemctl enable --now readwise-provider-translations.service
+
+systemctl status readwise-provider-translations.service --no-pager
+sudo journalctl -u readwise-provider-translations.service -n 30 --no-pager
+```
+
+The worker starts vLLM as a dependency, waits for model readiness rather than
+merely for systemd's active state, restarts after process-level failures, and
+does not restart after successful completion. The unit permits writes only
+inside the provider database directory. The vLLM drop-in retries model-server
+failures and makes vLLM mutually exclusive with Krea. Stop the worker with
+`sudo systemctl stop readwise-provider-translations.service`; stop vLLM too
+before starting Krea again.
+
+The service updates **local** provider databases only. Existing Azure
+`provider-dbs` blobs remain point-in-time snapshots and must be refreshed
+separately when desired.
+
 ## Related documents
 
 - [`ai/prompts.md`](./prompts.md) — the production prompt registry
   (`src/lib/ai/prompts/`) that this lab deliberately does not touch; provider-db
-  batch translation is an offline concern with its own local model, not a
-  registered production feature (yet).
+  translation is an offline concern with its own local model, not a
+  registered application AI feature.
 - [`ai/evaluations.md`](./evaluations.md) — the production offline/live AI
   evaluation harness (`scripts/eval.ts`, `evals/*.json`), which this lab
   mirrors in spirit (heuristics + judged samples) but runs independently

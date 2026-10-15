@@ -186,6 +186,7 @@ async function translateMarkedBatch(
   blocks: ArticleBlock[],
   systemPrompt: string,
   temperature: number,
+  signal?: AbortSignal,
 ): Promise<string[] | null> {
   const nonEmpty = blocks.filter((b) => b.text.length > 0);
   if (nonEmpty.length === 0) return blocks.map(() => "");
@@ -197,6 +198,7 @@ async function translateMarkedBatch(
   const result = await chatCompleteWithRetry(messages, {
     temperature,
     maxTokens: outputTokenBudget(input.length, nonEmpty.length),
+    signal,
   });
   if (result.finishReason === "length") return null;
   const parsed = parseMarkedResponse(result.text, nonEmpty.length);
@@ -227,6 +229,7 @@ async function translateSingleBlock(
   block: ArticleBlock,
   systemPrompt: string,
   temperature: number,
+  signal?: AbortSignal,
 ): Promise<{ text: string; suspicious: boolean }> {
   if (!block.text) return { text: "", suspicious: false };
   const baseBudget = outputTokenBudget(block.text.length, 1);
@@ -241,7 +244,7 @@ async function translateSingleBlock(
       { role: "system", content: systemPrompt + " " + CONTENT_ISOLATION_NOTICE },
       { role: "user", content: wrapUntrustedContent(block.text, "article", 200_000) },
     ],
-    { temperature, maxTokens: baseBudget },
+    { temperature, maxTokens: baseBudget, signal },
   );
   if (result.finishReason === "length") {
     result = await chatCompleteWithRetry(
@@ -249,7 +252,7 @@ async function translateSingleBlock(
         { role: "system", content: systemPrompt + " " + CONTENT_ISOLATION_NOTICE },
         { role: "user", content: wrapUntrustedContent(block.text, "article", 200_000) },
       ],
-      { temperature, maxTokens: baseBudget * 2 },
+      { temperature, maxTokens: baseBudget * 2, signal },
     );
   }
   if (result.finishReason === "length") {
@@ -280,9 +283,10 @@ async function translateBatchWithRepair(
   blocks: ArticleBlock[],
   systemPrompt: string,
   temperature: number,
+  signal?: AbortSignal,
 ): Promise<BlockTranslationOutcome> {
   for (let attempt = 0; attempt < 2; attempt++) {
-    const result = await translateMarkedBatch(blocks, systemPrompt, temperature);
+    const result = await translateMarkedBatch(blocks, systemPrompt, temperature, signal);
     if (result) return { translations: result, repaired: false, suspiciousBlockCount: 0 };
   }
   // Repair path: translate each block individually — slower but guaranteed
@@ -290,7 +294,7 @@ async function translateBatchWithRepair(
   const translations: string[] = [];
   let suspiciousBlockCount = 0;
   for (const block of blocks) {
-    const { text, suspicious } = await translateSingleBlock(block, systemPrompt, temperature);
+    const { text, suspicious } = await translateSingleBlock(block, systemPrompt, temperature, signal);
     translations.push(text);
     if (suspicious) suspiciousBlockCount++;
   }
@@ -368,7 +372,7 @@ export type ArticleTranslationResult = {
 export async function translateArticleBlocks(
   html: string,
   systemPrompt: string,
-  options: { maxInputTokens?: number; temperature?: number } = {},
+  options: { maxInputTokens?: number; temperature?: number; signal?: AbortSignal } = {},
 ): Promise<ArticleTranslationResult> {
   const sanitized = sanitizeArticleHtml(html);
   const blocks = splitArticleBlocks(sanitized);
@@ -380,10 +384,12 @@ export async function translateArticleBlocks(
   let repairedChunkCount = 0;
   let suspiciousBlockCount = 0;
   for (const batch of batches) {
+    options.signal?.throwIfAborted();
     const { translations, repaired, suspiciousBlockCount: batchSuspicious } = await translateBatchWithRepair(
       batch,
       systemPrompt,
       temperature,
+      options.signal,
     );
     if (repaired) repairedChunkCount++;
     suspiciousBlockCount += batchSuspicious;

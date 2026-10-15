@@ -1,7 +1,7 @@
 ---
 type: "index"
 status: "current"
-last_updated: "2026-10-10"
+last_updated: "2026-10-15"
 description: "Maps durable subsystem documentation for the current ReadWise codebase. Keeps docs flat by subsystem and links feature docs, ADRs, runbooks, generated catalogs, and governance references."
 ---
 
@@ -56,7 +56,7 @@ flowchart LR
 | [`ai/safety.md`](./ai/safety.md) | Structured output validation, moderation, provider error normalization, and safe fallbacks. |
 | [`ai/evaluations.md`](./ai/evaluations.md) | Offline/live AI evaluation harness and datasets. |
 | [`ai/governance-ledger.md`](./ai/governance-ledger.md) | AI invocation ledger, budgets/quotas, usage summaries, cost estimates, and privacy boundaries. |
-| [`ai/provider-db-translation-prompts.md`](./ai/provider-db-translation-prompts.md) | Offline prompt lab for category-aware Simplified Chinese translation of `prisma/provider-dbs` articles via local vLLM: category→profile mapping, prompt variants, heuristic + LLM-judge evaluation methodology, and current recommendation. |
+| [`ai/provider-db-translation-prompts.md`](./ai/provider-db-translation-prompts.md) | Category-aware Simplified Chinese translation via local vLLM: prompt lab, separate-store batch translation, and the resumable systemd worker that fills missing provider-db translations. |
 
 ### Analytics
 

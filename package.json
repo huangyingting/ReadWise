@@ -30,6 +30,7 @@
     "translation-lab:evaluate": "npm run node-ts -- scripts/translation-prompt-lab/evaluate.ts",
     "translation-lab:bench-concurrency": "npm run node-ts -- scripts/translation-prompt-lab/bench-concurrency.ts",
     "translate-articles": "npm run node-ts -- scripts/translation-prompt-lab/translate-articles.ts",
+    "translate-providers": "npm run node-ts -- scripts/translation-prompt-lab/provider-worker.ts",
     "difficulty:eval": "node --experimental-strip-types --import ./scripts/register-ts.mjs --no-warnings scripts/difficulty-eval.ts",
     "db:migrate": "prisma migrate deploy && prisma generate",
     "db:reset": "prisma migrate reset --force --skip-seed && prisma generate",
