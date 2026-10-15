@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { copyFileSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { test } from "node:test";
 import { openReadOnly, openReadWrite } from "../scripts/translation-prompt-lab/db";
 import {
@@ -63,6 +64,133 @@ const readyFetch: typeof fetch = async (input) =>
   String(input).endsWith("/models")
     ? Response.json({ data: [{ id: "fixture-model" }] })
     : new Response(null, { status: 200 });
+
+test("worker starts eight articles across providers without waiting for a blocked first provider", async (t) => {
+  const { file, options } = fixture(t);
+  const secondFile = join(options.providerDir, "z-provider.db");
+  copyFileSync(file, secondFile);
+  const first = openReadWrite(file);
+  first.prepare("DELETE FROM Article WHERE id='c'").run();
+  first.close();
+  const second = openReadWrite(secondFile);
+  for (const id of ["d", "e", "f", "g", "h"]) {
+    second.prepare("INSERT INTO Article VALUES (?,?,?,?)").run(
+      id, "Private fixture title", SOURCE, "science",
+    );
+  }
+  second.close();
+  t.mock.method(console, "log", () => undefined);
+  const controller = new AbortController();
+  let started = 0;
+  let signalAllStarted: () => void = () => undefined;
+  const allStarted = new Promise<void>((resolve) => { signalAllStarted = resolve; });
+  const pending = runProviderWorker(
+    { ...options, concurrency: 8, batchSize: 8, signal: controller.signal },
+    {
+      fetch: readyFetch,
+      sleep: async () => undefined,
+      translate: async (_html, _prompt, request) => {
+        started++;
+        if (started === 8) signalAllStarted();
+        await sleep(60_000, undefined, { signal: request?.signal });
+        return result();
+      },
+    },
+  );
+  try {
+    const filled = await Promise.race([
+      allStarted.then(() => true),
+      sleep(500).then(() => false),
+    ]);
+    assert.equal(filled, true, `Only ${started} of eight article jobs started`);
+  } finally {
+    controller.abort();
+    await pending;
+  }
+});
+
+test("worker refills available slots beyond the first batch while one article remains blocked", async (t) => {
+  const { file, options } = fixture(t);
+  const db = openReadWrite(file);
+  for (let index = 0; index < 14; index++) {
+    db.prepare("INSERT INTO Article VALUES (?,?,?,?)").run(
+      `d${String(index).padStart(2, "0")}`, "Private fixture title", SOURCE, "science",
+    );
+  }
+  db.close();
+  t.mock.method(console, "log", () => undefined);
+  const controller = new AbortController();
+  let started = 0;
+  let signalAllStarted: () => void = () => undefined;
+  const allStarted = new Promise<void>((resolve) => { signalAllStarted = resolve; });
+  const pending = runProviderWorker(
+    { ...options, concurrency: 8, batchSize: 8, signal: controller.signal },
+    {
+      fetch: readyFetch,
+      sleep: async () => undefined,
+      translate: async (_html, _prompt, request) => {
+        started++;
+        if (started === 16) signalAllStarted();
+        if (started === 1) await sleep(60_000, undefined, { signal: request?.signal });
+        return result();
+      },
+    },
+  );
+  try {
+    const filled = await Promise.race([
+      allStarted.then(() => true),
+      sleep(500).then(() => false),
+    ]);
+    assert.equal(filled, true, `Only ${started} of sixteen article jobs started`);
+  } finally {
+    controller.abort();
+    await pending;
+  }
+});
+
+test("worker rotates providers even when the buffer holds only one article", async (t) => {
+  const { file, options } = fixture(t);
+  const secondFile = join(options.providerDir, "z-provider.db");
+  copyFileSync(file, secondFile);
+  const first = openReadWrite(file);
+  for (let index = 0; index < 14; index++) {
+    first.prepare("INSERT INTO Article VALUES (?,?,?,?)").run(
+      `d${String(index).padStart(2, "0")}`, "Private fixture title", SOURCE, "science",
+    );
+  }
+  first.close();
+  const secondSource = "<p>Second provider private English fixture.</p>";
+  const second = openReadWrite(secondFile);
+  second.prepare("UPDATE Article SET content=?").run(secondSource);
+  second.close();
+  t.mock.method(console, "log", () => undefined);
+  const controller = new AbortController();
+  const started: string[] = [];
+  let signalAllStarted: () => void = () => undefined;
+  const allStarted = new Promise<void>((resolve) => { signalAllStarted = resolve; });
+  const pending = runProviderWorker(
+    { ...options, concurrency: 8, batchSize: 1, signal: controller.signal },
+    {
+      fetch: readyFetch,
+      sleep: async () => undefined,
+      translate: async (html, _prompt, request) => {
+        started.push(html);
+        if (started.length === 8) signalAllStarted();
+        await sleep(60_000, undefined, { signal: request?.signal });
+        return result();
+      },
+    },
+  );
+  try {
+    await Promise.race([allStarted, sleep(500)]);
+    assert.equal(started.length, 8);
+    assert.equal(started[0], SOURCE);
+    assert.equal(started[1], secondSource);
+  } finally {
+    controller.abort();
+    await pending;
+  }
+});
 
 test("worker pages only missing translations, preserves articles and existing caches, and resumes idempotently", async (t) => {
   const { file, options } = fixture(t);

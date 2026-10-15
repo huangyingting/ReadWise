@@ -3,7 +3,7 @@ import { readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { openReadOnly, openReadWrite, type SqliteDatabase } from "./db";
+import { openReadOnly, openReadWrite, type SqliteDatabase, type SqliteStatement } from "./db";
 import { mapWithConcurrency } from "./concurrency";
 import { translateArticleBlocks } from "./html-blocks";
 import { recommendedPromptForCategory } from "./prompts";
@@ -96,7 +96,7 @@ export async function waitForVllm(
   options.signal.throwIfAborted();
 }
 
-function persistTranslation(
+export function persistTranslation(
   db: SqliteDatabase,
   row: ArticleRow,
   content: string,
@@ -110,6 +110,43 @@ function persistTranslation(
      ON CONFLICT(articleId,targetLang) DO NOTHING`,
   ).run(randomUUID(), content, model, now, now, row.id, row.title, row.content);
   return result.changes === 1;
+}
+
+type ProviderCursor = {
+  provider: string;
+  db: SqliteDatabase;
+  cursor: string | null;
+  exhausted: boolean;
+  first: SqliteStatement;
+  after: SqliteStatement;
+};
+
+function* pendingArticles(sources: ProviderCursor[], options: ProviderWorkerOptions) {
+  let nextSource = 0;
+  let remainingSources = sources.length;
+  while (!options.signal.aborted) {
+    const batch: Array<{ source: ProviderCursor; row: ArticleRow }> = [];
+    while (batch.length < options.batchSize && remainingSources > 0) {
+      const source = sources[nextSource]!;
+      nextSource = (nextSource + 1) % sources.length;
+      if (source.exhausted) continue;
+      const row = (source.cursor === null
+        ? source.first.get()
+        : source.after.get(source.cursor)) as ArticleRow | undefined;
+      if (!row) {
+        source.exhausted = true;
+        remainingSources--;
+        continue;
+      }
+      source.cursor = row.id;
+      batch.push({ source, row });
+    }
+    if (!batch.length) return;
+    for (const item of batch) {
+      if (options.signal.aborted) return;
+      yield item;
+    }
+  }
 }
 
 export async function runProviderWorker(
@@ -128,70 +165,87 @@ export async function runProviderWorker(
     console.log(`provider_translation_pass remaining=${before}`);
     if (before === 0) return { translated, remaining: 0 };
     await waitForVllm(options, deps);
-    for (const name of providerFiles(options)) {
-      if (options.signal.aborted) break;
-      const provider = name.slice(0, -3);
-      const db = openReadWrite(join(options.providerDir, name));
-      try {
+    const sources: ProviderCursor[] = [];
+    const opened: SqliteDatabase[] = [];
+    let completed = 0;
+    let failed = 0;
+    let deferred = 0;
+    let settled = 0;
+    let readiness = Promise.resolve();
+    try {
+      for (const name of providerFiles(options)) {
+        const db = openReadWrite(join(options.providerDir, name));
+        opened.push(db);
+        const source: ProviderCursor = {
+          provider: name.slice(0, -3), db, cursor: null, exhausted: false,
+          first: db.prepare(
+            `SELECT a.id,a.title,a.content,a.category FROM Article a
+             WHERE NOT EXISTS (
+               SELECT 1 FROM Translation t WHERE t.articleId=a.id AND t.targetLang='zh-CN'
+             ) ORDER BY a.id LIMIT 1`,
+          ),
+          after: db.prepare(
+            `SELECT a.id,a.title,a.content,a.category FROM Article a
+             WHERE a.id > ? AND NOT EXISTS (
+               SELECT 1 FROM Translation t WHERE t.articleId=a.id AND t.targetLang='zh-CN'
+             ) ORDER BY a.id LIMIT 1`,
+          ),
+        };
+        sources.push(source);
         db.pragma("foreign_keys = ON");
         db.pragma("busy_timeout = 30000");
-        let cursor: string | null = null;
-        while (!options.signal.aborted) {
-          const cursorFilter = cursor === null ? "" : "a.id > ? AND";
-          const rows = db.prepare(
-            `SELECT a.id,a.title,a.content,a.category FROM Article a
-             WHERE ${cursorFilter} NOT EXISTS (
-               SELECT 1 FROM Translation t WHERE t.articleId=a.id AND t.targetLang='zh-CN'
-             )
-             ORDER BY a.id LIMIT ?`,
-          ).all(...(cursor === null ? [] : [cursor]), options.batchSize) as ArticleRow[];
-          if (!rows.length) break;
-          await waitForVllm(options, deps);
-          cursor = rows.at(-1)!.id;
-          let completed = 0;
-          let failed = 0;
-          let deferred = 0;
-          await mapWithConcurrency(rows, options.concurrency, async (row) => {
+      }
+      await mapWithConcurrency(
+        pendingArticles(sources, options),
+        options.concurrency,
+        async ({ source, row }, index) => {
+          if (options.signal.aborted) return;
+          if (index % options.batchSize === 0) readiness = waitForVllm(options, deps);
+          await readiness;
+          let result;
+          try {
+            result = await deps.translate(
+              row.content,
+              recommendedPromptForCategory(row.category).systemPrompt,
+              { temperature: 0.2, signal: options.signal },
+            );
+          } catch (error) {
             if (options.signal.aborted) return;
-            let result;
-            try {
-              result = await deps.translate(
-                row.content,
-                recommendedPromptForCategory(row.category).systemPrompt,
-                { temperature: 0.2, signal: options.signal },
-              );
-            } catch (error) {
-              if (options.signal.aborted) return;
-              failed++;
-              console.warn(
-                `provider_translation_failed provider=${provider} code=${persistedTranslationErrorCode(error)}`,
-              );
-              return;
-            }
-            if (options.signal.aborted) return;
-            const flags = qaFlags(result.content, row.content.length, result.sourceBlockCount);
-            if (result.suspiciousBlockCount > 0) flags.push("suspicious-untranslated-block");
-            if (flags.some((flag) => flag !== "suspicious-untranslated-block")) {
-              deferred++;
-              console.warn(`provider_translation_qa_deferred provider=${provider} flags=${flags.join(",")}`);
-              return;
-            }
-            if (persistTranslation(db, row, result.content, options.model)) {
-              completed++;
-              translated++;
-            } else {
-              deferred++;
-              console.warn(`provider_translation_write_skipped provider=${provider}`);
-            }
-          });
+            failed++;
+            console.warn(
+              `provider_translation_failed provider=${source.provider} code=${persistedTranslationErrorCode(error)}`,
+            );
+            return;
+          }
+          if (options.signal.aborted) return;
+          const flags = qaFlags(result.content, row.content.length, result.sourceBlockCount);
+          if (result.suspiciousBlockCount > 0) flags.push("suspicious-untranslated-block");
+          if (flags.some((flag) => flag !== "suspicious-untranslated-block")) {
+            deferred++;
+            console.warn(
+              `provider_translation_qa_deferred provider=${source.provider} flags=${flags.join(",")}`,
+            );
+            return;
+          }
+          if (persistTranslation(source.db, row, result.content, options.model)) {
+            completed++;
+            translated++;
+          } else {
+            deferred++;
+            console.warn(`provider_translation_write_skipped provider=${source.provider}`);
+          }
+        },
+        () => {
+          settled++;
+          if (settled % Math.min(options.batchSize, options.concurrency) !== 0) return;
           console.log(
-            `provider_translation_batch provider=${provider} selected=${rows.length} ` +
+            `provider_translation_progress processed=${settled} ` +
             `translated=${completed} failed=${failed} deferred=${deferred} totalTranslated=${translated}`,
           );
-        }
-      } finally {
-        db.close();
-      }
+        },
+      );
+    } finally {
+      for (const db of opened) db.close();
     }
     if (options.signal.aborted) break;
     const remaining = countRemaining(options);
@@ -208,7 +262,7 @@ export async function runProviderWorker(
 export async function main(): Promise<number> {
   const argv = process.argv.slice(2);
   if (parseFlag(argv, "--help", "-h")) {
-    console.log("Usage: provider-worker.ts [--db provider] [--concurrency 32] [--batch-size 64]");
+    console.log("Usage: provider-worker.ts [--db provider] [--concurrency 8] [--batch-size 64]");
     return 0;
   }
   const valueFlags = new Set(["--db", "--concurrency", "--batch-size"]);
@@ -225,7 +279,7 @@ export async function main(): Promise<number> {
     provider: parseString(argv, "--db") ?? undefined,
     baseUrl: process.env.VLLM_BASE_URL ?? "http://127.0.0.1:8000/v1",
     model: process.env.VLLM_MODEL ?? "Qwen/Qwen3.6-27B",
-    concurrency: parsePositiveInt(argv, "--concurrency", 32),
+    concurrency: parsePositiveInt(argv, "--concurrency", 8),
     batchSize: parsePositiveInt(argv, "--batch-size", 64),
     retryDelayMs: 60_000,
     signal: controller.signal,

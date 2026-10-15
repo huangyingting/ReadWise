@@ -167,9 +167,12 @@ default, not yet a statistically established result.
 
 `provider-worker.ts` translates articles without a `zh-CN` row in their
 provider database's `Translation` table. It discovers all provider `.db`
-files by default, reads at most 64 articles per batch, and translates up to
-32 articles concurrently. It checks both vLLM `/health` and the configured
-model in `/v1/models` before inference, including between batches.
+files by default, buffers at most 64 queued articles, and translates up to
+eight articles concurrently across providers. A round-robin iterator feeds
+one continuously refilled pool: a slow provider or article does not hold up
+other providers or later batches. Article-body buffering is bounded by the
+queue plus in-flight jobs. It checks both vLLM `/health` and the configured
+model in `/v1/models` before inference, including at queue-batch boundaries.
 The systemd unit sets `VLLM_TIMEOUT_MS=600000` (ten minutes per model request)
 so long indivisible HTML blocks can finish; other lab runs retain the
 two-minute default unless explicitly configured.
@@ -250,6 +253,33 @@ before starting Krea again.
 The service updates **local** provider databases only. Existing Azure
 `provider-dbs` blobs remain point-in-time snapshots and must be refreshed
 separately when desired.
+
+### Concurrency measurement
+
+On 2026-10-15, the current
+`orcarouter/Qwen3.8-27B-Uncensored-FP8` deployment on an A100 80GB translated
+the same eight complete articles from two providers using the real worker,
+Reader-aligned block translation, QA gates, and SQLite persistence.
+The sample contained 48,847 Reader-text characters and 408 blocks, with
+5,026–7,573 characters per article; it excludes unusually large articles.
+Runs used concurrency levels 1, 8, 8, 1 to reduce warm-cache order bias.
+Sequential runs took 266.7 and 263.3 seconds; concurrent runs took 68.3 and
+68.4 seconds: **3.88 times faster** on mean wall time, increasing throughput
+from about 1.81 to 7.02 articles/minute. All eight
+outputs persisted in each run, with zero request errors, QA rejections,
+paragraph-count mismatches, or block repairs. vLLM actually reached eight
+running requests; brief backend queueing (up to three requests) was observed.
+No GPU out-of-memory errors or model-service restarts occurred during these
+runs. The eight useful concurrent outputs were then source-guarded into the
+original provider databases; disposable benchmark databases were removed.
+These are bounded-sample measurements, not a full-backlog completion estimate.
+
+Historical July session logs measured **chunk-sized requests** on
+`Qwen/Qwen3.6-27B-FP8`: concurrency eight reached 224 completion tokens/sec,
+32 reached 681, and 64 plateaued near 661, all without errors. The current
+worker reuses category prompts, Reader alignment/repair, and bounded
+continuous concurrency, but those older chunk benchmarks do not establish
+the optimal full-article concurrency for the current model.
 
 ## Related documents
 

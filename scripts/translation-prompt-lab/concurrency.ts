@@ -8,25 +8,28 @@
  * `onSettled` to observe completion order (e.g. for progress logging).
  */
 export async function mapWithConcurrency<T, R>(
-  items: readonly T[],
+  items: Iterable<T>,
   concurrency: number,
   worker: (item: T, index: number) => Promise<R>,
   onSettled?: (result: R, item: T, index: number) => void,
 ): Promise<R[]> {
   const limit = Math.max(1, Math.floor(concurrency));
-  const results: R[] = new Array(items.length);
+  const results: R[] = [];
+  const iterator = items[Symbol.iterator]();
   let next = 0;
 
   async function runWorker(): Promise<void> {
     while (true) {
+      const item = iterator.next();
+      if (item.done) return;
       const index = next++;
-      if (index >= items.length) return;
-      const result = await worker(items[index]!, index);
+      const result = await worker(item.value, index);
       results[index] = result;
-      onSettled?.(result, items[index]!, index);
+      onSettled?.(result, item.value, index);
     }
   }
 
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, runWorker));
+  const workers = Array.isArray(items) ? Math.min(limit, items.length) : limit;
+  await Promise.all(Array.from({ length: workers }, runWorker));
   return results;
 }
