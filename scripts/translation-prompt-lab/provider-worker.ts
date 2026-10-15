@@ -262,7 +262,7 @@ export async function runProviderWorker(
 export async function main(): Promise<number> {
   const argv = process.argv.slice(2);
   if (parseFlag(argv, "--help", "-h")) {
-    console.log("Usage: provider-worker.ts [--db provider] [--concurrency 8] [--batch-size 64]");
+    console.log("Usage: provider-worker.ts [--db provider] [--concurrency 16] [--batch-size 64]");
     return 0;
   }
   const valueFlags = new Set(["--db", "--concurrency", "--batch-size"]);
@@ -279,7 +279,7 @@ export async function main(): Promise<number> {
     provider: parseString(argv, "--db") ?? undefined,
     baseUrl: process.env.VLLM_BASE_URL ?? "http://127.0.0.1:8000/v1",
     model: process.env.VLLM_MODEL ?? "Qwen/Qwen3.6-27B",
-    concurrency: parsePositiveInt(argv, "--concurrency", 8),
+    concurrency: parsePositiveInt(argv, "--concurrency", 16),
     batchSize: parsePositiveInt(argv, "--batch-size", 64),
     retryDelayMs: 60_000,
     signal: controller.signal,

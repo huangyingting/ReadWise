@@ -168,7 +168,7 @@ default, not yet a statistically established result.
 `provider-worker.ts` translates articles without a `zh-CN` row in their
 provider database's `Translation` table. It discovers all provider `.db`
 files by default, buffers at most 64 queued articles, and translates up to
-eight articles concurrently across providers. A round-robin iterator feeds
+16 articles concurrently across providers. A round-robin iterator feeds
 one continuously refilled pool: a slow provider or article does not hold up
 other providers or later batches. Article-body buffering is bounded by the
 queue plus in-flight jobs. It checks both vLLM `/health` and the configured
@@ -273,6 +273,20 @@ No GPU out-of-memory errors or model-service restarts occurred during these
 runs. The eight useful concurrent outputs were then source-guarded into the
 original provider databases; disposable benchmark databases were removed.
 These are bounded-sample measurements, not a full-backlog completion estimate.
+
+A follow-up comparison used a new sample of 16 complete articles from the
+same two providers (104,045 Reader-text characters, 407 blocks,
+5,143–7,923 characters per article), with concurrency levels 8, 16, 16, 8.
+Eight-way runs took 89.3 and 80.5 seconds; 16-way runs took 56.0 and
+54.7 seconds. Mean wall time improved from 84.9 to 55.3 seconds, a
+**1.54 times throughput improvement** (11.30 versus 17.35 articles/minute).
+Every run persisted all 16 outputs with zero request errors, QA rejections,
+paragraph mismatches, retries, or block repairs. vLLM reached 16 running
+requests; brief queueing peaked at 12. The service therefore uses 16 slots.
+All 16 useful outputs were source-guarded into the provider databases, and
+temporary benchmark databases were removed. Different sample sizes and
+articles mean absolute throughput should not be compared with the earlier
+eight-article experiment as though it were a controlled comparison.
 
 Historical July session logs measured **chunk-sized requests** on
 `Qwen/Qwen3.6-27B-FP8`: concurrency eight reached 224 completion tokens/sec,
