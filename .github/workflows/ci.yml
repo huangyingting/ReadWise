@@ -641,7 +641,8 @@ jobs:
     name: Mobile app (iOS Simulator build)
     if: github.event_name != 'pull_request'
     needs: mobile
-    runs-on: macos-15
+    # Expo SDK 58 native modules need Swift 6.2, which ships with Xcode 26.
+    runs-on: macos-26
     timeout-minutes: 60
 
     defaults:
@@ -664,6 +665,11 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+
+      - name: Select Xcode 26
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
+          xcodebuild -version
 
       - name: Generate the Xcode project
         run: npx expo prebuild --platform ios --no-install

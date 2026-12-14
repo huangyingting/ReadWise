@@ -268,7 +268,7 @@ npm audit --omit=dev --audit-level=high
 ```
 
 The **Mobile iOS build** job compiles the native iOS app, which needs macOS and
-Xcode, so it runs on a `macos-15` runner after the mobile job passes. It builds
+Xcode, so it runs on a `macos-26` runner (Xcode 26) after the mobile job passes. It builds
 an unsigned Release app for the iOS Simulator (no Apple account) and uploads it
 as the `readwise-ios-simulator` artifact (`ReadWise.app`, zipped, kept 14 days).
 Like E2E it skips pull requests, because macOS runner minutes are expensive.
