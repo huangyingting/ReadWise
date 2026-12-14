@@ -7,8 +7,8 @@ description: "How the Expo iOS/Android app is built: code map, password and brow
 
 # ReadWise mobile app
 
-`apps/mobile` (the `@readwise/mobile` workspace) is an Expo SDK 58 app (React
-Native 0.88, Expo Router, TanStack Query) for learners on iOS and Android. It
+`apps/mobile` (the `@readwise/mobile` workspace) is an Expo SDK 59 app (React
+Native 0.89, Expo Router, TanStack Query) for learners on iOS and Android. It
 talks to the server only through the typed `/api/v1` contract in
 `packages/contracts`; see the [API v1 reference](../platform/api-v1.md),
 [ADR-0011](../architecture/0011-api-first-platform-and-mobile-clients.md), and
