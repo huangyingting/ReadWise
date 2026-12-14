@@ -56,12 +56,12 @@ Analytics (the product event stream) does not own or intermediate these facts.
 
 | Reporting fact | Owning domain | Module |
 |---|---|---|
-| Assignment completion, quiz scores, per-student progress | Access & Tenancy | `src/lib/analytics/tenant.ts` |
-| Learner reading progress, vocabulary, streaks | Learning | `src/lib/analytics/learner.ts` |
-| Platform-wide article library and member activity counts | Article Library / Admin | `src/lib/analytics/admin.ts` |
-| AI feature cost, volume, latency, and fallback data | AI | `src/lib/ai/usage-summary.ts` |
-| Content-processing job health (step timelines, failure rates) | Operations | `src/lib/processing/state.ts` |
-| Product analytics funnel / activation / retention events | Analytics | `src/lib/analytics/queries/` |
+| Assignment completion, quiz scores, per-student progress | Access & Tenancy | `apps/web/src/lib/analytics/tenant.ts` |
+| Learner reading progress, vocabulary, streaks | Learning | `apps/web/src/lib/analytics/learner.ts` |
+| Platform-wide article library and member activity counts | Article Library / Admin | `apps/web/src/lib/analytics/admin.ts` |
+| AI feature cost, volume, latency, and fallback data | AI | `apps/web/src/lib/ai/usage-summary.ts` |
+| Content-processing job health (step timelines, failure rates) | Operations | `apps/web/src/lib/processing/state.ts` |
+| Product analytics funnel / activation / retention events | Analytics | `apps/web/src/lib/analytics/queries/` |
 
 Admin dashboards **compose** these read models but do not own the underlying fact
 tables or retention rules of each domain.
@@ -70,7 +70,7 @@ tables or retention rules of each domain.
 
 ## 3. Visibility matrix — who sees what
 
-The enforced visibility rules live in `src/lib/analytics/tenant.ts`
+The enforced visibility rules live in `apps/web/src/lib/analytics/tenant.ts`
 (`analyticsAccessFor`, `learnerDataAccess`, `viewerRoleForClassroom`).
 
 ### 3.1 Analytics viewer roles
@@ -129,7 +129,7 @@ Enforcement path:
 
 Learners access their own assignment progress via the classroom membership and
 assignments API (`/assignments`), not via the classroom analytics endpoint.
-`getLearnerAnalytics(userId)` in `src/lib/analytics/learner.ts` is always
+`getLearnerAnalytics(userId)` in `apps/web/src/lib/analytics/learner.ts` is always
 scoped to a single `userId` — it never returns cross-user data.
 
 ---
@@ -141,7 +141,7 @@ scoped to a single `userId` — it never returns cross-user data.
 All classroom aggregates (`completionRate`, `averageQuizScore`, `perAssignment`)
 are computed over the full enrolled cohort for the classroom. The aggregation
 functions (`aggregateClassroom`, `redactIndividualData`) in
-`src/lib/analytics/tenant.ts` are **pure** — they take raw rows and return
+`apps/web/src/lib/analytics/tenant.ts` are **pure** — they take raw rows and return
 numbers, with no network calls, so they can be unit-tested without a database.
 
 ### 4.2 Gap — no minimum-cohort (k-anonymity) threshold
@@ -234,8 +234,8 @@ AI subsystem, not by Analytics or Access & Tenancy.
 
 | Invariant | Enforced by |
 |---|---|
-| Org admins never receive named per-student rows | `redactIndividualData` in `src/lib/analytics/tenant.ts` |
-| Learners cannot query classroom analytics endpoints | 403 gate in `src/app/api/v1/classrooms/[id]/analytics/route.ts` |
+| Org admins never receive named per-student rows | `redactIndividualData` in `apps/web/src/lib/analytics/tenant.ts` |
+| Learners cannot query classroom analytics endpoints | 403 gate in `apps/web/src/app/api/v1/classrooms/[id]/analytics/route.ts` |
 | Cross-classroom/org data never mixed in one response | Membership check + `aggregateClassroom` student-set filter |
 | Deleted learners removed from future aggregates | Cascade-delete on `AssignmentCompletion` |
 | Product events never contain PII or content | `sanitizeEventProperties` drops sensitive keys at write time |

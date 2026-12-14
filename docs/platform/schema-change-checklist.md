@@ -31,16 +31,16 @@ flowchart TD
 
 ## 1. Parity and migration hygiene
 
-- [ ] **Schema parity** — `npm run schema:check-parity` exits 0. Both
-  `prisma/schema.prisma` (SQLite) and `prisma/postgresql/schema.prisma`
+- [ ] **Schema parity** — `npm run schema:check-parity -w @readwise/web` exits 0. Both
+  `apps/web/prisma/schema.prisma` (SQLite) and `apps/web/prisma/postgresql/schema.prisma`
   (PostgreSQL) are byte-identical except for the `provider` line.
 - [ ] **Migration parity** — new migration directories exist in both
-  `prisma/migrations/` and `prisma/postgresql/migrations/` with matching
+  `apps/web/prisma/migrations/` and `apps/web/prisma/postgresql/migrations/` with matching
   timestamped names.
 - [ ] **All four artefacts committed together** — both schema files and both
   migration SQL files land in the same commit.
 - [ ] **Parity script passes** — `npm test` (unit + parity) and, where
-  possible, `npm run test:db` (PostgreSQL integration) are green.
+  possible, `npm run test:db -w @readwise/web` (PostgreSQL integration) are green.
 
 ---
 
@@ -58,7 +58,7 @@ for the full definition of each class.
 - [ ] **Log/metadata safety determined** — confirm whether each new field may
   appear in structured logs, analytics metadata, audit records, or error
   context. If not, add the field name or key pattern to
-  `src/lib/security/redaction.ts` (or document why an existing catch-all
+  `apps/web/src/lib/security/redaction.ts` (or document why an existing catch-all
   already covers it).
 
 ---
@@ -67,7 +67,7 @@ for the full definition of each class.
 
 - [ ] **Export decision made** — confirm whether the new model or field should
   appear in the `exportUserData` bundle
-  (`src/lib/account-lifecycle/account-commands.ts`).
+  (`apps/web/src/lib/account-lifecycle/account-commands.ts`).
   - If **yes** → add the field to the export query and note it in the
     [data-lifecycle matrix](../security/data-lifecycle-matrix.md).
   - If **no** → document the reason (e.g. "operational — not user-owned",
@@ -135,7 +135,7 @@ for the full definition of each class.
 ## 7. Seed, tests, and indexes
 
 - [ ] **Seed data updated** — if new non-nullable fields or required relations
-  are added, `scripts/seed.ts` and any test factories are updated.
+  are added, `apps/web/scripts/seed.ts` and any test factories are updated.
 - [ ] **Indexes present** — every column used in `WHERE`, `ORDER BY`, or
   `@@unique` across API or worker queries has an explicit `@@index` or
   `@unique` in the schema.
@@ -166,9 +166,9 @@ Paste the following block into pull-request descriptions for any schema change:
 ```markdown
 ### Schema-change checklist
 
-<!-- Complete only if this PR touches prisma/schema.prisma or migrations. -->
+<!-- Complete only if this PR touches apps/web/prisma/schema.prisma or migrations. -->
 
-- [ ] Parity — `npm run schema:check-parity` exits 0
+- [ ] Parity — `npm run schema:check-parity -w @readwise/web` exits 0
 - [ ] Migration artefacts committed for both SQLite and PostgreSQL
 - [ ] Data classification assigned for each new model/field
 - [ ] Log/metadata safety confirmed; redaction.ts updated if needed
@@ -193,6 +193,6 @@ Paste the following block into pull-request descriptions for any schema change:
 | [`docs/ai/governance-ledger.md`](../ai/governance-ledger.md) | AI invocation ledger privacy rules |
 | [`docs/security/overview.md`](../security/overview.md) | Security redaction policy (§5) |
 | [`docs/access/multi-tenancy.md`](../access/multi-tenancy.md) | Multi-tenancy deletion rules |
-| `src/lib/security/redaction.ts` | Runtime log/metadata redaction implementation |
-| `src/lib/account-lifecycle/account-commands.ts` | `exportUserData` and `deleteUser` implementations |
+| `apps/web/src/lib/security/redaction.ts` | Runtime log/metadata redaction implementation |
+| `apps/web/src/lib/account-lifecycle/account-commands.ts` | `exportUserData` and `deleteUser` implementations |
 

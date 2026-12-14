@@ -21,7 +21,7 @@ flowchart TD
 ```
 ## Overview
 
-`src/lib/scraper/quality.ts` provides `checkContentQuality(article)`, which scores
+`apps/web/src/lib/scraper/quality.ts` provides `checkContentQuality(article)`, which scores
 a `ScrapedArticle` against a battery of named signals after extraction (but
 before persistence in `saveDraftArticle`).  The result is logged — never
 stored or exposed to users — and the pipeline acts on the composite grade.
@@ -128,7 +128,7 @@ Inspect `failedChecks` in the log entry.
 ### 3. Reproduce with a fixture
 
 Copy the raw HTML from the failing URL into an inline fixture in
-`tests/scraper-quality-checks.test.ts` (or a provider-specific test) and
+`apps/web/tests/scraper-quality-checks.test.ts` (or a provider-specific test) and
 assert the expected grade.  Keep the fixture synthetic — replace real article
 text with placeholder words.
 
@@ -136,11 +136,11 @@ text with placeholder words.
 
 - **Selector drift** (empty body, low word count): update the provider's
   `cleanup.dropSelectors` / `cleanup.dropClassKeywords` in
-  `src/lib/scraper/providers/`.
+  `apps/web/src/lib/scraper/providers/`.
 - **Paywall capture**: add the subscription URL pattern to the provider's
   `articleUrlFilter` to reject gated URLs during discovery.
 - **Encoding issues**: check `Content-Type` / `charset` response headers and
-  confirm `fetchHtml` decodes them correctly (`src/lib/scraper/fetch.ts`).
+  confirm `fetchHtml` decodes them correctly (`apps/web/src/lib/scraper/fetch.ts`).
 - **Index page match**: tighten the provider's `articleUrlPattern` to exclude
   section/category pages.
 
@@ -170,10 +170,10 @@ See `docs/content/content-policy.md` for the governance workflow.
 
 ## Adding new quality checks
 
-1. Add the check in `src/lib/scraper/quality.ts` following the existing pattern
+1. Add the check in `apps/web/src/lib/scraper/quality.ts` following the existing pattern
    (signal name, threshold constant, deduction value).
 2. Export the threshold constant so tests can reference it.
-3. Add a passing and a failing test in `tests/scraper-quality-checks.test.ts`.
+3. Add a passing and a failing test in `apps/web/tests/scraper-quality-checks.test.ts`.
 4. Update the tables in this document.
 
 ---
@@ -182,8 +182,8 @@ See `docs/content/content-policy.md` for the governance workflow.
 
 | File | Purpose |
 |------|---------|
-| `src/lib/scraper/quality.ts` | Quality checker implementation |
-| `tests/scraper-quality-checks.test.ts` | Drift-triage fixture tests |
-| `src/lib/scraper/index.ts` | Wiring: `scrapeAndSave` calls `checkContentQuality` |
+| `apps/web/src/lib/scraper/quality.ts` | Quality checker implementation |
+| `apps/web/tests/scraper-quality-checks.test.ts` | Drift-triage fixture tests |
+| `apps/web/src/lib/scraper/index.ts` | Wiring: `scrapeAndSave` calls `checkContentQuality` |
 | `docs/content/scrapers.md` | Provider guide and extraction pipeline reference |
 

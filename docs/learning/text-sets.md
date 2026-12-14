@@ -27,12 +27,12 @@ flowchart TD
 | Area | Code | Purpose |
 | --- | --- | --- |
 | Data | `TextSet`, `TextSetItem`, `Assignment.textSetId` (Prisma) | Set metadata and visibility; ordered items with guiding notes; unit link on assignments. |
-| Domain | `src/lib/classroom/text-sets.ts` | Authorization, list/detail, create/update/delete/duplicate, assign, unit rollups, org-scoped article search, assignable classrooms. |
-| API glue | `src/lib/classroom/text-set-schemas.ts`, `src/lib/classroom/text-set-audit.ts` | Body schemas, failure → status mapping, request-scoped audit rows. |
+| Domain | `apps/web/src/lib/classroom/text-sets.ts` | Authorization, list/detail, create/update/delete/duplicate, assign, unit rollups, org-scoped article search, assignable classrooms. |
+| API glue | `apps/web/src/lib/classroom/text-set-schemas.ts`, `apps/web/src/lib/classroom/text-set-audit.ts` | Body schemas, failure → status mapping, request-scoped audit rows. |
 | API | `/api/v1/text-sets`, `/api/v1/text-sets/[id]`, `/[id]/duplicate`, `/[id]/assign`, `/api/v1/text-sets/article-options` | See below. |
 | Teacher UI | `/teacher/text-sets` (Created by me / Shared at my organization), `/teacher/text-sets/new`, `/teacher/text-sets/[id]`; `TextSetEditor`, `TextSetActions` | Author, reorder, share, duplicate, delete, assign. |
 | Classroom UI | `TextSetUnitsCard` on `/teacher/classrooms/[id]` | Unit-level progress. |
-| Student UI | `groupAssignmentsByTextSet` in `src/lib/classroom/student-reads.ts`, `/assignments` | Readings grouped as a unit with the essential question and "N of M done". |
+| Student UI | `groupAssignmentsByTextSet` in `apps/web/src/lib/classroom/student-reads.ts`, `/assignments` | Readings grouped as a unit with the essential question and "N of M done". |
 
 ## Authorization
 
@@ -103,7 +103,7 @@ manage shared sets). They are not part of the personal-data export
 
 | Test | Coverage |
 | --- | --- |
-| `tests/db/text-sets.test.ts` | PostgreSQL: authoring rules, visibility and cross-org isolation, edit/duplicate/delete permissions, assignment and rollups, cascades, article search, audit rows. |
-| `tests/text-set-routes.test.ts` | Route auth, validation, status mapping, audit wiring. |
-| `tests/classroom-student-reads.test.ts` | Unit grouping and ordering. |
-| `e2e/text-sets.spec.ts` | Build/share/assign in the UI, colleague vs other-org access, unit rollup, student unit view. |
+| `apps/web/tests/db/text-sets.test.ts` | PostgreSQL: authoring rules, visibility and cross-org isolation, edit/duplicate/delete permissions, assignment and rollups, cascades, article search, audit rows. |
+| `apps/web/tests/text-set-routes.test.ts` | Route auth, validation, status mapping, audit wiring. |
+| `apps/web/tests/classroom-student-reads.test.ts` | Unit grouping and ordering. |
+| `apps/web/e2e/text-sets.spec.ts` | Build/share/assign in the UI, colleague vs other-org access, unit rollup, student unit view. |

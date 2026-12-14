@@ -145,9 +145,9 @@ User report submissions are audited under `user.content_report`.
 
 ## Connection to Existing Governance Workflows
 
-- Content **takedown** after resolving a report → see `src/lib/article-library/takedown.ts` and `POST /api/v1/admin/articles/:id/takedown`.
-- Content **quality review** → see `src/lib/article-library/review.ts` and `POST /api/v1/admin/articles/:id/review`.
-- **Audit log** → see `src/lib/security/audit.ts`.
+- Content **takedown** after resolving a report → see `apps/web/src/lib/article-library/takedown.ts` and `POST /api/v1/admin/articles/:id/takedown`.
+- Content **quality review** → see `apps/web/src/lib/article-library/review.ts` and `POST /api/v1/admin/articles/:id/review`.
+- **Audit log** → see `apps/web/src/lib/security/audit.ts`.
 
 ---
 

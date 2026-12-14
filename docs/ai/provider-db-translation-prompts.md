@@ -2,18 +2,18 @@
 type: "reference"
 status: "current"
 last_updated: "2026-07-22"
-description: "Category-aware Simplified Chinese translation prompts for prisma/provider-dbs articles: the offline prompt lab, evaluation methodology, and current recommendation. Prompts only — no batch translation has been run against provider-dbs yet."
+description: "Category-aware Simplified Chinese translation prompts for apps/web/prisma/provider-dbs articles: the offline prompt lab, evaluation methodology, and current recommendation. Prompts only — no batch translation has been run against provider-dbs yet."
 ---
 
 # Provider-DB translation prompt lab
 
 This documents the **offline experiment** used to pick Simplified Chinese
-(zh-CN) translation prompts for articles stored in `prisma/provider-dbs/*.db`,
+(zh-CN) translation prompts for articles stored in `apps/web/prisma/provider-dbs/*.db`,
 targeting a locally hosted `Qwen/Qwen3.6-27B` served by vLLM
 (`http://localhost:8000/v1`, OpenAI-compatible).
 
 **Scope note:** this is a prompt-selection exercise only. The lab scripts
-never write to `prisma/provider-dbs/*.db` or any application database — they
+never write to `apps/web/prisma/provider-dbs/*.db` or any application database — they
 read a sample of articles, translate the sample, and score the result. A
 batch job that actually persists provider-db translations is a separate,
 not-yet-built follow-up.
@@ -36,14 +36,14 @@ these registers:
   literal word order.
 - **Sports** (`sports`) has its own terminology and energetic tone.
 
-`scripts/translation-prompt-lab/categories.ts` maps all 14 categories onto
+`apps/web/scripts/translation-prompt-lab/categories.ts` maps all 14 categories onto
 these four **profiles**, and `prompts.ts` holds one or more candidate prompts
 per profile.
 
 ## Lab pipeline
 
 ```
-scripts/translation-prompt-lab/
+apps/web/scripts/translation-prompt-lab/
   categories.ts    category → profile mapping
   prompts.ts       candidate prompts per profile + recommendedPrompt()
   vllm-client.ts    minimal OpenAI-compatible client for the local vLLM server
@@ -53,9 +53,9 @@ scripts/translation-prompt-lab/
 ```
 
 ```bash
-npm run translation-lab:sample -- --per-category 1 --max-chars 1800 --db new-yorker
-npm run translation-lab:translate -- --variants all
-npm run translation-lab:evaluate
+npm run translation-lab:sample -w @readwise/web -- --per-category 1 --max-chars 1800 --db new-yorker
+npm run translation-lab:translate -w @readwise/web -- --variants all
+npm run translation-lab:evaluate -w @readwise/web
 ```
 
 All three write their working data (article text, translations, per-sample
@@ -63,7 +63,7 @@ judge output) to `.translation-lab/` at the repo root, which is **gitignored
 and must never be committed** — it contains copyrighted provider article
 text. Console output from every script is aggregate-only (counts, timings,
 scores); no article text, title, or translation is ever printed. This mirrors
-the existing convention in `scripts/difficulty-eval.ts`.
+the existing convention in `apps/web/scripts/difficulty-eval.ts`.
 
 ### vLLM thinking mode
 
@@ -143,7 +143,7 @@ either prompt.
 
 ## Current recommendation
 
-`scripts/translation-prompt-lab/prompts.ts` exports
+`apps/web/scripts/translation-prompt-lab/prompts.ts` exports
 `recommendedPrompt(profile)` / `recommendedPromptForCategory(category)`,
 currently pointing at the specialized prompt for every profile
 (`news/v2-specialized`, `technical/v2-specialized`,
@@ -162,11 +162,11 @@ default, not yet a statistically established result.
 ## Related documents
 
 - [`ai/prompts.md`](./prompts.md) — the production prompt registry
-  (`src/lib/ai/prompts/`) that this lab deliberately does not touch; provider-db
+  (`apps/web/src/lib/ai/prompts/`) that this lab deliberately does not touch; provider-db
   batch translation is an offline concern with its own local model, not a
   registered production feature (yet).
 - [`ai/evaluations.md`](./evaluations.md) — the production offline/live AI
-  evaluation harness (`scripts/eval.ts`, `evals/*.json`), which this lab
+  evaluation harness (`apps/web/scripts/eval.ts`, `apps/web/evals/*.json`), which this lab
   mirrors in spirit (heuristics + judged samples) but runs independently
   since it targets a different transport (local vLLM, not the configured
   production provider).

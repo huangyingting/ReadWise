@@ -1,14 +1,14 @@
 ---
 type: "architecture"
 status: "accepted"
-last_updated: "2026-07-19"
+last_updated: "2026-12-14"
 description: "Architecture decision record for the durable Job table and worker-locking model. Captures queue selection, claiming/locking strategy, retries, and external-queue deferral rationale."
 ---
 
 # ADR-0005: Persistent job table before external queues
 
 - **Status:** Accepted
-- **Date:** 2026-06-22
+- **Date:** 2026-06-22 (revised 2026-12-14)
 - **Related:** #271 (RW-013), #272 (RW-014), #273 (RW-015), #274 (RW-016), #324 (RW-066)
 
 ## Job execution decision
@@ -40,10 +40,16 @@ Add a persistent database-backed job table with explicit state, attempts, next-r
 - Database load must be monitored as worker volume grows.
 - The job table can later become the outbox feeding Redis or a hosted queue if needed.
 
-## Follow-up work
+## Implementation
 
-- [x] #271: add persistent job table.
-- [x] #272: implement multi-worker locking.
-- [x] #273: define retry and dead-letter policy.
-- [x] #274: track article processing at step level.
-
+- The `Job` model holds type, payload, state, attempts, next-run time, lock
+  owner and expiry, dedupe key, and an error summary.
+- `apps/web/src/lib/jobs/` enqueues (`enqueue.ts`), claims (`claim-postgres.ts`
+  uses row locks with `SKIP LOCKED`; `claim-generic.ts` serves SQLite), applies
+  the retry and dead-letter policy (`retry-policy.ts`), and backs the admin job
+  tools.
+- `apps/web/src/lib/worker/` runs the claim loop and dispatches by job type;
+  it starts with `npm run worker -w @readwise/web` and ships as the `worker`
+  image target.
+- `apps/web/tests/jobs.test.ts`, `apps/web/tests/job-worker.test.ts`, and the
+  PostgreSQL integration tests cover claiming, retries, and dead-lettering.

@@ -25,12 +25,12 @@ flowchart TD
 
 | Area | Code | Purpose |
 | --- | --- | --- |
-| Candidate loading | `src/lib/recommendations/picks.ts` | Cached public candidate set and paginated scored picks. |
-| Context loading | `src/lib/recommendations/context.ts` | Per-user profile, adaptive level, mastery, progress, and vocabulary signals. |
-| Scoring | `src/lib/recommendations/scoring.ts` | Pure component scorers and weighted base score. |
-| Diversity | `src/lib/recommendations/diversity.ts` | Greedy category-spread penalty. |
-| Explanations | `src/lib/recommendations/explanations.ts` | Headline reason and detailed score notes. |
-| Types/weights | `src/lib/recommendations/types.ts` | Shared score shapes and component weights. |
+| Candidate loading | `apps/web/src/lib/recommendations/picks.ts` | Cached public candidate set and paginated scored picks. |
+| Context loading | `apps/web/src/lib/recommendations/context.ts` | Per-user profile, adaptive level, mastery, progress, and vocabulary signals. |
+| Scoring | `apps/web/src/lib/recommendations/scoring.ts` | Pure component scorers and weighted base score. |
+| Diversity | `apps/web/src/lib/recommendations/diversity.ts` | Greedy category-spread penalty. |
+| Explanations | `apps/web/src/lib/recommendations/explanations.ts` | Headline reason and detailed score notes. |
+| Types/weights | `apps/web/src/lib/recommendations/types.ts` | Shared score shapes and component weights. |
 
 ## Candidate boundary
 
@@ -56,7 +56,7 @@ after the cache boundary so no user data enters a shared cache key.
 
 The cached candidate set carries no per-user data. Because the candidate set is user-agnostic it is safe to share across requests. Cross-user IDOR is structurally impossible: the candidate query binds `publicListableArticleWhere` before the cache key is evaluated, so no private or org-restricted article can enter the candidate pool regardless of who is requesting.
 
-Regression coverage lives in `tests/recommendations-candidate-visibility.test.ts` (IDOR/visibility cases) and `tests/recommendations.test.ts` (scoring/graceful-degradation cases).
+Regression coverage lives in `apps/web/tests/recommendations-candidate-visibility.test.ts` (IDOR/visibility cases) and `apps/web/tests/recommendations.test.ts` (scoring/graceful-degradation cases).
 
 ## User context
 
@@ -136,8 +136,8 @@ keep only low-cardinality metadata.
 
 Relevant tests include:
 
-- `tests/recommendations-candidate-visibility.test.ts` — IDOR/visibility regression: private imports, another user's private articles, owned-public articles, and drafts must never appear as candidates.
-- `tests/recommendations.test.ts` — scoring, diversity, context loading, and graceful new-user degradation.
-- `tests/recommendations-context.test.ts` — per-user context signal loading.
-- `tests/article-mastery.test.ts`, `tests/leveling*.test.ts` — component signal tests.
+- `apps/web/tests/recommendations-candidate-visibility.test.ts` — IDOR/visibility regression: private imports, another user's private articles, owned-public articles, and drafts must never appear as candidates.
+- `apps/web/tests/recommendations.test.ts` — scoring, diversity, context loading, and graceful new-user degradation.
+- `apps/web/tests/recommendations-context.test.ts` — per-user context signal loading.
+- `apps/web/tests/article-mastery.test.ts`, `apps/web/tests/leveling*.test.ts` — component signal tests.
 

@@ -53,7 +53,7 @@ Anchors are immutable after creation. Only `note` and `color` can be edited.
 This prevents a client from changing the selected text silently and keeps
 annotation history stable.
 
-Validation in `src/lib/annotations/commands.ts` enforces:
+Validation in `apps/web/src/lib/annotations/commands.ts` enforces:
 
 | Constraint | Value |
 | --- | --- |
@@ -69,7 +69,7 @@ Validation in `src/lib/annotations/commands.ts` enforces:
 
 When article plain text changes, stored offsets may no longer point to the same
 quote. `annotateHighlightAnchors(rows, plainText)` runs each highlight through
-`revalidateAnchor(...)` from `src/lib/offline-conflict.ts`.
+`revalidateAnchor(...)` from `apps/web/src/lib/offline/offline-conflict.ts`.
 
 Possible statuses:
 
@@ -127,7 +127,7 @@ Progress and saved-word conflict policies are documented in
 
 ## API and library operations
 
-Library functions in `src/lib/annotations/`:
+Library functions in `apps/web/src/lib/annotations/`:
 
 | Function | Behavior |
 | --- | --- |

@@ -1,14 +1,14 @@
 ---
 type: "architecture"
 status: "accepted"
-last_updated: "2026-07-19"
+last_updated: "2026-12-14"
 description: "Architecture decision record for organization-ready tenancy, memberships, classrooms, and assignments. Captures additive tenant model, role separation, soft references, and migration consequences."
 ---
 
 # ADR-0008: Organization-ready tenant model
 
 - **Status:** Accepted
-- **Date:** 2026-06-22
+- **Date:** 2026-06-22 (revised 2026-12-14)
 - **Related:** #318 (RW-060), #319 (RW-061), #324 (RW-066)
 
 ## Tenant decision
@@ -41,8 +41,12 @@ Introduce an organization and membership model before classroom-specific feature
 - Queries and audit logs must distinguish personal and organization-scoped actions.
 - Tenant isolation rules should be covered before broad organization rollout.
 
-## Follow-up work
+## Implementation
 
-- [x] #318: add organization and membership model.
-- [x] #319: build classroom assignments on top of memberships.
-
+- `Organization`, `Membership`, and the classroom models carry tenant
+  context; personal content stays user-owned.
+- `apps/web/src/lib/org/` and `apps/web/src/lib/classroom/` hold the domain
+  commands and queries; route handlers authorize with the tenant guards in
+  `apps/web/src/lib/api/tenant.ts` before delegating.
+- `apps/web/tests/db/postgres-org-classroom.test.ts` and the tenant route tests
+  cover isolation between organizations and classrooms.

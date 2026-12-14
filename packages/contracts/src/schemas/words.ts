@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { Cursor, IsoDateTime, page } from "./common";
+import { Cursor, IsoDateTime, page } from "./common.ts";
 
 export const SavedWord = z.object({
   id: z.string(),

@@ -1,7 +1,7 @@
 ---
 type: "design"
 status: "current"
-last_updated: "2026-07-19"
+last_updated: "2026-12-14"
 description: "Documents AI safety boundaries across structured validation, moderation, provider errors, and fallbacks. Captures current validator usage, safe output handling, moderation posture, provider-error normalization, and privacy constraints."
 ---
 
@@ -37,14 +37,14 @@ flowchart TD
 
 | Concern | Module | Used by |
 | --- | --- | --- |
-| Provider abstraction & error normalization | `src/lib/ai/provider.ts`, `src/lib/ai/azure-provider.ts`, `src/lib/ai/registry.ts` | `src/lib/ai/facade.ts` |
-| Structured-output validation | `src/lib/ai/output/validators.ts` | vocabulary, quiz, tags |
-| Free-text moderation | `src/lib/ai/output/moderation.ts` | tutor, grammar |
-| **Input-side prompt-injection safety** | **`src/lib/ai/input-safety.ts`** | **all feature prompt templates** |
-| Cache-first lifecycle (don't cache fallbacks) | `src/lib/ai/cache.ts` | all per-article AI helpers |
+| Provider abstraction & error normalization | `apps/web/src/lib/ai/provider.ts`, `apps/web/src/lib/ai/azure-provider.ts`, `apps/web/src/lib/ai/registry.ts` | `apps/web/src/lib/ai/facade.ts` |
+| Structured-output validation | `apps/web/src/lib/ai/output/validators.ts` | vocabulary, quiz, tags |
+| Free-text moderation | `apps/web/src/lib/ai/output/moderation.ts` | tutor, grammar |
+| **Input-side prompt-injection safety** | **`apps/web/src/lib/ai/input-safety.ts`** | **all feature prompt templates** |
+| Cache-first lifecycle (don't cache fallbacks) | `apps/web/src/lib/ai/cache.ts` | all per-article AI helpers |
 
 The public AI surface (`chatComplete` / `chatCompleteWithMeta` exported from
-`@/lib/ai`, implemented in `src/lib/ai/facade.ts`) is **unchanged** — all of
+`@/lib/ai`, implemented in `apps/web/src/lib/ai/facade.ts`) is **unchanged** — all of
 this lives behind it.
 
 ---
@@ -67,7 +67,7 @@ hijack model behaviour — a *prompt-injection* attack.
 
 ### Defence layers
 
-`src/lib/ai/input-safety.ts` provides two composable helpers and a standard
+`apps/web/src/lib/ai/input-safety.ts` provides two composable helpers and a standard
 isolation notice, applied inside every feature prompt template before text
 reaches the provider:
 
@@ -153,7 +153,7 @@ provider, in addition to the per-feature caps already enforced by each service
 ## 3. Structured-output validation (RW-024)
 
 Vocabulary, quiz and tag generation return **structured JSON** that is shown to
-learners and cached per article. `src/lib/ai/output/validators.ts` is the single source
+learners and cached per article. `apps/web/src/lib/ai/output/validators.ts` is the single source
 of truth for validating that output **before it is persisted**:
 
 | Feature | Validator | Rules |
@@ -169,7 +169,7 @@ Design rules:
 - **Reject, don't coerce.** Invalid items are *dropped* and counted
   (`ValidationReport.rejected`) rather than patched. A batch that ends up empty
   is treated by the caller as a generation failure.
-- **Never cache a fallback.** The shared lifecycle in `src/lib/ai/cache.ts`
+- **Never cache a fallback.** The shared lifecycle in `apps/web/src/lib/ai/cache.ts`
   returns the helper's `fallback()` result (with `fallback: true`) and writes
   **nothing** to the cache whenever `isEmpty(parsed)` is true — so a malformed or
   empty response can be replaced by a real one on a later request.
@@ -180,7 +180,7 @@ feature follows the same strict output contract.
 ## 4. Free-text moderation (RW-024)
 
 The AI **tutor** and **grammar-in-context** features exchange free text with the
-model, which can't be schema-validated. `src/lib/ai/output/moderation.ts` adds a cheap,
+model, which can't be schema-validated. `apps/web/src/lib/ai/output/moderation.ts` adds a cheap,
 **dependency-free, synchronous** safety net:
 
 - `moderateText(text)` screens against a high-signal denylist across a small set
@@ -197,8 +197,8 @@ model, which can't be schema-validated. `src/lib/ai/output/moderation.ts` adds a
 
 | Feature | Input check | Output check | On flag |
 | --- | --- | --- | --- |
-| Tutor (`src/lib/tutor.ts`) | the user question, before any AI call | the model answer, before persisting | return `MODERATION_FALLBACK_MESSAGE`, no DB write |
-| Grammar (`src/lib/grammar.ts`) | — (input is a short selected phrase) | the model explanation, before caching | return `{ explanation: null, fallback: true }`, nothing cached |
+| Tutor (`apps/web/src/lib/ai/tutor.ts`) | the user question, before any AI call | the model answer, before persisting | return `MODERATION_FALLBACK_MESSAGE`, no DB write |
+| Grammar (`apps/web/src/lib/reader/grammar.ts`) | — (input is a short selected phrase) | the model explanation, before caching | return `{ explanation: null, fallback: true }`, nothing cached |
 
 ### Optional remote moderation
 
@@ -220,8 +220,8 @@ not attempt sentiment, PII, or nuanced policy classification.
 
 ## 5. Provider error normalization (RW-023)
 
-`src/lib/ai/provider.ts` normalizes every vendor/transport failure into a typed
-`AiErrorKind` so the orchestration in `src/lib/ai/facade.ts` can make uniform retry /
+`apps/web/src/lib/ai/provider.ts` normalizes every vendor/transport failure into a typed
+`AiErrorKind` so the orchestration in `apps/web/src/lib/ai/facade.ts` can make uniform retry /
 fallback decisions without provider knowledge:
 
 | Kind | Source | Retryable | Effect |
@@ -244,16 +244,16 @@ project-wide graceful-fallback convention.
 
 ## 6. Testing
 
-- `tests/ai-input-safety.test.ts` — injection markers neutralized; legitimate
+- `apps/web/tests/ai-input-safety.test.ts` — injection markers neutralized; legitimate
   text passes unchanged; wrapping and length caps verified (#735).
-- `tests/ai-validation.test.ts` — malformed, empty, partially-valid and valid
+- `apps/web/tests/ai-validation.test.ts` — malformed, empty, partially-valid and valid
   structured output per feature.
-- `tests/ai-moderation.test.ts` — unsafe content flagged, benign learning text
+- `apps/web/tests/ai-moderation.test.ts` — unsafe content flagged, benign learning text
   never flagged, env gating.
-- `tests/ai-provider.test.ts` — the `setAiProvider` test seam, error
+- `apps/web/tests/ai-provider.test.ts` — the `setAiProvider` test seam, error
   normalization, retry/exhaustion, and capability metadata.
-- Existing feature tests (`tests/translation.test.ts`, `tests/quiz.test.ts`,
-  `tests/tags.test.ts`, `tests/tutor.test.ts`, `tests/grammar.test.ts`) continue
+- Existing feature tests (`apps/web/tests/translation.test.ts`, `apps/web/tests/quiz.test.ts`,
+  `apps/web/tests/tags.test.ts`, `apps/web/tests/tutor.test.ts`, `apps/web/tests/grammar.test.ts`) continue
   to pass unchanged — the abstraction is behavior-preserving.
 
 
@@ -276,13 +276,13 @@ gets a safe result and nothing bad is cached or persisted.
 
 | Concern | Module | Used by |
 | --- | --- | --- |
-| Provider abstraction & error normalization | `src/lib/ai/provider.ts`, `src/lib/ai/azure-provider.ts`, `src/lib/ai/registry.ts` | `src/lib/ai/facade.ts` |
-| Structured-output validation | `src/lib/ai/output/validators.ts` | vocabulary, quiz, tags |
-| Free-text moderation | `src/lib/ai/output/moderation.ts` | tutor, grammar |
-| Cache-first lifecycle (don't cache fallbacks) | `src/lib/ai/cache.ts` | all per-article AI helpers |
+| Provider abstraction & error normalization | `apps/web/src/lib/ai/provider.ts`, `apps/web/src/lib/ai/azure-provider.ts`, `apps/web/src/lib/ai/registry.ts` | `apps/web/src/lib/ai/facade.ts` |
+| Structured-output validation | `apps/web/src/lib/ai/output/validators.ts` | vocabulary, quiz, tags |
+| Free-text moderation | `apps/web/src/lib/ai/output/moderation.ts` | tutor, grammar |
+| Cache-first lifecycle (don't cache fallbacks) | `apps/web/src/lib/ai/cache.ts` | all per-article AI helpers |
 
 The public AI surface (`chatComplete` / `chatCompleteWithMeta` exported from
-`@/lib/ai`, implemented in `src/lib/ai/facade.ts`) is **unchanged** — all of
+`@/lib/ai`, implemented in `apps/web/src/lib/ai/facade.ts`) is **unchanged** — all of
 this lives behind it.
 
 ---
@@ -290,7 +290,7 @@ this lives behind it.
 ## 2. Structured-output validation (RW-024)
 
 Vocabulary, quiz and tag generation return **structured JSON** that is shown to
-learners and cached per article. `src/lib/ai/output/validators.ts` is the single source
+learners and cached per article. `apps/web/src/lib/ai/output/validators.ts` is the single source
 of truth for validating that output **before it is persisted**:
 
 | Feature | Validator | Rules |
@@ -306,7 +306,7 @@ Design rules:
 - **Reject, don't coerce.** Invalid items are *dropped* and counted
   (`ValidationReport.rejected`) rather than patched. A batch that ends up empty
   is treated by the caller as a generation failure.
-- **Never cache a fallback.** The shared lifecycle in `src/lib/ai/cache.ts`
+- **Never cache a fallback.** The shared lifecycle in `apps/web/src/lib/ai/cache.ts`
   returns the helper's `fallback()` result (with `fallback: true`) and writes
   **nothing** to the cache whenever `isEmpty(parsed)` is true — so a malformed or
   empty response can be replaced by a real one on a later request.
@@ -317,7 +317,7 @@ feature follows the same strict output contract.
 ## 3. Free-text moderation (RW-024)
 
 The AI **tutor** and **grammar-in-context** features exchange free text with the
-model, which can't be schema-validated. `src/lib/ai/output/moderation.ts` adds a cheap,
+model, which can't be schema-validated. `apps/web/src/lib/ai/output/moderation.ts` adds a cheap,
 **dependency-free, synchronous** safety net:
 
 - `moderateText(text)` screens against a high-signal denylist across a small set
@@ -334,8 +334,8 @@ model, which can't be schema-validated. `src/lib/ai/output/moderation.ts` adds a
 
 | Feature | Input check | Output check | On flag |
 | --- | --- | --- | --- |
-| Tutor (`src/lib/tutor.ts`) | the user question, before any AI call | the model answer, before persisting | return `MODERATION_FALLBACK_MESSAGE`, no DB write |
-| Grammar (`src/lib/grammar.ts`) | — (input is a short selected phrase) | the model explanation, before caching | return `{ explanation: null, fallback: true }`, nothing cached |
+| Tutor (`apps/web/src/lib/ai/tutor.ts`) | the user question, before any AI call | the model answer, before persisting | return `MODERATION_FALLBACK_MESSAGE`, no DB write |
+| Grammar (`apps/web/src/lib/reader/grammar.ts`) | — (input is a short selected phrase) | the model explanation, before caching | return `{ explanation: null, fallback: true }`, nothing cached |
 
 ### Optional remote moderation
 
@@ -357,8 +357,8 @@ not attempt sentiment, PII, or nuanced policy classification.
 
 ## 4. Provider error normalization (RW-023)
 
-`src/lib/ai/provider.ts` normalizes every vendor/transport failure into a typed
-`AiErrorKind` so the orchestration in `src/lib/ai/facade.ts` can make uniform retry /
+`apps/web/src/lib/ai/provider.ts` normalizes every vendor/transport failure into a typed
+`AiErrorKind` so the orchestration in `apps/web/src/lib/ai/facade.ts` can make uniform retry /
 fallback decisions without provider knowledge:
 
 | Kind | Source | Retryable | Effect |
@@ -381,13 +381,13 @@ project-wide graceful-fallback convention.
 
 ## 5. Testing
 
-- `tests/ai-validation.test.ts` — malformed, empty, partially-valid and valid
+- `apps/web/tests/ai-validation.test.ts` — malformed, empty, partially-valid and valid
   structured output per feature.
-- `tests/ai-moderation.test.ts` — unsafe content flagged, benign learning text
+- `apps/web/tests/ai-moderation.test.ts` — unsafe content flagged, benign learning text
   never flagged, env gating.
-- `tests/ai-provider.test.ts` — the `setAiProvider` test seam, error
+- `apps/web/tests/ai-provider.test.ts` — the `setAiProvider` test seam, error
   normalization, retry/exhaustion, and capability metadata.
-- Existing feature tests (`tests/translation.test.ts`, `tests/quiz.test.ts`,
-  `tests/tags.test.ts`, `tests/tutor.test.ts`, `tests/grammar.test.ts`) continue
+- Existing feature tests (`apps/web/tests/translation.test.ts`, `apps/web/tests/quiz.test.ts`,
+  `apps/web/tests/tags.test.ts`, `apps/web/tests/tutor.test.ts`, `apps/web/tests/grammar.test.ts`) continue
   to pass unchanged — the abstraction is behavior-preserving.
 

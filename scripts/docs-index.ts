@@ -19,15 +19,15 @@
  *   npm run docs:check   # fail on stale tables or structure problems
  */
 
-import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, globSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, normalize, posix, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { isMain, runScript } from "./lib/cli";
+import { endpointList } from "../packages/contracts/src/index.ts";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const DOCS_DIR = "docs";
 
-export const DOC_TYPES = [
+const DOC_TYPES = [
   "architecture",
   "catalog",
   "design",
@@ -39,8 +39,8 @@ export const DOC_TYPES = [
   "template",
   "testing",
 ] as const;
-export const DOC_STATUSES = ["current", "accepted", "generated", "proposed", "template"] as const;
-export const MAX_DESCRIPTION_LENGTH = 300;
+const DOC_STATUSES = ["current", "accepted", "generated", "proposed", "template"] as const;
+const MAX_DESCRIPTION_LENGTH = 300;
 const FRONTMATTER_KEYS = ["type", "status", "last_updated", "description"] as const;
 /** Non-Markdown artifacts allowed in a subsystem directory (each must be linked from its README). */
 const ARTIFACT_EXTENSIONS = [".json", ".csv"];
@@ -98,6 +98,71 @@ export function relativeLinks(content: string): string[] {
     if (path) targets.push(path);
   }
   return targets;
+}
+
+/** Top-level repository directories whose paths documents may cite in inline code. */
+const CITABLE_ROOTS = ["apps", "packages", "scripts", "infra", "docs", ".github"];
+const CODE_PATH_PATTERN = new RegExp(`^(?:${CITABLE_ROOTS.map((root) => root.replace(".", "\\.")).join("|")})/[\\w./\\[\\]()@*-]+$`);
+
+/**
+ * Repository paths cited in inline code (`apps/web/src/lib/x.ts`, `infra/ops/`),
+ * with any `:line` suffix removed. Fenced blocks are skipped, and so are globs
+ * and placeholders, so commands and examples are not checked.
+ */
+export function codePathMentions(content: string): string[] {
+  return citedSpans(content).filter((span) => !span.includes("*"));
+}
+
+/** Glob patterns cited in inline code (`apps/web/tests/admin-*.test.ts`); each must match a file. */
+export function codeGlobMentions(content: string): string[] {
+  return citedSpans(content).filter((span) => span.includes("*"));
+}
+
+function citedSpans(content: string): string[] {
+  const paths = new Set<string>();
+  const prose = content.replace(/```[\s\S]*?```/g, "");
+  for (const match of prose.matchAll(/`([^`\n]+)`/g)) {
+    const span = (match[1] ?? "").replace(/:\d+(?:-\d+)?$/, "").replace(/#.*$/, "");
+    if (CODE_PATH_PATTERN.test(span) && !span.includes("...")) paths.add(span.replace(/\/$/, ""));
+  }
+  return [...paths];
+}
+
+/** A documented API operation, as `METHOD /api/v1/path` with `{param}` placeholders. */
+export type KnownEndpoint = { method: string; path: string };
+
+const HTTP_METHODS = "GET|POST|PUT|PATCH|DELETE";
+
+/** Normalizes path parameters (`{id}`, `:id`, `[id]`, `<id>`) so templates compare equal. */
+function endpointKey(path: string): string {
+  return path.replace(/\{[^}]+\}|:[A-Za-z]\w*|\[[^\]]+\]|<[^>]+>/g, "{}").replace(/\/$/, "");
+}
+
+/**
+ * `/api/v1` operations a document names that the contract does not define:
+ * `METHOD /api/v1/...` mentions (including `GET`/`POST /api/v1/...` pairs), and
+ * inline-code paths that match no endpoint or endpoint prefix.
+ */
+export function unknownEndpointMentions(content: string, endpoints: readonly KnownEndpoint[]): string[] {
+  const operations = new Set(endpoints.map((e) => `${e.method} ${endpointKey(e.path)}`));
+  const paths = [...new Set(endpoints.map((e) => endpointKey(e.path)))];
+  const unknown = new Set<string>();
+  const prose = content.replace(/```[\s\S]*?```/g, "");
+  const operation = new RegExp(
+    `\\b(?:${HTTP_METHODS})(?:\`?\\s*(?:,|/|and|or)\\s*\`?(?:${HTTP_METHODS}))*\`?\\s+\`?(/api/v1/[\\w{}\\[\\]:<>/.-]+)`,
+    "g",
+  );
+  for (const match of prose.matchAll(operation)) {
+    const path = endpointKey((match[1] ?? "").replace(/[.,)`]+$/, "").split("?")[0] ?? "");
+    for (const method of match[0].match(new RegExp(`\\b(?:${HTTP_METHODS})\\b`, "g")) ?? []) {
+      if (!operations.has(`${method} ${path}`)) unknown.add(`${method} ${path}`);
+    }
+  }
+  for (const match of prose.matchAll(/`(\/api\/v1\/[\w{}\[\]:<>/.-]+)`/g)) {
+    const path = endpointKey((match[1] ?? "").split("?")[0] ?? "");
+    if (!paths.some((known) => known === path || known.startsWith(`${path}/`))) unknown.add(path);
+  }
+  return [...unknown];
 }
 
 // ── Rendering ──────────────────────────────────────────────────────────────
@@ -200,7 +265,12 @@ function frontmatterProblems(path: string, content: string): string[] {
  * Structure problems in the docs tree. `exists` resolves repo-relative paths
  * (link targets may point outside `docs/`, e.g. to `src/` or the root README).
  */
-export function validateDocs(tree: DocsTree, exists: (repoPath: string) => boolean): string[] {
+export function validateDocs(
+  tree: DocsTree,
+  exists: (repoPath: string) => boolean,
+  endpoints: readonly KnownEndpoint[] = [],
+  matchesAny: (pattern: string) => boolean = () => true,
+): string[] {
   const problems: string[] = [];
 
   for (const path of tree.files) {
@@ -230,6 +300,17 @@ export function validateDocs(tree: DocsTree, exists: (repoPath: string) => boole
     for (const target of relativeLinks(content)) {
       const resolved = normalize(join(posix.dirname(path), target));
       if (!exists(resolved)) problems.push(`${path}: broken link to ${target}`);
+    }
+    for (const cited of codePathMentions(content)) {
+      if (!exists(cited)) problems.push(`${path}: cites missing path ${cited}`);
+    }
+    for (const pattern of codeGlobMentions(content)) {
+      if (!matchesAny(pattern)) problems.push(`${path}: cites ${pattern}, which matches no file`);
+    }
+    if (endpoints.length > 0 && !path.endsWith("/api-catalog.md")) {
+      for (const operation of unknownEndpointMentions(content, endpoints)) {
+        problems.push(`${path}: names ${operation}, which packages/contracts does not define`);
+      }
     }
   }
 
@@ -290,6 +371,8 @@ export function loadDocsTree(root: string = ROOT, fs: FsDeps = defaultFsDeps): D
 }
 
 type MainDeps = {
+  endpoints: readonly KnownEndpoint[];
+  matchesAny: (pattern: string) => boolean;
   root: string;
   fs: FsDeps;
   exists: (absolutePath: string) => boolean;
@@ -299,6 +382,8 @@ type MainDeps = {
 };
 
 const defaultMainDeps: MainDeps = {
+  endpoints: endpointList,
+  matchesAny: (pattern) => globSync(pattern, { cwd: ROOT }).length > 0,
   root: ROOT,
   fs: defaultFsDeps,
   exists: existsSync,
@@ -322,13 +407,18 @@ export function main(argv: string[] = process.argv.slice(2), deps: MainDeps = de
     tree = loadDocsTree(deps.root, deps.fs);
   }
 
-  const problems = validateDocs(tree, (repoPath) => deps.exists(join(deps.root, repoPath)));
+  const problems = validateDocs(
+    tree,
+    (repoPath) => deps.exists(join(deps.root, repoPath)),
+    deps.endpoints,
+    deps.matchesAny,
+  );
   for (const problem of problems) deps.error(`✗ ${problem}`);
   if (problems.length > 0) return 1;
   deps.log(`✓ docs structure OK (${tree.markdown.size} Markdown files in ${tree.subsystems.length} subsystems)`);
   return 0;
 }
 
-if (isMain(import.meta.url)) {
-  runScript(async () => main(), "docs-index failed");
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  process.exitCode = main();
 }

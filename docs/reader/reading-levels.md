@@ -25,11 +25,11 @@ flowchart TD
 | Area | Code | Purpose |
 | --- | --- | --- |
 | Data | `ArticleLevel`; `levelKey` on `QuizQuestion`, `QuizAttempt`, `Highlight`, `AssignmentAnnotation`, `AssignmentAnnotationResponse`; `Assignment.lockedLevelKey`; `AssignmentCompletion.levelKeyRead` | Variants and level scoping. |
-| Shared | `src/lib/article-levels/levels.ts` | Level keys, labels, hrefs, query helpers (client-safe). |
-| Reads | `src/lib/article-levels/variants.ts` | List/get levels, reader level resolution, teacher locks, variant text helpers. |
-| Authoring | `src/lib/article-levels/authoring.ts` | Save/delete levels, AI adaptation (`level-adapt` prompt). |
-| AI text | `src/lib/article-levels/ai-text.ts` | Level text for the quiz generator. |
-| HTTP | `src/lib/article-levels/http.ts` | `?level=` parsing and existence checks. |
+| Shared | `apps/web/src/lib/article-levels/levels.ts` | Level keys, labels, hrefs, query helpers (client-safe). |
+| Reads | `apps/web/src/lib/article-levels/variants.ts` | List/get levels, reader level resolution, teacher locks, variant text helpers. |
+| Authoring | `apps/web/src/lib/article-levels/authoring.ts` | Save/delete levels, AI adaptation (`level-adapt` prompt). |
+| AI text | `apps/web/src/lib/article-levels/ai-text.ts` | Level text for the quiz generator. |
+| HTTP | `apps/web/src/lib/article-levels/http.ts` | `?level=` parsing and existence checks. |
 | Reader | `ReaderLevelSwitcher`, `ReaderLevelContext`, page loader | Pills, provider wiring, prose/title/word count at the level. |
 | Teacher | `ReadingLevelLockField` in the assign and edit assignment forms | Lock or leave unlocked. |
 | Admin | `AdminArticleLevels` on `/admin/articles/[id]` | Edit, generate, delete levels. |
@@ -88,7 +88,7 @@ level unless regenerating. Audits record ids, level, and metrics — never text.
 
 | Test | Coverage |
 | --- | --- |
-| `tests/db/article-levels.test.ts` | PostgreSQL: save/list/delete, quiz scoping and clearing, reader resolution and locks, lock validation, completion parity, level-scoped highlights and annotations. |
-| `tests/article-levels.test.ts`, `tests/article-level-authoring.test.ts` | Helpers, parsing, authoring and AI adaptation outcomes. |
-| `tests/article-level-routes.test.ts`, `tests/level-adapt-worker.test.ts` | Admin/reader routes, LEVEL_ADAPT handler. |
-| `e2e/reading-levels.spec.ts` | Admin adds a level → reader switches → teacher locks → student reads the locked level. |
+| `apps/web/tests/db/article-levels.test.ts` | PostgreSQL: save/list/delete, quiz scoping and clearing, reader resolution and locks, lock validation, completion parity, level-scoped highlights and annotations. |
+| `apps/web/tests/article-levels.test.ts`, `apps/web/tests/article-level-authoring.test.ts` | Helpers, parsing, authoring and AI adaptation outcomes. |
+| `apps/web/tests/article-level-routes.test.ts`, `apps/web/tests/level-adapt-worker.test.ts` | Admin/reader routes, LEVEL_ADAPT handler. |
+| `apps/web/e2e/reading-levels.spec.ts` | Admin adds a level → reader switches → teacher locks → student reads the locked level. |

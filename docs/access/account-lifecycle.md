@@ -27,14 +27,14 @@ flowchart TD
 
 | Area | Code | Purpose |
 | --- | --- | --- |
-| Self-service commands | `src/lib/account-lifecycle/account-commands.ts` | Export the current user's data and delete their own account. |
-| Personal-data policy | `src/lib/account-lifecycle/personal-data-policy.ts` | Typed export allowlist plus schema-derived coverage for every `User` relation. |
-| Personal-data ledgers | `src/lib/account-lifecycle/personal-data-ledgers.ts` | Count or transactionally erase non-cascading analytics/AI rows. |
-| Admin member mutations | `src/lib/account-lifecycle/member-commands.ts` | Update global role and delete a member. |
-| Support actions | `src/lib/account-lifecycle/support-commands.ts` | Revoke sessions, export member data, re-enqueue repair work, and record sign-in-help intent. |
-| Read models | `src/lib/account-lifecycle/member-list.ts`, `src/lib/account-lifecycle/member-detail.ts` | Admin/member detail data with no mutation side effects. |
-| API surfaces | `src/app/api/v1/account/**`, `src/app/api/v1/admin/members/**` | Route-layer auth, validation, request/audit context, and responses. |
-| Account Admission | `src/lib/account-admission/**`, `src/app/api/auth/**`, `src/app/api/v1/admin/invitations/**` | New-User policy, Password Credentials, invitations, recovery, and social-linking boundaries. |
+| Self-service commands | `apps/web/src/lib/account-lifecycle/account-commands.ts` | Export the current user's data and delete their own account. |
+| Personal-data policy | `apps/web/src/lib/account-lifecycle/personal-data-policy.ts` | Typed export allowlist plus schema-derived coverage for every `User` relation. |
+| Personal-data ledgers | `apps/web/src/lib/account-lifecycle/personal-data-ledgers.ts` | Count or transactionally erase non-cascading analytics/AI rows. |
+| Admin member mutations | `apps/web/src/lib/account-lifecycle/member-commands.ts` | Update global role and delete a member. |
+| Support actions | `apps/web/src/lib/account-lifecycle/support-commands.ts` | Revoke sessions, export member data, re-enqueue repair work, and record sign-in-help intent. |
+| Read models | `apps/web/src/lib/account-lifecycle/member-list.ts`, `apps/web/src/lib/account-lifecycle/member-detail.ts` | Admin/member detail data with no mutation side effects. |
+| API surfaces | `apps/web/src/app/api/v1/account/**`, `apps/web/src/app/api/v1/admin/members/**` | Route-layer auth, validation, request/audit context, and responses. |
+| Account Admission | `apps/web/src/lib/account-admission/**`, `apps/web/src/app/api/auth/**`, `apps/web/src/app/api/v1/admin/invitations/**` | New-User policy, Password Credentials, invitations, recovery, and social-linking boundaries. |
 
 ## Export contract
 
@@ -94,7 +94,7 @@ Important invariants:
 - **Ledgers are intentionally non-cascading.** Audit logs, product analytics,
   AI invocation rows, and jobs store plain ids for investigation/reporting. When
   a privacy workflow must remove non-FK analytics and AI ledger rows, run
-  `npm run privacy:erase-ledgers -- --user-id <id>` to preview counts and rerun
+  `npm run privacy:erase-ledgers -w @readwise/web -- --user-id <id>` to preview counts and rerun
   with `--execute` (plus `--operator-id`) to delete and audit the erasure. The
   workflow is documented in [`../operations/admin-operations.md`](../operations/admin-operations.md)
   and the ledger-specific docs.
@@ -143,6 +143,6 @@ must source the acting operator from the session.
 
 ## Tests
 
-Relevant coverage lives in `tests/account.test.ts`, `tests/admin-members.test.ts`,
-`tests/admin-member-detail.test.ts`, `tests/auth-bootstrap.test.ts`, and route
+Relevant coverage lives in `apps/web/tests/account.test.ts`, `apps/web/tests/admin-members.test.ts`,
+`apps/web/tests/admin-member-detail.test.ts`, `apps/web/tests/auth-bootstrap.test.ts`, and route
 tests for admin/member APIs.

@@ -1,7 +1,7 @@
 ---
 type: "design"
 status: "current"
-last_updated: "2026-12-13"
+last_updated: "2026-12-14"
 description: "Documents lexical provider seam, word normalization, dictionary lookup, saved-word persistence, and AI vocabulary panel relationship. Captures current normalization rules, local/free/hybrid providers, lookup route behavior, saved-word SRS integration, and privacy constraints."
 ---
 
@@ -9,7 +9,7 @@ description: "Documents lexical provider seam, word normalization, dictionary lo
 
 The lexical subsystem connects reader word selection, dictionary lookup,
 normalization, explicit saved words, word mastery, and study review. It is
-separate from AI-generated article vocabulary (`src/lib/vocabulary/service.ts`),
+separate from AI-generated article vocabulary (`apps/web/src/lib/vocabulary/service.ts`),
 but the two share saved-word state in the UI.
 
 ## Dictionary lookup
@@ -26,14 +26,13 @@ flowchart TD
 
 | Area | Code | Purpose |
 | --- | --- | --- |
-| Public barrel | `src/lib/lexical/index.ts` | Dictionary, normalization, saved words, and cloze exports. |
-| Normalization | `src/lib/lexical/normalize.ts` | Contractions, morphology candidates, dictionary lookup candidates, lemma key. |
-| Provider seam | `src/lib/lexical/provider.ts` | `DictionaryProvider` interface, bundled local dictionary adapter, Free Dictionary API adapter, and fallback composition. |
-| Lookup service | `src/lib/lexical/lookup.ts` | Try normalized candidates against the provider; never throw on misses/provider failure. |
-| Saved words | `src/lib/lexical/saved-words.ts` | User-owned study list persistence and read models. |
-| Route | `src/app/api/v1/dictionary/route.ts` | Auth and lookup rate limit; maps the result to the `/api/v1` `DictionaryEntry` contract. |
-| Use cases | `src/lib/vocabulary/learner-words.ts` | `lookupWordForLearner` (mastery exposure, analytics metadata, frequency tier) and `saveWordForLearner`, shared by web and mobile. |
-| Reader UI | `src/components/reader/wordLookup/WordLookup.tsx`, `src/components/reader/wordLookup/*` | Selection controller, dictionary popover, save/unsave state. |
+| Normalization | `apps/web/src/lib/lexical/normalize.ts` | Contractions, morphology candidates, dictionary lookup candidates, lemma key. |
+| Provider seam | `apps/web/src/lib/lexical/provider.ts` | `DictionaryProvider` interface, bundled local dictionary adapter, Free Dictionary API adapter, and fallback composition. |
+| Lookup service | `apps/web/src/lib/lexical/lookup.ts` | Try normalized candidates against the provider; never throw on misses/provider failure. |
+| Saved words | `apps/web/src/lib/lexical/saved-words.ts` | User-owned study list persistence and read models. |
+| Route | `apps/web/src/app/api/v1/dictionary/route.ts` | Auth and lookup rate limit; maps the result to the `/api/v1` `DictionaryEntry` contract. |
+| Use cases | `apps/web/src/lib/vocabulary/learner-words.ts` | `lookupWordForLearner` (mastery exposure, analytics metadata, frequency tier) and `saveWordForLearner`, shared by web and mobile. |
+| Reader UI | `apps/web/src/components/reader/wordLookup/WordLookup.tsx`, `apps/web/src/components/reader/wordLookup/*` | Selection controller, dictionary popover, save/unsave state. |
 
 ## Normalization and lemma rules
 
@@ -60,13 +59,13 @@ must not throw for network, non-200, or not-found conditions; the lookup service
 tries the next candidate and ultimately returns `{ found: false }`.
 
 The default provider is runtime-configured. ReadWise ships compact local
-dictionary files in `dict/` (`en-50k.json`, `cn-50k.json`, and the word-list
+dictionary files in `apps/web/dict/` (`en-50k.json`, `cn-50k.json`, and the word-list
 `50k.txt`). Set `DICTIONARY_PROVIDER` to choose the backend:
 
 - `local` — use the bundled JSON dictionary only, with no external network call.
 - `free` — use `FreeDictionaryProvider`, backed by
   `https://api.dictionaryapi.dev/api/v2/entries/en/` through the shared trusted
-  provider HTTP client (`src/lib/http`).
+  provider HTTP client (`apps/web/src/lib/http`).
 - `hybrid` — try the local dictionary first, then fall back to the Free
   Dictionary API.
 
@@ -85,9 +84,9 @@ The preferred local entry format is compact minified JSON:
 At load time, `LocalDictionaryProvider` expands this compact shape back into the
 shared `DictionaryEntry` result. The runtime provider intentionally accepts only
 this compact shape; source dictionaries should be converted before being placed
-in `dict/`.
+in `apps/web/dict/`.
 
-Bundled compact dictionaries are pruned with `npm run dict:prune`. The pruning
+Bundled compact dictionaries are pruned with `npm run dict:prune -w @readwise/web`. The pruning
 rule is deliberately conservative: it removes entries explicitly described as
 inflected forms (past tense, third-person singular, plural form, participle,
 etc.) when a base form exists. Known safe irregulars such as
@@ -159,7 +158,7 @@ article text into metadata. The broader Reader tool behavior is documented in
 
 ## Tests
 
-Relevant tests include lexical normalization/lookup tests, `tests/vocabulary.test.ts`,
-`tests/article-mastery.test.ts`, dictionary route tests, and analytics sanitizer
+Relevant tests include lexical normalization/lookup tests, `apps/web/tests/vocabulary.test.ts`,
+`apps/web/tests/article-mastery.test.ts`, dictionary route tests, and analytics sanitizer
 tests that reject word/definition-like properties.
 

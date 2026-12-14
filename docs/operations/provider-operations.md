@@ -103,7 +103,7 @@ GET /api/ready
 
 Checks only local/config-layer dependencies. The `checks.providers` object in
 the response reflects the `ConfigCheckStatus` for each provider, evaluated at
-boot by `validateRuntimeConfig()` in `src/lib/runtime-config/runtime.ts`.
+boot by `validateRuntimeConfig()` in `apps/web/src/lib/runtime-config/runtime.ts`.
 
 Provider health signals from `GET /api/ready`:
 
@@ -157,7 +157,7 @@ stored in the `ContentSource` table (`healthStatus` column). See
 | `AI_PROVIDER` | no | Default `azure`; registry key for the active provider |
 | `AI_MODERATION_ENABLED` | no | Enables remote content moderation (off by default) |
 
-Sources: `src/lib/runtime-config/ai.ts`, `src/lib/ai/registry.ts`.
+Sources: `apps/web/src/lib/runtime-config/ai.ts`, `apps/web/src/lib/ai/registry.ts`.
 
 ### Health signals
 
@@ -166,7 +166,7 @@ Sources: `src/lib/runtime-config/ai.ts`, `src/lib/ai/registry.ts`.
 - **`GET /api/v1/admin/slo`**: `ai.availability` SLI — tracks completion success rate.
 - **Structured logs**: `ai.*` log messages; `ai.chat_completion` span in traces.
 
-`isAiConfigured()` (from `src/lib/ai/facade.ts`) is the feature gate used by
+`isAiConfigured()` (from `apps/web/src/lib/ai/facade.ts`) is the feature gate used by
 all AI helpers internally. It returns `false` when any required var is absent.
 
 ### Lifecycle
@@ -220,8 +220,8 @@ curl -s http://localhost:3000/api/v1/admin/ai/usage | jq .usage
 | `AZURE_SPEECH_OUTPUT_FORMAT` | no | Default `audio-24khz-96kbitrate-mono-mp3`; see `runtime.ts` for supported formats |
 | `SPEECH_TIMEOUT_MS` | no | Per-synthesis timeout in ms (default 30 000) |
 
-Sources: `src/lib/runtime-config/speech.ts`, `src/lib/speech/provider-azure.ts`,
-`src/lib/speech/authorization-token.ts`.
+Sources: `apps/web/src/lib/runtime-config/speech.ts`, `apps/web/src/lib/speech/provider-azure.ts`,
+`apps/web/src/lib/speech/authorization-token.ts`.
 
 In both modes the browser only ever receives a short-lived (~10 min),
 Speech-scoped STS token from `GET /api/v1/speech/token`. In entra mode server-side
@@ -231,8 +231,8 @@ synthesis uses the same STS token (`SpeechConfig.fromAuthorizationToken`).
 
 Resources with local auth disabled (`disableLocalAuth=true`) reject keys, so
 `AZURE_OPENAI_AUTH=entra` / `AZURE_SPEECH_AUTH=entra` authenticate with one
-shared runtime identity (`src/lib/runtime-config/azure-auth.ts`,
-`src/lib/azure/ai-token.ts`):
+shared runtime identity (`apps/web/src/lib/runtime-config/azure-auth.ts`,
+`apps/web/src/lib/azure/ai-token.ts`):
 
 | Env var | Notes |
 | --- | --- |
@@ -285,7 +285,7 @@ calls silently return null and narration is unavailable in the reader.
 **Switch voice or output format**
 
 - Update `AZURE_SPEECH_VOICE` and/or `AZURE_SPEECH_OUTPUT_FORMAT` without restarting.
-- Format must be one of the values in `SUPPORTED_SPEECH_OUTPUT_FORMATS` in `src/lib/runtime-config/runtime.ts`; unrecognised values produce a `warning` in readiness.
+- Format must be one of the values in `SUPPORTED_SPEECH_OUTPUT_FORMATS` in `apps/web/src/lib/runtime-config/runtime.ts`; unrecognised values produce a `warning` in readiness.
 
 **Run a batch TTS migration** (after switching storage backends):
 See [docs/operations/tts-jobs.md](./tts-jobs.md).
@@ -302,7 +302,7 @@ See [docs/operations/tts-jobs.md](./tts-jobs.md).
 | `VAPID_PRIVATE_KEY` | yes | Server-side signing key; never logged |
 | `VAPID_SUBJECT` | yes | `mailto:` address or HTTPS URL |
 
-Sources: `src/lib/runtime-config/push.ts`, `src/lib/push/provider.ts`.
+Sources: `apps/web/src/lib/runtime-config/push.ts`, `apps/web/src/lib/push/provider.ts`.
 
 VAPID keys are generated once (e.g. `npx web-push generate-vapid-keys`) and must
 remain stable. Rotating them invalidates all existing browser subscriptions.
@@ -310,7 +310,7 @@ remain stable. Rotating them invalidates all existing browser subscriptions.
 ### Health signals
 
 - **`GET /api/ready`**: `checks.providers.push` — `configured`, `unconfigured`, or `degraded`.
-- **`isPushConfigured()`** (`src/lib/push/provider.ts`): runtime check that also validates web-push accepts the keys.
+- **`isPushConfigured()`** (`apps/web/src/lib/push/provider.ts`): runtime check that also validates web-push accepts the keys.
 - **`PushSubscription` table**: `failureCount`, `lastSuccessAt`, `lastFailureAt` per endpoint.
 - **Structured logs**: `push.*` — `sendToSubs called but VAPID is unconfigured`, delivery errors, dead-subscription pruning.
 
@@ -362,7 +362,7 @@ will be pruned after `MAX_CONSECUTIVE_FAILURES` transient failures. See
 | `AZURE_STORAGE_KEY` | when `azure` | Account key (alternative to connection string) |
 | `AZURE_STORAGE_CONTAINER` | when `azure` | Blob container name; runtime fallback `media`, while `.env.example` explicitly selects `tts` |
 
-Sources: `src/lib/runtime-config/storage.ts`, `src/lib/storage/runtime.ts`.
+Sources: `apps/web/src/lib/runtime-config/storage.ts`, `apps/web/src/lib/storage/runtime.ts`.
 
 Do not change the container for an existing deployment without migrating its
 objects; otherwise persisted `MediaAsset.storageKey` values are looked up in
@@ -371,7 +371,7 @@ the new container and existing narration becomes unavailable.
 ### Health signals
 
 - **`GET /api/ready`**: `checks.providers.storage` — see status table below.
-- **`isObjectStorageConfigured()`** (`src/lib/storage/runtime.ts`): true when a media storage backend is active.
+- **`isObjectStorageConfigured()`** (`apps/web/src/lib/storage/runtime.ts`): true when a media storage backend is active.
 - **Structured logs**: `storage.*` — `azure_unconfigured`, `unknown_kind` warnings on startup.
 
 | `MEDIA_STORAGE` | Credentials | `checks.providers.storage` |
@@ -423,9 +423,9 @@ Scraper tuning env vars (all optional):
 | `SCRAPER_TIMEOUT_MS` | 15 000 ms | Hard request timeout (connect + body) |
 | `SCRAPER_HTML_NORMALIZE` | `false` | Enable optional HTML normalization pass |
 
-Source: `src/lib/runtime-config/scraper.ts`.
+Source: `apps/web/src/lib/runtime-config/scraper.ts`.
 
-Content source providers are code-registered in `src/lib/scraper/providers/` and
+Content source providers are code-registered in `apps/web/src/lib/scraper/providers/` and
 have a corresponding `ContentSource` row in the database, seeded/refreshed by
 `syncContentSources()`.
 
@@ -441,9 +441,9 @@ It is derived from recent crawl outcomes and stored in the `ContentSource` table
 | `failing` | `consecutiveFailures >= 3` OR `consecutiveZeroDiscovery >= 3` |
 | `unknown` | No crawl data yet; newly seeded source |
 
-Thresholds: `HEALTH_THRESHOLDS` in `src/lib/scraper/sources.ts`.
+Thresholds: `HEALTH_THRESHOLDS` in `apps/web/src/lib/scraper/sources.ts`.
 
-Source: `src/lib/scraper/sources.ts` — `computeHealthStatus()`, `recordCrawlRun()`.
+Source: `apps/web/src/lib/scraper/sources.ts` — `computeHealthStatus()`, `recordCrawlRun()`.
 
 ### Querying source health
 
@@ -494,8 +494,8 @@ WHERE providerKey = 'bbc';
 
 The next successful `recordCrawlRun` will compute a fresh health status.
 
-**Handle SSRF / robots.txt policy changes**: see `src/lib/scraper/ssrf.ts` and
-`src/lib/scraper/robots.ts`. The scraper validates all resolved IPs before the
+**Handle SSRF / robots.txt policy changes**: see `apps/web/src/lib/scraper/ssrf.ts` and
+`apps/web/src/lib/scraper/robots.ts`. The scraper validates all resolved IPs before the
 first byte is sent and respects `robots.txt` directives. No operator config is
 required; policy is enforced in code.
 
@@ -520,7 +520,7 @@ required; policy is enforced in code.
 | `AZURE_AD_CLIENT_SECRET` | yes | Never logged or emitted to clients |
 | `AZURE_AD_TENANT_ID` | yes | |
 
-Sources: `src/lib/runtime-config/oauth.ts`.
+Sources: `apps/web/src/lib/runtime-config/oauth.ts`.
 
 ### Health signals
 
@@ -562,7 +562,7 @@ Sources: `src/lib/runtime-config/oauth.ts`.
 | `ERROR_REPORTING_PROVIDER` | no | Default `log`; set to an aggregator key for external error reporting |
 | `ERROR_ALERT_THRESHOLD` | no | Occurrences before `error.alert` fires (default 10) |
 
-Source: `src/lib/runtime-config/observability.ts`.
+Source: `apps/web/src/lib/runtime-config/observability.ts`.
 
 ### Health signals
 

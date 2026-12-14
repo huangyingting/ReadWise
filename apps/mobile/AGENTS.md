@@ -8,7 +8,7 @@ Read the `expo` major version in `package.json`, then use the matching versioned
 
 ## Rules
 
-- Talk to the server only through `@readwise/contracts` (`src/api/queries.ts`). Never hand-write `/api/...` URLs or response types; extend the contract and the `/api/v1` route first.
+- Talk to the server only through `@readwise/contracts` (the hooks in `src/api/`). Never hand-write `/api/...` URLs or response types; extend the contract and the `/api/v1` route first.
 - The device token lives only in `expo-secure-store` (`src/auth/token-store.ts`). Never log it or put it in query keys, analytics, or crash reports.
 - Treat everything posted from the reader WebView as untrusted; validate it in `src/reader/reader-messages.ts`.
 - Screens use the tokens in `src/ui/theme.ts` and the primitives in `src/ui/`; no raw colours or font sizes in screens.
@@ -16,6 +16,9 @@ Read the `expo` major version in `package.json`, then use the matching versioned
 - Add native libraries with `npx expo install <package>` so versions match the SDK. Do not create or edit `ios/` or `android/`; configure native behaviour in `app.json`.
 
 ## Commands
+
+Install from the repository root (`npm ci`; this app is the `@readwise/mobile`
+workspace), then run these from `apps/mobile`:
 
 ```bash
 npm run typecheck        # tsc

@@ -25,13 +25,13 @@ flowchart TD
 
 | Area | Code | Purpose |
 | --- | --- | --- |
-| Seed helpers | `src/lib/learning/placement.ts` | Client-safe seed-level validation and profile-to-seed mapping. |
-| Passage loader | `src/lib/learning/placement-passage.ts` | Selects a curated public-library passage and question DTO for a seed level. |
-| Attempt submission | `src/lib/learning/placement-attempt.ts` | Validates count relationships and public-passage eligibility, scores, upserts, and emits privacy-safe analytics. |
-| API | `src/app/api/v1/placement/route.ts` | Adapts `GET` passage and `POST` attempt results to HTTP. |
-| UI card | `src/components/placement/ReadingPlacementCard.tsx` | Fetches passage, tracks answers/lookups, submits counts, supports skip. |
-| Welcome prompt | `src/app/(app)/welcome/page.tsx`, `WelcomePlacement.tsx` | One-time post-onboarding prompt when no placement result exists. |
-| Settings retake | `src/app/(app)/settings/RetakePlacement.tsx` | Retake affordance that upserts the same per-user result row. |
+| Seed helpers | `apps/web/src/lib/learning/placement.ts` | Client-safe seed-level validation and profile-to-seed mapping. |
+| Passage loader | `apps/web/src/lib/learning/placement-passage.ts` | Selects a curated public-library passage and question DTO for a seed level. |
+| Attempt submission | `apps/web/src/lib/learning/placement-attempt.ts` | Validates count relationships and public-passage eligibility, scores, upserts, and emits privacy-safe analytics. |
+| API | `apps/web/src/app/api/v1/placement/route.ts` | Adapts `GET` passage and `POST` attempt results to HTTP. |
+| UI card | `apps/web/src/components/placement/ReadingPlacementCard.tsx` | Fetches passage, tracks answers/lookups, submits counts, supports skip. |
+| Welcome prompt | `apps/web/src/app/(app)/welcome/page.tsx`, `WelcomePlacement.tsx` | One-time post-onboarding prompt when no placement result exists. |
+| Settings retake | `apps/web/src/app/(app)/settings/RetakePlacement.tsx` | Retake affordance that upserts the same per-user result row. |
 | Schema | `PlacementResult` in Prisma schemas | Single per-user structured outcome; cascades with the user. |
 
 ## Seed levels
@@ -141,9 +141,9 @@ difficulty feedback, completed articles, and skill mastery.
 
 ## Tests
 
-Relevant tests include `tests/placement.test.ts`,
-`tests/placement-seed-level.test.ts`, `tests/placement-attempt.test.ts`,
-`tests/placement-route.test.ts`, `tests/placement-generator.test.ts`, profile
+Relevant tests include `apps/web/tests/placement.test.ts`,
+`apps/web/tests/placement-seed-level.test.ts`, `apps/web/tests/placement-attempt.test.ts`,
+`apps/web/tests/placement-route.test.ts`, `apps/web/tests/placement-generator.test.ts`, profile
 route/onboarding tests, and UI smoke coverage around welcome/settings placement.
 
 ## Related docs

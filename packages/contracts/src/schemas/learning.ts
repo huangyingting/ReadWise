@@ -3,7 +3,7 @@
  * history, and saved-word maintenance (journal, export, bulk removal).
  */
 import { z } from "zod";
-import { IsoDateTime, LocalTimeFields, Timezone, clampedIntQuery } from "./common";
+import { IsoDateTime, LocalTimeFields, Timezone, clampedIntQuery } from "./common.ts";
 
 // ---- Today actions ----------------------------------------------------------
 

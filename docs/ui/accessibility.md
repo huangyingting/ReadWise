@@ -40,12 +40,12 @@ engine that runs in-browser and reports WCAG violations.
 
 ### Spec file
 
-`e2e/accessibility.spec.ts`
+`apps/web/e2e/accessibility.spec.ts`
 
 Run with the E2E suite:
 
 ```sh
-npm run test:e2e:smoke
+npm run test:e2e:smoke -w @readwise/web
 ```
 
 ### Surfaces covered
@@ -73,7 +73,7 @@ serious/critical impact issues until known lower-severity noise is burned down.
 
 ### Targeted keyboard and live-region regressions
 
-In addition to the full axe scan, `e2e/accessibility.spec.ts` includes targeted
+In addition to the full axe scan, `apps/web/e2e/accessibility.spec.ts` includes targeted
 regressions for the documented keyboard flows that axe cannot prove:
 
 - Reader toolbar **Display settings** remains programmatically focusable.
@@ -89,7 +89,7 @@ regressions for the documented keyboard flows that axe cannot prove:
 ### Known-issue allowlist
 
 Violations that are accepted as baseline gaps are listed in the
-`ALLOWLISTED_RULES` constant at the top of `e2e/accessibility.spec.ts`.  Each
+`ALLOWLISTED_RULES` constant at the top of `apps/web/e2e/accessibility.spec.ts`.  Each
 entry must include:
 
 - The axe rule ID (e.g. `color-contrast`)
@@ -139,12 +139,12 @@ cannot fully verify.  Manual testing is required on each release.
 
 ## Focus management contracts
 
-ReadWise uses two focus utilities in `src/lib/`:
+ReadWise uses two focus utilities in `apps/web/src/lib/`:
 
 | Utility | Path | Purpose |
 |---------|------|---------|
-| `useFocusTrap` | `src/lib/focus-trap.ts` | Traps keyboard focus inside modals, popovers, and command palette |
-| `useRovingTabindex` | `src/lib/use-roving-tabindex.ts` | Owns enabled-item discovery, wrapping, `tabindex`, and focus movement for keyboard groups |
+| `useFocusTrap` | `apps/web/src/lib/ui/focus-trap.ts` | Traps keyboard focus inside modals, popovers, and command palette |
+| `useRovingTabindex` | `apps/web/src/hooks/useRovingTabindex.ts` | Owns enabled-item discovery, wrapping, `tabindex`, and focus movement for keyboard groups |
 
 Any component that opens a floating layer (dialog, popover, sheet, command
 palette) **must** use `useFocusTrap` or a library that provides equivalent
@@ -196,7 +196,7 @@ flashcard flip, and the audio mini-player under reduced-motion settings.
 ## How to extend automated checks
 
 1. **Add a new surface scan** — follow the pattern of an existing `test.describe`
-   block in `e2e/accessibility.spec.ts`.  Use `new AxeBuilder({ page }).withTags([...]).analyze()`.
+   block in `apps/web/e2e/accessibility.spec.ts`.  Use `new AxeBuilder({ page }).withTags([...]).analyze()`.
 2. **Tighten the severity threshold** — change `BLOCKING_IMPACTS` to include
    `"moderate"` once serious/critical issues are resolved.
 3. **Add a targeted keyboard test** — use Playwright's `element.focus()` and

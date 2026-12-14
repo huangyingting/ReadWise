@@ -19,7 +19,7 @@ flowchart TD
 ```
 ## App-side database metrics
 
-ReadWise times Prisma operations in `src/lib/prisma.ts` by default and exports
+ReadWise times Prisma operations in `apps/web/src/lib/database/prisma.ts` by default and exports
 content-free metrics from `GET /api/v1/admin/metrics`:
 
 | Metric | Meaning |
@@ -94,13 +94,13 @@ Common deployment levers:
 Use the guarded local benchmark for listing paths:
 
 ```bash
-npm run benchmark:listings -- --iterations 10 --limit 12 --cold
+npm run benchmark:listings -w @readwise/web -- --iterations 10 --limit 12 --cold
 ```
 
 Add a personalized feed run only with a non-sensitive test user id:
 
 ```bash
-npm run benchmark:listings -- --iterations 10 --user-id <test-user-id>
+npm run benchmark:listings -w @readwise/web -- --iterations 10 --user-id <test-user-id>
 ```
 
 The command refuses non-SQLite `DATABASE_URL` values unless

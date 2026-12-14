@@ -1,7 +1,7 @@
 ---
 type: "design"
 status: "current"
-last_updated: "2026-07-19"
+last_updated: "2026-12-14"
 description: "Documents URL/text personal imports, SSRF/sanitization boundaries, quota, deduplication, and ownership rules. Captures current import routes, provider fallback, content cleaning, private article creation, audit/analytics metadata, and privacy constraints."
 ---
 
@@ -25,12 +25,12 @@ flowchart TD
 
 | Area | Code | Purpose |
 | --- | --- | --- |
-| URL import | `src/lib/import/url-import.ts` | SSRF guard, de-duplication, scraping, quota, private article creation. |
-| Text import | `src/lib/import/text-import.ts` | Text validation, HTML wrapping/sanitization, quota, private article creation. |
-| Quota | `src/lib/import/quota.ts` | Per-user daily import cap. |
-| Schemas | `src/lib/import/schemas.ts` | Route payload validation. |
-| Article access | `src/lib/article-library/policy.ts` | Private imported article create fields and owner visibility. |
-| Route | `src/app/api/v1/imports/route.ts` | Auth, validation, request id, audit context, response shape. |
+| URL import | `apps/web/src/lib/import/url-import.ts` | SSRF guard, de-duplication, scraping, quota, private article creation. |
+| Text import | `apps/web/src/lib/import/text-import.ts` | Text validation, HTML wrapping/sanitization, quota, private article creation. |
+| Quota | `apps/web/src/lib/import/quota.ts` | Per-user daily import cap. |
+| Contract | `packages/contracts/src/schemas/articles.ts`, `packages/contracts/src/routes/core.ts` | Request and response schemas for the imports endpoints; `defineV1Route` validates against them. |
+| Article access | `apps/web/src/lib/article-library/policy.ts` | Private imported article create fields and owner visibility. |
+| Route | `apps/web/src/app/api/v1/imports/route.ts` | Auth, validation, request id, audit context, response shape. |
 
 ## URL import flow
 
@@ -101,7 +101,7 @@ without it later.
 
 ## Tests
 
-Relevant tests include `tests/articles.test.ts`, `tests/article-access.test.ts`,
-`tests/backoff.test.ts`, importer route tests, scraper SSRF tests, and analytics
+Relevant tests include `apps/web/tests/articles.test.ts`, `apps/web/tests/article-access.test.ts`,
+`apps/web/tests/backoff.test.ts`, importer route tests, scraper SSRF tests, and analytics
 metadata sanitization tests.
 

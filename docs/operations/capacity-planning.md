@@ -1,7 +1,7 @@
 ---
 type: "runbook"
 status: "current"
-last_updated: "2026-12-13"
+last_updated: "2026-12-14"
 description: "Documents subsystem capacity assumptions, limits, observable signals, and scaling levers. Captures current throughput constraints, provider bottlenecks, cache/queue/storage limits, Redis adoption gate, and follow-up gaps."
 ---
 
@@ -59,7 +59,7 @@ flowchart TD
 | Per-feature daily quota | `AI_QUOTA_FEATURE_<NAME>_DAILY` | `AI_QUOTA_FEATURE_DEFAULT_DAILY` | Per feature |
 | Quota window | `AI_QUOTA_WINDOW_MS` | 86 400 000 ms (24 h) | All quota counters |
 
-Sources: `src/lib/runtime-config/ai.ts`, `src/lib/ai/budget.ts`.
+Sources: `apps/web/src/lib/runtime-config/ai.ts`, `apps/web/src/lib/ai/budget.ts`.
 
 Quotas are **disabled (unlimited) when their env vars are unset**, so
 development and CI run without budget configuration by default. Set limits before
@@ -130,9 +130,9 @@ Key alert conditions (see [incident-response.md](./incident-response.md)):
 
 | Parameter | Value | Source |
 | --- | --- | --- |
-| Poll interval | 5 000 ms (default) | `src/lib/worker/loop.ts:47` |
-| Lock TTL (stale-lock detection) | 10 min | `src/lib/jobs/types.ts` — `DEFAULT_LOCK_TTL_MS` |
-| Worker concurrency | **1 job at a time per process** (single-claim loop) | `src/lib/worker/loop.ts` |
+| Poll interval | 5 000 ms (default) | `apps/web/src/lib/worker/loop.ts:47` |
+| Lock TTL (stale-lock detection) | 10 min | `apps/web/src/lib/jobs/types.ts` — `DEFAULT_LOCK_TTL_MS` |
+| Worker concurrency | **1 job at a time per process** (single-claim loop) | `apps/web/src/lib/worker/loop.ts` |
 
 Workers are single-threaded claim loops. Horizontal scaling is achieved by
 running additional worker processes; each claims a separate job under `FOR UPDATE
@@ -149,7 +149,7 @@ SKIP LOCKED` (PostgreSQL) or a serialized transaction (SQLite).
 | `PUSH_REMINDER` | 3 | 1 s | 60 s |
 | `LEVEL_ADAPT` | 3 | 5 s | 10 m |
 
-Source: `src/lib/jobs/retry-policy.ts`.
+Source: `apps/web/src/lib/jobs/retry-policy.ts`.
 
 A job that exhausts all attempts moves to `DEAD_LETTER` status. Dead-letter
 recovery requires manual admin intervention (re-enqueue or delete via
@@ -207,7 +207,7 @@ Alert conditions:
 | `filesystem` | Local filesystem | Legacy alias for `local` |
 | `azure` | Azure Blob Storage | Recommended for multi-node or large audio libraries |
 
-Source: `src/lib/storage/`, `src/lib/storage/config.ts`.
+Source: `apps/web/src/lib/storage/`, `apps/web/src/lib/storage/config.ts`.
 
 Objects are article-scoped and content-addressed:
 `speech/<digest128><ext>`, scoped by article id. Repeated synthesis of unchanged audio for
@@ -217,9 +217,9 @@ one article is idempotent without coupling deletion across articles.
 
 | Limit | Value | Source |
 | --- | --- | --- |
-| Audio cache header | `private, max-age=3600` | `src/app/api/v1/articles/[id]/speech/audio/route.ts` |
-| Storage key length | Bounded by SHA-256 + hint prefix | `src/lib/storage/key.ts` |
-| Scraper body cap | 5 MiB (default) | `src/lib/runtime-config/scraper.ts` |
+| Audio cache header | `private, max-age=3600` | `apps/web/src/app/api/v1/articles/[id]/speech/audio/route.ts` |
+| Storage key length | Bounded by SHA-256 + hint prefix | `apps/web/src/lib/storage/key.ts` |
+| Scraper body cap | 5 MiB (default) | `apps/web/src/lib/runtime-config/scraper.ts` |
 
 No hard per-account or per-article storage quota is enforced in code. Object
 storage growth is driven by TTS audio output.
@@ -265,17 +265,17 @@ Alert conditions:
 | --- | --- | --- | --- |
 | Response body cap | `SCRAPER_MAX_BYTES` | 5 242 880 (5 MiB) | Hard abort at this size |
 | Request timeout | `SCRAPER_TIMEOUT_MS` | 15 000 ms | Connect + redirect + body read |
-| Robots cache | — | 1 000 entries (LRU) | `src/lib/scraper/robots.ts` |
+| Robots cache | — | 1 000 entries (LRU) | `apps/web/src/lib/scraper/robots.ts` |
 | HTML normalizer | `SCRAPER_HTML_NORMALIZE` | `false` | Optional post-processing pass |
 
-Sources: `src/lib/runtime-config/scraper.ts`, `src/lib/scraper/robots.ts`.
+Sources: `apps/web/src/lib/runtime-config/scraper.ts`, `apps/web/src/lib/scraper/robots.ts`.
 
-SSRF protections (`src/lib/scraper/ssrf.ts`) block private/loopback ranges
+SSRF protections (`apps/web/src/lib/scraper/ssrf.ts`) block private/loopback ranges
 regardless of the above limits.
 
 ### Provider coverage
 
-12 structured providers are registered (`src/lib/scraper/providers/`):
+12 structured providers are registered (`apps/web/src/lib/scraper/providers/`):
 BBC, BBC Learning English, HuffPost, Knowable, NatGeo, Nautilus, NBC, Noema,
 Smithsonian, Technology Review, Time, Undark. Unknown
 providers fall back to generic HTML extraction.
@@ -320,10 +320,10 @@ Alert conditions:
 
 | Limit | Value | Source |
 | --- | --- | --- |
-| Sends per reminder run | 1 notification per eligible subscriber | `src/lib/push/scheduler.ts` |
+| Sends per reminder run | 1 notification per eligible subscriber | `apps/web/src/lib/push/scheduler.ts` |
 | Subscriptions per user | Unlimited (one per browser endpoint) | Schema: `PushSubscription` |
-| Consecutive failure threshold | 8 failures → subscription pruned | `src/lib/push/subscription-health.ts` — `MAX_CONSECUTIVE_FAILURES` |
-| Delivery parallelism | All subscriptions sent in parallel (`Promise.all`) | `src/lib/push/delivery.ts` |
+| Consecutive failure threshold | 8 failures → subscription pruned | `apps/web/src/lib/push/subscription-health.ts` — `MAX_CONSECUTIVE_FAILURES` |
+| Delivery parallelism | All subscriptions sent in parallel (`Promise.all`) | `apps/web/src/lib/push/delivery.ts` |
 
 ### Reminder scheduling
 
@@ -336,7 +336,7 @@ quiet hours, timezone.
 
 ```
 GET /api/v1/admin/metrics        # No dedicated push counter today (follow-up § 9)
-scripts/push-reminders.ts     # Returns { usersWithDue, sent, skipped, suppressed }
+apps/web/scripts/push-reminders.ts     # Returns { usersWithDue, sent, skipped, suppressed }
 GET /api/ready                # checks.providers.push: configured | unconfigured
 ```
 
@@ -375,7 +375,7 @@ Alert conditions:
 | **SQLite** (`file:` URL) | Local development, single-node | Single process; no pool |
 | **PostgreSQL** (`postgresql://` URL) | Staging / production | Prisma connection pool |
 
-Source: `src/lib/db-utils.ts`, `src/lib/prisma.ts`, `prisma/postgresql/schema.prisma`.
+Source: `apps/web/src/lib/database/db-utils.ts`, `apps/web/src/lib/database/prisma.ts`, `apps/web/prisma/postgresql/schema.prisma`.
 
 ### Connection pooling
 
@@ -394,7 +394,7 @@ exhaustion.
 | PostgreSQL | `FOR UPDATE SKIP LOCKED` | True lock-free concurrent multi-worker claim |
 | SQLite | Serialized transaction with guarded conditional update | Concurrent workers compete on a single write lock |
 
-Source: `src/lib/jobs/claim-postgres.ts`, `src/lib/jobs/claim-generic.ts`.
+Source: `apps/web/src/lib/jobs/claim-postgres.ts`, `apps/web/src/lib/jobs/claim-generic.ts`.
 
 ### Indexes of note
 
@@ -454,9 +454,9 @@ Do **not** introduce Redis for article listing or recommendation reads until a
 measured bottleneck crosses the gates below. ReadWise already has several cache
 layers and cache-like read models:
 
-- Next.js Data Cache wrappers in `src/lib/cache.ts` for public, user-scoped,
+- Next.js Data Cache wrappers in `apps/web/src/lib/cache/index.ts` for public, user-scoped,
   and tenant-scoped listings.
-- Listing cache key/tag policy in `src/lib/listing-cache.ts`.
+- Listing cache key/tag policy in `apps/web/src/lib/cache/listing-cache.ts`.
 - Cache metrics via `recordCacheLookup` / `recordCacheMiss`.
 - DB-backed AI, speech, translation, grammar, and sentence-level caches.
 - Bounded in-process TTL cache primitive for non-listing network TTLs.
@@ -617,9 +617,9 @@ pressure without increasing error rate, privacy risk, or operational fragility.
 
 | Constant | Value | Source |
 | --- | --- | --- |
-| Offline article expiry | 30 days | `src/lib/pwa/constants.ts` — `OFFLINE_ARTICLE_EXPIRY_MS` |
-| Cache name versioning | `SW_CACHE_NAME` (prefix + version) | `src/lib/cache-version.ts` |
-| Stale SW caches | Purged on `activate` | `public/sw.js` |
+| Offline article expiry | 30 days | `apps/web/src/lib/offline/article-store.ts` — `OFFLINE_ARTICLE_EXPIRY_MS` |
+| Cache name versioning | `SW_CACHE_NAME` (prefix + version) | `apps/web/src/lib/offline/cache-version.ts` |
+| Stale SW caches | Purged on `activate` | `apps/web/public/sw.js` |
 
 Pre-cached assets include: shell HTML pages (`OFFLINE_PAGE`,
 `OFFLINE_READER_PAGE`), static JS/CSS chunks, and fonts. Dynamic content is
@@ -632,7 +632,7 @@ cached per-article in IndexedDB.
 | `articles` | Offline article HTML + metadata | 30 days (`EXPIRY_MS`) |
 | `mutations` | Offline mutation queue | Drained on sync; max 5 retries (`MAX_MUTATION_RETRIES`) |
 
-Sources: `src/lib/offline/idb.ts`, `src/lib/offline-sync.ts`.
+Sources: `apps/web/src/lib/offline/idb.ts`, `apps/web/src/lib/offline/offline-sync.ts`.
 
 ### Baseline per-article footprint
 

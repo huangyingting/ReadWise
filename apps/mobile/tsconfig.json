@@ -6,18 +6,13 @@
     "paths": {
       "@/*": [
         "./src/*"
-      ],
-      "@readwise/contracts": [
-        "../../packages/contracts/src/index.ts"
-      ],
-      "zod": [
-        "./node_modules/zod"
       ]
     },
     "types": [
       "jest",
       "node"
-    ]
+    ],
+    "allowImportingTsExtensions": true
   },
   "include": [
     "**/*.ts",

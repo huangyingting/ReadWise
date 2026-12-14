@@ -1,7 +1,7 @@
 ---
 type: "design"
 status: "current"
-last_updated: "2026-12-13"
+last_updated: "2026-12-14"
 description: "Documents the append-only product analytics event stream, retention helpers, and privacy boundaries. Captures current event schemas, sanitizer behavior, dashboard/export rules, and metadata-only constraints."
 ---
 
@@ -14,7 +14,7 @@ canonical description of the event schema, its version, and the privacy /
 retention rules that govern it.
 
 > **Schema version: `1`** (see `ANALYTICS_SCHEMA_VERSION` in
-> `src/lib/analytics/events/catalog.ts`). Every stored event stamps `properties._v` with the
+> `apps/web/src/lib/analytics/events/catalog.ts`). Every stored event stamps `properties._v` with the
 > version it was written under.
 
 ## Analytics event flow
@@ -33,25 +33,25 @@ Analytics owns the **product event stream** only:
 
 | Owned by Analytics | Module |
 | --- | --- |
-| Event type catalog and schema version | `src/lib/analytics/events/catalog.ts` |
-| Event sanitizer (sensitive-key drop + value coercion) | `src/lib/analytics/events/sanitize.ts` |
-| Event writer (`recordEvent`) | `src/lib/analytics/events/writer.ts` |
-| Retention + per-user erasure (`pruneOldEvents`, `deleteEventsForUser`) | `src/lib/analytics/events/retention.ts` |
-| Funnel / activation / reading-completion / study-conversion / feature-usage queries and export contract | `src/lib/analytics/queries/` |
+| Event type catalog and schema version | `apps/web/src/lib/analytics/events/catalog.ts` |
+| Event sanitizer (sensitive-key drop + value coercion) | `apps/web/src/lib/analytics/events/sanitize.ts` |
+| Event writer (`recordEvent`) | `apps/web/src/lib/analytics/events/writer.ts` |
+| Retention + per-user erasure (`pruneOldEvents`, `deleteEventsForUser`) | `apps/web/src/lib/analytics/events/retention.ts` |
+| Funnel / activation / reading-completion / study-conversion / feature-usage queries and export contract | `apps/web/src/lib/analytics/queries/` |
 
 Analytics is **not** a catch-all for every aggregation in the product. Several
-modules that ship under `src/lib/analytics/` are **domain read models** — they
+modules that ship under `apps/web/src/lib/analytics/` are **domain read models** — they
 query source-domain tables directly and are composed by their respective
 dashboards. See [`domain-reporting.md`](./domain-reporting.md) for their
 ownership and privacy rules.
 
 | Domain read model | Owned by | Module |
 | --- | --- | --- |
-| Learner activity analytics (progress, vocab, quizzes, streaks) | Learning | `src/lib/analytics/learner.ts` |
-| Classroom / tenant analytics and access-control rules | Access & Tenancy | `src/lib/analytics/tenant.ts` |
-| Admin library statistics (article counts, member activity, top tags) | Article Library / Admin | `src/lib/analytics/admin.ts` |
-| AI usage ledger (cost / volume / latency / fallback) | AI | `src/lib/ai/usage-summary.ts` |
-| Job / content-processing health | Operations | `src/lib/processing/state.ts` |
+| Learner activity analytics (progress, vocab, quizzes, streaks) | Learning | `apps/web/src/lib/analytics/learner.ts` |
+| Classroom / tenant analytics and access-control rules | Access & Tenancy | `apps/web/src/lib/analytics/tenant.ts` |
+| Admin library statistics (article counts, member activity, top tags) | Article Library / Admin | `apps/web/src/lib/analytics/admin.ts` |
+| AI usage ledger (cost / volume / latency / fallback) | AI | `apps/web/src/lib/ai/usage-summary.ts` |
+| Job / content-processing health | Operations | `apps/web/src/lib/processing/state.ts` |
 
 ## Why a separate event stream?
 
@@ -93,7 +93,7 @@ shapes the funnel / retention / prune queries use.
 
 ## Canonical event types (v1)
 
-Defined in `ANALYTICS_EVENT_TYPES` (`src/lib/analytics/events/catalog.ts`):
+Defined in `ANALYTICS_EVENT_TYPES` (`apps/web/src/lib/analytics/events/catalog.ts`):
 
 | Type                  | Emitted when                                  | Typical metadata                         |
 | --------------------- | --------------------------------------------- | ---------------------------------------- |
@@ -162,8 +162,8 @@ best-effort and non-blocking, so it never changes the outcome of the action:
 | Event                 | Call site                                                     |
 | --------------------- | ------------------------------------------------------------ |
 | `onboarding_complete` | `POST /api/v1/me/onboarding`                                       |
-| `article_view`        | reader page `src/app/(app)/reader/[id]/page.tsx`             |
-| `progress_complete`   | `POST /api/v1/articles/[id]/progress` (when completion crossed)   |
+| `article_view`        | reader page `apps/web/src/app/(app)/reader/[id]/page.tsx`             |
+| `progress_complete`   | `PUT /api/v1/articles/[id]/progress` (when completion crossed)   |
 | `lookup`              | `POST /api/v1/dictionary`                                    |
 | `save_word`           | `POST /api/v1/words`                                         |
 | `quiz_complete`       | `POST /api/v1/articles/[id]/quiz/attempts`                         |
@@ -175,7 +175,7 @@ best-effort and non-blocking, so it never changes the outcome of the action:
 | `today_comprehension_complete` | `markTodayComprehensionComplete` (quiz / difficulty signal) |
 | `today_word_review_complete` / `today_session_complete` | `recomputeTodayCompletion` (Today completion engine, on first transition) |
 | `today_skip`          | `skipTodaySession` (`POST /api/v1/today/skip`, on actual skip)  |
-| `today_article_selected` | `setTodayPrimaryArticle` (`POST /api/v1/today/article`, on a user-selected override) |
+| `today_article_selected` | `setTodayPrimaryArticle` (`PUT /api/v1/today/article`, on a user-selected override) |
 
 Other types (`onboarding_start`, `quiz_start`, `translation_use`, `tutor_use`,
 `offline_save`) are part of the v1 vocabulary and can be wired at their call
@@ -195,7 +195,7 @@ be computed without touching any content column:
   consecutive local days.
 
 The Today emit helpers live in
-`src/lib/engagement/today-session/analytics.ts`; their payloads are restricted
+`apps/web/src/lib/engagement/today-session/analytics.ts`; their payloads are restricted
 to controlled enums (`source`, `reasonCode`, completion `tier`, reading
 `method`, lifecycle `status`), small counts, and booleans — never article/word
 content, definitions, notes, prompts, or PII.
@@ -206,13 +206,13 @@ content, definitions, notes, prompts, or PII.
   metadata-only contract).
 - **Retention window.** Events older than `ANALYTICS_RETENTION_DAYS` (default
   **400 days**, see `analyticsRetentionDays()` in
-  `src/lib/runtime-config/analytics.ts`) are prunable via
-  `pruneOldEvents(olderThanDays?)`. Schedule `npm run maintenance:retention`
+  `apps/web/src/lib/runtime-config/analytics.ts`) are prunable via
+  `pruneOldEvents(olderThanDays?)`. Schedule `npm run maintenance:retention -w @readwise/web`
   for safe count output and run with `--execute` to delete matched rows.
 - **Per-user erasure.** Because events do not cascade with the user, call
   `deleteEventsForUser(userId)` when erasing a user's data (GDPR / account
   deletion) to remove their analytics events explicitly. Operators should use
-  `npm run privacy:erase-ledgers -- --user-id <id>` for a dry-run and rerun with
+  `npm run privacy:erase-ledgers -w @readwise/web -- --user-id <id>` for a dry-run and rerun with
   `--execute` to delete analytics + AI ledger rows with an audit record.
 - **Enablement.** Ingestion is gated by `analyticsEnabled()` — on by default in
   dev/prod, **off under `NODE_ENV=test`** unless `ANALYTICS_ENABLED=1`, so unit
@@ -220,7 +220,7 @@ content, definitions, notes, prompts, or PII.
 
 ## Querying & dashboards
 
-- `src/lib/analytics/queries/` aggregates events into the funnel / activation
+- `apps/web/src/lib/analytics/queries/` aggregates events into the funnel / activation
   / reading-completion / study-conversion / feature-usage overview and weekly
   retention cohorts, with time-range (`days`) and segment (`level`, `topic`)
   filters. Segments resolve matching `userId`s from `Profile` (topic interests
@@ -231,5 +231,5 @@ content, definitions, notes, prompts, or PII.
 - `/admin/analytics/ai` (gated `analytics.view`) renders AI cost / volume /
   latency / fallback dashboards (from the `AiInvocation` ledger) and content-ops
   health (from `ArticleProcessingStep` + the job queue) — see
-  `src/lib/ai/usage-summary.ts` and `src/lib/processing/state.ts`.
+  `apps/web/src/lib/ai/usage-summary.ts` and `apps/web/src/lib/processing/state.ts`.
 

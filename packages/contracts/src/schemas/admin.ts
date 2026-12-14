@@ -5,8 +5,8 @@
  * counts, timestamps, and reason codes — never article text or secrets.
  */
 import { z } from "zod";
-import { clampedIntQuery, IsoDateTime } from "./common";
-import { MembershipRole } from "./classroom";
+import { clampedIntQuery, IsoDateTime } from "./common.ts";
+import { MembershipRole } from "./classroom.ts";
 
 const Id = z.string().trim().min(1).max(200);
 const Reason = z.string().trim().min(1).max(500);

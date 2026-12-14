@@ -13,7 +13,7 @@ Add a document here when the change affects how binary assets are created, keyed
 
 ## Code ownership
 
-- `src/lib/media/`, `src/lib/storage/`, `src/lib/storage.ts`
+- `apps/web/src/lib/media/`, `apps/web/src/lib/storage/`, `apps/web/src/lib/storage/index.ts`
 
 ## Documents
 

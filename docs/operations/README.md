@@ -13,9 +13,9 @@ Add a document here when the change affects jobs, the worker, deployment, runboo
 
 ## Code ownership
 
-- `src/lib/jobs/`, `src/lib/worker/`, `src/lib/processing/`, `src/lib/retention/`
-- `src/lib/admin/`, `src/app/admin/jobs/`
-- `.github/workflows/deploy-vm.yml`, `Dockerfile`, `Dockerfile.ops`, `ops/`
+- `apps/web/src/lib/jobs/`, `apps/web/src/lib/worker/`, `apps/web/src/lib/processing/`, `apps/web/src/lib/retention/`
+- `apps/web/src/lib/admin/`, `apps/web/src/app/admin/jobs/`
+- `.github/workflows/deploy-vm.yml`, `Dockerfile`, `infra/ops/Dockerfile`, `ops/`
 
 ## Documents
 

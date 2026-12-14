@@ -3,8 +3,8 @@
  * history (quiz mastery, pronunciation).
  */
 import { z } from "zod";
-import { ArticleProgress, ArticleSummary } from "./articles";
-import { IsoDateTime, clampedIntQuery } from "./common";
+import { ArticleProgress, ArticleSummary } from "./articles.ts";
+import { IsoDateTime, clampedIntQuery } from "./common.ts";
 
 // ---- reading lists ----------------------------------------------------------
 

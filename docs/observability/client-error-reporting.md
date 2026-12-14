@@ -25,10 +25,10 @@ flowchart TD
 
 | Area | Code | Purpose |
 | --- | --- | --- |
-| API endpoint | `src/app/api/v1/client-errors/route.ts` | Validates/scrubs browser error reports and returns `204`. |
-| Browser reporter | `src/components/ClientErrorReporter.tsx` | Posts runtime errors/unhandled rejections from the client. |
-| Error aggregation | `src/lib/observability/errors.ts` | Fingerprinting, redaction, metrics, and alert hook. |
-| Rate limiting | `src/lib/security/rate-limit/index.ts` | IP-keyed public limiter for the endpoint. |
+| API endpoint | `apps/web/src/app/api/v1/client-errors/route.ts` | Validates/scrubs browser error reports and returns `204`. |
+| Browser reporter | `apps/web/src/components/shell/ClientErrorReporter.tsx` | Posts runtime errors/unhandled rejections from the client. |
+| Error aggregation | `apps/web/src/lib/observability/errors.ts` | Fingerprinting, redaction, metrics, and alert hook. |
+| Rate limiting | `apps/web/src/lib/security/rate-limit/index.ts` | IP-keyed public limiter for the endpoint. |
 
 ## Endpoint contract
 
@@ -98,4 +98,4 @@ See [`overview.md`](./overview.md) for the broader error pipeline.
 ## Tests
 
 Route behavior is covered by observability/client-error route tests and the
-shared error-redaction tests in `tests/observability*.test.ts` where present.
+shared error-redaction tests in `apps/web/tests/observability*.test.ts` where present.

@@ -4,7 +4,7 @@
  * and push settings, content reports, and speech tokens.
  */
 import { z } from "zod";
-import { CEFR_LEVELS } from "./common";
+import { CEFR_LEVELS } from "./common.ts";
 
 // ---- profile ----------------------------------------------------------------
 

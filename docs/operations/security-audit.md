@@ -26,14 +26,14 @@ flowchart TD
 
 | Area | Code | Purpose |
 | --- | --- | --- |
-| Admin page | `src/app/admin/security/page.tsx` | Security events UI under `/admin/security`. |
-| Event API | `src/app/api/v1/admin/security/events/route.ts` | Recent in-memory security events, filtered for admin inspection. |
-| Audit API | `src/app/api/v1/admin/audit-logs/route.ts` | Durable `AuditLog` reads with filters and pagination. |
-| Security events | `src/lib/security/events.ts` | Ring buffer, metrics, spike detection, alert escalation. |
-| Audit logs | `src/lib/security/audit.ts` | Append-only admin/account action history and request metadata. |
-| Redaction | `src/lib/security/redaction.ts` | Shared sensitive-key/value redaction policy. |
-| Runtime config | `src/lib/runtime-config/security.ts` | Trusted proxy, CSRF, security-event thresholds, audit retention. |
-| Metrics | `src/lib/metrics/*`, `/api/v1/admin/metrics` | Security-event counters and Prometheus-style export. |
+| Admin page | `apps/web/src/app/admin/security/page.tsx` | Security events UI under `/admin/security`. |
+| Event API | `apps/web/src/app/api/v1/admin/security/events/route.ts` | Recent in-memory security events, filtered for admin inspection. |
+| Audit API | `apps/web/src/app/api/v1/admin/audit-logs/route.ts` | Durable `AuditLog` reads with filters and pagination. |
+| Security events | `apps/web/src/lib/security/events.ts` | Ring buffer, metrics, spike detection, alert escalation. |
+| Audit logs | `apps/web/src/lib/security/audit.ts` | Append-only admin/account action history and request metadata. |
+| Redaction | `apps/web/src/lib/security/redaction.ts` | Shared sensitive-key/value redaction policy. |
+| Runtime config | `apps/web/src/lib/runtime-config/security.ts` | Trusted proxy, CSRF, security-event thresholds, audit retention. |
+| Metrics | `apps/web/src/lib/metrics/*`, `/api/v1/admin/metrics` | Security-event counters and Prometheus-style export. |
 
 ## Recent security events
 

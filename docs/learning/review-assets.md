@@ -11,7 +11,7 @@ Review assets turn a learner's **existing** highlights and notes into optional,
 low-pressure review material — without turning extensive reading into heavy
 coursework (#812, Today v1.1).
 
-- **Owning subsystem:** Learning (`src/lib/learning/review-assets.ts`)
+- **Owning subsystem:** Learning (`apps/web/src/lib/learning/review-assets.ts`)
 - **Reuses:** the flashcard/SRS store (`SavedWord` + SM-2), the annotation/note
   domain (`Highlight.note`), and the Today view model.
 - **Related issues:** #782, #787, #812

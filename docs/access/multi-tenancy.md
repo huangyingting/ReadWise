@@ -58,7 +58,7 @@ from the request body.
   is not a system admin.
 - **`ClassroomRole`** (`Teacher` | `Student`) lives on `ClassroomMembership`.
 
-Tenant capabilities resolve through the SAME `@/lib/rbac` capability table as
+Tenant capabilities resolve through the SAME `@/lib/access/rbac` capability table as
 global roles. `membershipCapabilities(role)` / `membershipHasCapability(role,
 cap)` map a tenant role onto capabilities, so a `Teacher` membership yields
 `classroom.manage`, an `OrgAdmin` yields `org.manage` + `org.members.manage` +
@@ -78,7 +78,7 @@ that would disrupt the FTS5 triggers on `Article`. The PostgreSQL schema keeps i
 as a plain indexed `TEXT` column too, so the two databases stay in lockstep.
 Referential integrity for org ownership is enforced in application code.
 
-`src/lib/article-library/tenant-integrity.ts` is the central integrity seam for
+`apps/web/src/lib/article-library/tenant-integrity.ts` is the central integrity seam for
 this soft reference. It provides:
 
 - `orgScopedArticleWhere(orgId)` for ORG article read predicates.
@@ -94,7 +94,7 @@ this soft reference. It provides:
 > public listing and cache key behaves identically after the migration. Tenancy
 > is purely opt-in.
 
-### Helpers — `src/lib/org/`
+### Helpers — `apps/web/src/lib/org/`
 
 - `createOrganization(input, creatorUserId)` — creates the org and seats the
   creator as its first `OrgAdmin`, in one transaction.
@@ -106,14 +106,14 @@ this soft reference. It provides:
 - `orgCapabilities` / `hasOrgCapability` / `isSystemAdmin` — capability checks.
 - `requireOrgMembership` / `requireOrgCapability` / `requireOrgAdmin` — **page**
   guards (redirect to `/forbidden`). Their **API** twins live in
-  `src/lib/tenant-api.ts` (`requireOrgCapabilityApi`,
+  `apps/web/src/lib/api/tenant.ts` (`requireOrgCapabilityApi`,
   `requireClassroomManageApi`) and throw `ApiError` instead.
 
 ---
 
 ## 2. Classrooms, assignments & teacher workflows (RW-061)
 
-### Authorization layers (`src/lib/classroom/`)
+### Authorization layers (`apps/web/src/lib/classroom/`)
 
 - A **system admin** manages any classroom.
 - An **org admin** (`org.manage`) manages any classroom in their org.
@@ -125,7 +125,7 @@ this soft reference. It provides:
 and full progress reads.
 
 Once that authorization succeeds, `createArticleAssignment` in
-`src/lib/classroom/article-assignments.ts` owns the assignment write invariant.
+`apps/web/src/lib/classroom/article-assignments.ts` owns the assignment write invariant.
 It delegates organization/article integrity to
 `getOrganizationAssignableArticle`, preserves its controlled `404` and `409`
 results, validates the optional due date only after article eligibility, trims
@@ -145,10 +145,10 @@ The student completion API accepts `{ status?, quizScore? }`; when omitted,
 status defaults to `COMPLETED`. Scores are clamped to 0-100 in the route/schema
 layer.
 
-All of them are added to `middleware.ts` (`PROTECTED_PREFIXES` + `config.matcher`)
+All of them are added to `apps/web/src/proxy.ts` (`PROTECTED_PREFIXES` + `config.matcher`)
 and gate server-side via `requireSession` plus the membership/role checks above.
 
-### API routes (all via `createHandler` + `src/lib/tenant-api.ts` guards)
+### API routes (all via `createHandler` + `apps/web/src/lib/api/tenant.ts` guards)
 
 | Method + path | Guard | Body |
 | --- | --- | --- |
@@ -166,10 +166,10 @@ and gate server-side via `requireSession` plus the membership/role checks above.
 
 ### Classroom join codes (#1309)
 
-`src/lib/classroom/join-codes.ts` lets signed-in learners enroll themselves.
+`apps/web/src/lib/classroom/join-codes.ts` lets signed-in learners enroll themselves.
 The client-safe format and view contract (alphabet, length, input bounds,
 `normalizeJoinCode`, `formatJoinCode`, `JoinCodeView`) live in
-`src/lib/classroom/join-code-format.ts`, shared by the server and the UI.
+`apps/web/src/lib/classroom/join-code-format.ts`, shared by the server and the UI.
 
 - **Format.** 8 characters from an unambiguous 31-character alphabet (no
   `0`/`O`/`1`/`I`/`L`), displayed as `ABCD-2345`. Input is normalized
@@ -238,7 +238,7 @@ The client-safe format and view contract (alphabet, length, input bounds,
 
 ## 3. Tenant-aware cache keys (RW-062)
 
-`src/lib/cache.ts` defines three visibility scopes and a strict key contract that
+`apps/web/src/lib/cache/index.ts` defines three visibility scopes and a strict key contract that
 prevents private/tenant content leaking through a shared cache key.
 
 ### Scopes & key rules
@@ -302,7 +302,7 @@ tenant article imports, or incident response for assignment/library access:
 
 ## 4. Tenant-aware analytics & privacy (RW-063)
 
-`src/lib/analytics/tenant.ts` is the single source of truth for who can see what,
+`apps/web/src/lib/analytics/tenant.ts` is the single source of truth for who can see what,
 class-level aggregation, and redaction.
 
 ### Visibility matrix

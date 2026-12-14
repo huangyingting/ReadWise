@@ -1,7 +1,7 @@
 ---
 type: "runbook"
 status: "current"
-last_updated: "2026-11-15"
+last_updated: "2026-12-14"
 description: "Deploys ReadWise to the WebStack VM through the pinned reusable GitHub Actions workflow, a minimal Alpine web image, a Compose worker service from a commit-matched worker image, a separate migration image, shared PostgreSQL, authenticated account email, and scheduled retention maintenance."
 ---
 
@@ -23,7 +23,7 @@ successful ReadWise CI on main
   -> Azure OIDC + VM Run Command
   -> transient operations container on webstack-apps
        -> validate PostgreSQL/schema pairing
-       -> deploy prisma/postgresql migrations
+       -> deploy apps/web/prisma/postgresql migrations
   -> webstack-deploy readwise APP_IMAGE
        -> Compose web    = APP_IMAGE
        -> Compose worker = APP_IMAGE-worker
@@ -33,9 +33,11 @@ Internet -> Caddy HTTPS -> 127.0.0.1:10005 -> ReadWise web container:3000
 ReadWise web + worker -> 172.30.0.1:5432 -> shared native PostgreSQL
 ```
 
-`Dockerfile` produces the non-root standalone web image and the explicit
+The root `Dockerfile` produces the non-root standalone web image and the explicit
 `worker` target for background jobs (job queue, incremental discovery, and
-backfill). `Dockerfile.ops` contains only the Prisma CLI and PostgreSQL
+backfill). It stays at the repository root because WebStack builds the root
+`Dockerfile` with the repository root as its context; the web app itself lives
+in `apps/web`. `infra/ops/Dockerfile` contains only the Prisma CLI and PostgreSQL
 migration history. Keeping migrations and the worker outside the web image
 keeps the full production dependency tree out of the serving container.
 
@@ -124,7 +126,7 @@ from a trusted operations context that has the production `DATABASE_URL`:
 
 ```bash
 printf '%s\n' "$READWISE_ADMIN_PASSWORD" |
-  npm run bootstrap:admin -- \
+  npm run bootstrap:admin -w @readwise/web -- \
   --email admin@example.com \
   --password-stdin
 ```
@@ -259,7 +261,7 @@ WebStack release `v1.0.0` with:
 - `deploy-webapp` mode;
 - first-run provisioning for `readwise.genisisiq.com:10005`;
 - the exact CI commit as the image tag;
-- `Dockerfile.ops` as the transient migration image;
+- `infra/ops/Dockerfile` as the transient migration image;
 - the commit-matched `-worker` image built by the local `build-worker` job;
 - PostgreSQL schema validation and `prisma migrate deploy` before activation;
 - `APP_VERSION` synchronized to the immutable image tag;

@@ -29,7 +29,7 @@ flowchart TD
 ```
 ---
 
-## 1. Token-aware utilities (`src/lib/ai/chunking.ts`)
+## 1. Token-aware utilities (`apps/web/src/lib/ai/chunking.ts`)
 
 | Helper | Purpose |
 | --- | --- |
@@ -51,7 +51,7 @@ swapping providers automatically re-sizes the budgets.
 
 ## 2. Per-feature context strategy
 
-`FEATURE_CONTEXT` in `src/lib/ai/chunking.ts` declares each feature's strategy.
+`FEATURE_CONTEXT` in `apps/web/src/lib/ai/chunking.ts` declares each feature's strategy.
 Values mirror the previous character caps (chars ≈ 4·tokens) so single-call
 features keep their behavior, while translation gains full coverage:
 
@@ -67,7 +67,7 @@ Article difficulty does not use AI context: CEFR and Lexile-like estimates are
 computed deterministically from local text metrics.
 
 **Translation full-coverage guarantee:** `getOrCreateTranslation`
-(`src/lib/translation.ts`) calls `chunkForFeature(text, "translation")`,
+(`apps/web/src/lib/translation/index.ts`) calls `chunkForFeature(text, "translation")`,
 translates each chunk via the provider, and joins the parts. If **any** chunk
 fails, the whole translation degrades to a graceful, **uncached** placeholder so
 a partial translation is never stored. Overlap between chunks keeps context from
@@ -97,14 +97,14 @@ How each cache currently handles versioning:
 - **Per-article caches** (translation, vocabulary, quiz, tags, difficulty,
   speech) are keyed by `articleId` in the database. The **prompt version** is
   recorded on every provider call via the AI invocation ledger (the
-  `promptVersion` option threaded through `src/lib/ai/cache.ts`), so generations
+  `promptVersion` option threaded through `apps/web/src/lib/ai/cache.ts`), so generations
   from different prompt revisions are distinguishable for analytics and audits.
   When an article's content changes, the admin **rebuild** action
   (`rebuildArticleAi`) clears the derived AI rows so they regenerate from the new
   content on the next reader visit — this is the content-version invalidation
   path without a schema change.
 - **Free-text / phrase caches** that key on the *input* text already fold the
-  content into their key. `translateSentence` (`src/lib/sentence-translation.ts`)
+  content into their key. `translateSentence` (`apps/web/src/lib/translation/sentence-translation.ts`)
   keys on a SHA-256 hash of the selected text, so repeated lookups of the same
   phrase reuse the cache and only changed text triggers a new call.
 
@@ -117,7 +117,7 @@ content/prompt dimension in its key.
 ## 4. Why repeated small interactions are cheap
 
 1. **Cache-first.** Every per-article helper reads its cache before any AI call;
-   a hit returns immediately with no model call (`tests/translation.test.ts`
+   a hit returns immediately with no model call (`apps/web/tests/translation.test.ts`
    "repeated requests reuse the cache").
 2. **Bounded prompts.** Sampled features clamp article context to a fixed token
    budget, so cost is independent of article length.
@@ -128,7 +128,7 @@ content/prompt dimension in its key.
 
 ## 5. Testing
 
-`tests/ai-chunking.test.ts` covers:
+`apps/web/tests/ai-chunking.test.ts` covers:
 
 - the estimator is monotonic and over-estimates;
 - `chunkText` never exceeds the cap, covers all sentences, and overlap repeats
@@ -139,7 +139,7 @@ content/prompt dimension in its key.
 - `hashContent` is stable for identical text and changes on edit;
 - repeated interactions over unchanged content reuse the cache key.
 
-`tests/translation.test.ts` additionally verifies multi-chunk translation
+`apps/web/tests/translation.test.ts` additionally verifies multi-chunk translation
 coverage, that a single failed chunk degrades to an uncached fallback, and that a
 second request is served from cache with no new AI call.
 

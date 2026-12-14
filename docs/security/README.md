@@ -13,9 +13,9 @@ Add a document here when the change affects request protections, sensitive data 
 
 ## Code ownership
 
-- `src/lib/security/`
-- `src/lib/api-handler.ts` (CSRF, body cap, security events)
-- `prisma/` models covered by the data lifecycle matrix
+- `apps/web/src/lib/security/`
+- `apps/web/src/lib/api/handler.ts` (CSRF, body cap, security events)
+- `apps/web/prisma/` models covered by the data lifecycle matrix
 
 ## Documents
 

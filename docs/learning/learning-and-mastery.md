@@ -27,20 +27,20 @@ flowchart LR
 
 | Model / table | Purpose | Main code |
 | --- | --- | --- |
-| `ReadingProgress` | Per-user article percent/completion; progress is forward-only and completion is sticky. | `src/lib/engagement/progress.ts` |
-| `DailyActivity` | Distinct articles progressed per local calendar day; powers streaks and heatmap. | `src/lib/engagement/activity.ts` |
-| `LevelHistory` | Timestamped CEFR changes for a user's profile level. | `src/lib/progress-helpers.ts` |
-| `SavedWord` | Explicit user study list and SM-2 schedule fields. | `src/lib/lexical/saved-words.ts`, `src/lib/learning/flashcards.ts` |
-| `QuizAttempt` | Per-user quiz history with score percentage and idempotency key for offline sync. | `src/lib/learning/quiz-mastery.ts`, `src/lib/quiz-grading.ts` |
-| `WordMastery` | Durable familiarity/confidence estimate per user + lemma. | `src/lib/learning/word-mastery.ts` |
-| `ArticleMastery` | Durable comprehension score per user + article. | `src/lib/learning/article-mastery.ts` |
-| `SkillMastery` | Confidence per skill dimension. | `src/lib/learning/skill-mastery.ts` |
-| `QuizAttemptAnswer` | Per-question quiz outcome (reading skill, chosen index, correctness) stored with each attempt; feeds reading-skill evidence and the classroom skills matrix ([reading skills](reading-skills.md)). | `src/lib/learning/quiz-mastery.ts`, `src/lib/learning/reading-skill-evidence.ts` |
-| `TodayComprehensionFeedback` | Controlled Today self-check outcomes: self-rating, optional question id, MCQ correctness, skill tag, remediation flag. | `src/lib/engagement/today-session/comprehension.ts` |
-| `LearnerCoachMemory` | Privacy-safe aggregate weakness memory for Tutor and Study Plan. | `src/lib/learning/coach-memory.ts` |
-| `ReadingSeries` / `SeriesEnrollment` | Ordered article-series metadata and per-user enrollment position; learner `/series` UI, enroll APIs, and Today soft-candidate integration consume it. | `src/lib/engagement/series.ts`, [`reading-series.md`](./reading-series.md) |
-| `ArticleDifficultyFeedback` | Per-user article vote: `too_easy`, `just_right`, `too_hard`. | `src/lib/leveling/` |
-| `PronunciationAttempt` | Pronunciation scores persisted from client-side Azure Speech assessment. | `src/lib/pronunciation.ts` |
+| `ReadingProgress` | Per-user article percent/completion; progress is forward-only and completion is sticky. | `apps/web/src/lib/engagement/progress.ts` |
+| `DailyActivity` | Distinct articles progressed per local calendar day; powers streaks and heatmap. | `apps/web/src/lib/engagement/activity.ts` |
+| `LevelHistory` | Timestamped CEFR changes for a user's profile level. | `apps/web/src/lib/engagement/progress-helpers.ts` |
+| `SavedWord` | Explicit user study list and SM-2 schedule fields. | `apps/web/src/lib/lexical/saved-words.ts`, `apps/web/src/lib/learning/flashcards.ts` |
+| `QuizAttempt` | Per-user quiz history with score percentage and idempotency key for offline sync. | `apps/web/src/lib/learning/quiz-mastery.ts`, `apps/web/src/lib/learning/quiz-grading.ts` |
+| `WordMastery` | Durable familiarity/confidence estimate per user + lemma. | `apps/web/src/lib/learning/word-mastery.ts` |
+| `ArticleMastery` | Durable comprehension score per user + article. | `apps/web/src/lib/learning/article-mastery.ts` |
+| `SkillMastery` | Confidence per skill dimension. | `apps/web/src/lib/learning/skill-mastery.ts` |
+| `QuizAttemptAnswer` | Per-question quiz outcome (reading skill, chosen index, correctness) stored with each attempt; feeds reading-skill evidence and the classroom skills matrix ([reading skills](reading-skills.md)). | `apps/web/src/lib/learning/quiz-mastery.ts`, `apps/web/src/lib/learning/reading-skill-evidence.ts` |
+| `TodayComprehensionFeedback` | Controlled Today self-check outcomes: self-rating, optional question id, MCQ correctness, skill tag, remediation flag. | `apps/web/src/lib/engagement/today-session/comprehension.ts` |
+| `LearnerCoachMemory` | Privacy-safe aggregate weakness memory for Tutor and Study Plan. | `apps/web/src/lib/learning/coach-memory.ts` |
+| `ReadingSeries` / `SeriesEnrollment` | Ordered article-series metadata and per-user enrollment position; learner `/series` UI, enroll APIs, and Today soft-candidate integration consume it. | `apps/web/src/lib/engagement/series.ts`, [`reading-series.md`](./reading-series.md) |
+| `ArticleDifficultyFeedback` | Per-user article vote: `too_easy`, `just_right`, `too_hard`. | `apps/web/src/lib/leveling/` |
+| `PronunciationAttempt` | Pronunciation scores persisted from client-side Azure Speech assessment. | `apps/web/src/lib/speech/pronunciation.ts` |
 
 All writes are user-scoped. Mastery writes are best-effort side effects: if a
 mastery update fails, the underlying user action still succeeds.
@@ -49,7 +49,7 @@ mastery update fails, the underlying user action still succeeds.
 
 `WordMastery` estimates how familiar a learner is with a word, keyed by a
 normalized lemma so case/possessive/punctuation variants merge. Lemma
-normalization reuses `normalizeCandidates()` from `src/lib/lexical/normalize.ts`.
+normalization reuses `normalizeCandidates()` from `apps/web/src/lib/lexical/normalize.ts`.
 
 ### Fields
 
@@ -184,7 +184,7 @@ If any mastery side effect fails, Today completion still succeeds.
 ## Learner evidence
 
 Feature code reports completed activity through
-`src/lib/learning/learner-evidence.ts` rather than selecting Skill Mastery
+`apps/web/src/lib/learning/learner-evidence.ts` rather than selecting Skill Mastery
 dimensions, normalized outcomes, weights, or failure labels itself. The
 controlled `LearnerEvidence` union currently covers reading progress, completed
 quizzes, pronunciation attempts, grammar help, flashcard reviews, and Today
@@ -271,7 +271,7 @@ intact as the source of truth.
 
 ## Adaptive CEFR recommendation
 
-`src/lib/leveling/` contains two layers:
+`apps/web/src/lib/leveling/` contains two layers:
 
 1. A pure quiz/completion recommendation used by focused level-change checks.
 2. The richer adaptive recommender used by level recommendation UI.
@@ -303,7 +303,7 @@ $$
 
 ## Learner analytics page
 
-`src/lib/analytics/learner.ts` powers `/progress` and is scoped to a single
+`apps/web/src/lib/analytics/learner.ts` powers `/progress` and is scoped to a single
 `userId`.
 
 It returns:

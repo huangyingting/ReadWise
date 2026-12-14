@@ -1,8 +1,8 @@
 /**
  * Reader tools on an article (`/api/v1/articles/{id}/…`).
  */
-import { defineEndpoint } from "../endpoint";
-import { FileBody, IdParams, LevelQuery, Ok } from "../schemas/common";
+import { defineEndpoint } from "../endpoint.ts";
+import { FileBody, IdParams, LevelQuery, Ok } from "../schemas/common.ts";
 import {
   ActivitiesQuery,
   ArticleHighlightList,
@@ -44,7 +44,7 @@ import {
   WriteContext,
   WriteQuery,
   WriteSubmissionEnvelope,
-} from "../schemas/reader";
+} from "../schemas/reader.ts";
 
 const article = (suffix: string) => `/api/v1/articles/{id}${suffix}`;
 

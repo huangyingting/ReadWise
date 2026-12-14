@@ -31,18 +31,18 @@ flowchart LR
 
 | Area | Code | Purpose |
 | --- | --- | --- |
-| Tool shell | `src/components/ReaderTools.tsx`, `ReaderToolsProvider.tsx`, `ReaderToolsSurface.tsx` | Floating panel, tab state, stay-mounted behavior, keyboard/focus surface. |
-| Vocabulary tab | `src/components/ArticleVocabulary.tsx`, `src/components/reader/study/useArticleVocabularyPanel.ts` | Lazy article vocabulary generation/read, save/unsave integration. |
-| Quiz tab | `src/components/ArticleQuiz.tsx`, `src/components/reader/study/useArticleQuizPanel.ts` | Lazy quiz fetch, answer state, history, attempt recording, offline queue fallback. |
-| Write tab | `src/components/ArticleWrite.tsx` (see [write prompts](../learning/write-prompts.md)) | Constructed response to the article's Write Prompt: assignment or private scope, draft autosave, submit/resubmit, teacher rubric feedback. |
-| Tutor tab | `src/components/ArticleTutor.tsx`, `src/components/ReaderTutorProvider.tsx`, `src/components/tutor/*` | Grounded article chat, persisted successful turns, fallback/transient rows. |
-| Dictation tab | `src/components/ArticleDictation.tsx`, `src/components/reader/study/useDictationPanel.ts`, `src/lib/dictation.ts` | Audio-range sentence playback plus local typed-word grading. |
-| Pronunciation tab | `src/components/ArticlePronunciation.tsx`, `src/components/pronunciation/*`, `src/components/reader/usePronunciationAssessment.ts` | Browser-side Azure Speech pronunciation assessment and feedback. |
-| Selection tools | `src/components/reader/ReaderFloatingSurface.tsx`, `src/components/reader/wordLookup/*`, `src/components/GrammarPopover.tsx`, `src/components/SentenceTranslatePopover.tsx` | Shared Reader surface semantics, dictionary, save word, highlights/notes, sentence translation, grammar explanation. |
+| Tool shell | `apps/web/src/components/reader/ReaderTools.tsx`, `ReaderToolsProvider.tsx`, `ReaderToolsSurface.tsx` | Floating panel, tab state, stay-mounted behavior, keyboard/focus surface. |
+| Vocabulary tab | `apps/web/src/components/reader/ArticleVocabulary.tsx`, `apps/web/src/components/reader/study/useArticleVocabularyPanel.ts` | Lazy article vocabulary generation/read, save/unsave integration. |
+| Quiz tab | `apps/web/src/components/reader/ArticleQuiz.tsx`, `apps/web/src/components/reader/study/useArticleQuizPanel.ts` | Lazy quiz fetch, answer state, history, attempt recording, offline queue fallback. |
+| Write tab | `apps/web/src/components/reader/ArticleWrite.tsx` (see [write prompts](../learning/write-prompts.md)) | Constructed response to the article's Write Prompt: assignment or private scope, draft autosave, submit/resubmit, teacher rubric feedback. |
+| Tutor tab | `apps/web/src/components/reader/ArticleTutor.tsx`, `apps/web/src/components/reader/ReaderTutorProvider.tsx`, `apps/web/src/components/tutor/*` | Grounded article chat, persisted successful turns, fallback/transient rows. |
+| Dictation tab | `apps/web/src/components/reader/ArticleDictation.tsx`, `apps/web/src/components/reader/study/useDictationPanel.ts`, `apps/web/src/lib/reader/dictation.ts` | Audio-range sentence playback plus local typed-word grading. |
+| Pronunciation tab | `apps/web/src/components/reader/ArticlePronunciation.tsx`, `apps/web/src/components/pronunciation/*`, `apps/web/src/components/reader/usePronunciationAssessment.ts` | Browser-side Azure Speech pronunciation assessment and feedback. |
+| Selection tools | `apps/web/src/components/reader/ReaderFloatingSurface.tsx`, `apps/web/src/components/reader/wordLookup/*`, `apps/web/src/components/reader/GrammarPopover.tsx`, `apps/web/src/components/reader/SentenceTranslatePopover.tsx` | Shared Reader surface semantics, dictionary, save word, highlights/notes, sentence translation, grammar explanation. |
 | APIs | `/api/v1/articles/[id]/vocabulary`, `/quiz`, `/quiz/attempt`, `/quiz/history`, `/tutor`, `/grammar`, `/translate-sentence`, `/dictionary`, `/pronunciation/*`, `/speech/token` | Authenticated, access-checked routes backing the UI. |
-| Offline | `src/lib/offline/sync-runtime.ts`, `src/lib/offline/registry.ts` | Quiz-attempt replay, progress/highlight/save-word queues, conflict handling. |
-| Print packets | `src/lib/reader/print.ts` (see [citations and print](citations-and-print.md)) | Prints the stored quiz and vocabulary on worksheets without calling AI; answer key for teachers only. |
-| Learning signals | `src/lib/learning/*`, `src/lib/pronunciation.ts`, `src/lib/quiz-grading.ts` | Mastery, SRS, skill evidence, pronunciation history, quiz attempts. |
+| Offline | `apps/web/src/lib/offline/sync-runtime.ts`, `apps/web/src/lib/offline/registry.ts` | Quiz-attempt replay, progress/highlight/save-word queues, conflict handling. |
+| Print packets | `apps/web/src/lib/reader/print.ts` (see [citations and print](citations-and-print.md)) | Prints the stored quiz and vocabulary on worksheets without calling AI; answer key for teachers only. |
+| Learning signals | `apps/web/src/lib/learning/*`, `apps/web/src/lib/speech/pronunciation.ts`, `apps/web/src/lib/learning/quiz-grading.ts` | Mastery, SRS, skill evidence, pronunciation history, quiz attempts. |
 
 ## Boundary rules
 
@@ -178,10 +178,10 @@ ledgers follow their own retention/erasure docs.
 
 ## Tests
 
-Relevant coverage includes `tests/quiz*.test.ts`, `tests/tutor*.test.ts`,
-`tests/dictation.test.ts`, `tests/pronunciation*.test.ts`,
-`tests/vocabulary.test.ts`, `tests/grammar.test.ts`, `tests/offline-sync.test.ts`,
-`tests/offline-conflict.test.ts`, and the reader/selection UI tests.
+Relevant coverage includes `apps/web/tests/quiz*.test.ts`, `apps/web/tests/tutor*.test.ts`,
+`apps/web/tests/dictation.test.ts`, `apps/web/tests/pronunciation*.test.ts`,
+`apps/web/tests/vocabulary.test.ts`, `apps/web/tests/grammar.test.ts`, `apps/web/tests/offline-sync.test.ts`,
+`apps/web/tests/offline-conflict.test.ts`, and the reader/selection UI tests.
 
 ## Related docs
 

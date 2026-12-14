@@ -1,7 +1,7 @@
 ---
 type: "design"
 status: "current"
-last_updated: "2026-07-19"
+last_updated: "2026-12-14"
 description: "Documents dependency-injection seams and testability boundaries across platform/domain modules. Captures current injectable interfaces, default implementations, test seams, and anti-patterns."
 ---
 
@@ -28,7 +28,7 @@ flowchart LR
 | Orchestration service with multiple external I/O calls | `Deps` object inside options | `XxxDeps`, `deps?:` inside opts | `BackfillDeps`, `SeedDeps`, `UrlImportDeps`, `TextImportDeps` |
 | Long-running poll loop with I/O adapters | Deep executor interface plus `Deps` as the last parameter | `XxxExecutor`, `XxxDeps` | `ClaimedJobExecutor`, `WorkerLoopDeps` |
 | Pluggable external service (dictionary, AI, storage) | Named `interface` | `XxxProvider`, `XxxClient`, `XxxRepository` | `DictionaryProvider`, `GroupClient` |
-| Framework boundary (auth, middleware, Next.js routing) | `mock.module` in tests | n/a | `@/lib/api-auth`, `@/lib/prisma` |
+| Framework boundary (auth, proxy, Next.js routing) | `mock.module` in tests | n/a | `@/lib/api/auth`, `@/lib/database/prisma` |
 | Pure computation (formatting, parsing, sanitization) | **No injection** — use directly | n/a | `heuristicDifficulty`, `sanitizeArticleHtml`, `countWords` |
 
 ---
@@ -47,7 +47,7 @@ services (DB, network, audit, analytics, security events).
   implementations.
 
 ```ts
-// src/lib/import/url-import.ts
+// apps/web/src/lib/import/url-import.ts
 
 export type UrlImportDeps = {
   assertSafeUrl: (url: string) => Promise<void>;
@@ -90,7 +90,7 @@ an ordered lifecycle protocol. Keep only the loop's own I/O adapters in its
 executor's lower-level adapters at the composition root.
 
 ```ts
-// src/lib/worker/loop.ts
+// apps/web/src/lib/worker/loop.ts
 
 export type WorkerLoopDeps = {
   claimNextJob?: typeof claimNextJob;
@@ -121,13 +121,13 @@ Use when a service is designed to work with multiple concrete implementations
 minimal interface and provide the default adapter separately.
 
 ```ts
-// src/lib/lexical/provider.ts
+// apps/web/src/lib/lexical/provider.ts
 
 export interface DictionaryProvider {
   fetchEntry(word: string): Promise<DictionaryEntry | null>;
 }
 
-// src/lib/analytics/queries/repository.ts
+// apps/web/src/lib/analytics/queries/repository.ts
 type GroupClient = Pick<typeof prisma, "analyticsEvent">;
 ```
 
@@ -140,8 +140,8 @@ type GroupClient = Pick<typeof prisma, "analyticsEvent">;
 Use module mocks only when the dep is a **framework-level boundary** that owns
 the import graph at test time and cannot be injected through a `deps` object:
 
-- `@/lib/api-auth` — auth middleware (namespace-imported by `api-handler.ts`).
-- `@/lib/prisma` — Prisma singleton when a sub-module (e.g., `quota.ts`) has no
+- `@/lib/api/auth` — API auth guards (namespace-imported by `apps/web/src/lib/api/handler.ts`).
+- `@/lib/database/prisma` — Prisma singleton when a sub-module (e.g., `quota.ts`) has no
   DI seam of its own.
 - Next.js server internals (`next/server`, `next/headers`).
 
@@ -190,25 +190,25 @@ await importArticleFromUrl({ rawUrl, userId, req, session, requestId, deps: { sc
 | What to test | Recommended approach |
 |---|---|
 | Orchestration service behavior (happy path, error paths, side effects) | Inject narrow `deps` stubs; skip `mock.module` for all injected callables |
-| Route handler behavior | `mock.module("@/lib/api-auth", …)` + `mock.module("@/lib/prisma", …)` via support helpers |
+| Route handler behavior | `mock.module("@/lib/api/auth", …)` + `mock.module("@/lib/database/prisma", …)` via support helpers |
 | Pure function logic | Direct call; no mocks needed |
 | Worker loop behavior | Pass `deps` with stubs for `claimNextJob`, `sleep`, etc. |
 
-Prefer the `tests/support/` helpers for common stubs:
+Prefer the `apps/web/tests/support/` helpers for common stubs:
 
 - `makeArticlePrisma(getExists, stub)` — article delegate mock.
 - `makePrisma(delegates)` — compose multiple Prisma delegates.
 - `makeTransactionDb(delegates)` — create a `{ $transaction }` stub for services
   that inject a `db` dep; the injected transaction callback receives the given
   delegate map as its `tx`.
-- `sessionAuthExports(getState, session)` — `@/lib/api-auth` named exports.
+- `sessionAuthExports(getState, session)` — `@/lib/api/auth` named exports.
 - `fullAuthExports(getState, session, adminSess)` — auth exports with admin support.
 
 ### Example: testing an orchestration service with narrow seams
 
 ```ts
 import { importArticleFromUrl } from "@/lib/import/url-import";
-import { makeTransactionDb } from "tests/support/prisma-mock";
+import { makeTransactionDb } from "apps/web/tests/support/prisma-mock";
 
 test("successful URL import returns 201", async () => {
   let auditCalled = false;
@@ -257,12 +257,12 @@ test("successful URL import returns 201", async () => {
 
 - `AGENTS.md` — hard rules including Prisma singleton, `createLogger`, optional
   provider degradation.
-- `tests/support/` — shared test helpers (REF-033).
-- Backfill subsystem: `src/lib/processing/backfill.ts` (`BackfillDeps`).
-- Seed script: `src/lib/seed.ts` (`SeedDeps`).
-- Worker poll loop: `src/lib/worker/loop.ts` (`WorkerLoopDeps`).
-- Claimed-job execution: `src/lib/worker/claimed-execution.ts`
+- `apps/web/tests/support/` — shared test helpers (REF-033).
+- Backfill subsystem: `apps/web/src/lib/processing/backfill.ts` (`BackfillDeps`).
+- Seed script: `apps/web/scripts/lib/seed.ts` (`SeedDeps`).
+- Worker poll loop: `apps/web/src/lib/worker/loop.ts` (`WorkerLoopDeps`).
+- Claimed-job execution: `apps/web/src/lib/worker/claimed-execution.ts`
   (`ClaimedJobExecutor`, `ClaimedJobExecutionDeps`).
-- Import services: `src/lib/import/url-import.ts` (`UrlImportDeps`),
-  `src/lib/import/text-import.ts` (`TextImportDeps`).
+- Import services: `apps/web/src/lib/import/url-import.ts` (`UrlImportDeps`),
+  `apps/web/src/lib/import/text-import.ts` (`TextImportDeps`).
 

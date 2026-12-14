@@ -1,14 +1,14 @@
 ---
 type: "architecture"
 status: "accepted"
-last_updated: "2026-07-19"
+last_updated: "2026-12-14"
 description: "Architecture decision record for article visibility and centralized access policy. Captures decision context, access-service design, consequences, and enforcement expectations."
 ---
 
 # ADR-0002: Explicit article visibility with centralized access checks
 
 - **Status:** Accepted
-- **Date:** 2026-06-22
+- **Date:** 2026-06-22 (revised 2026-12-14)
 - **Related:** #260 (RW-002), #261 (RW-003), #266 (RW-008), #267 (RW-009), #324 (RW-066)
 
 ## Article access decision
@@ -31,7 +31,7 @@ Represent article lifecycle and visibility explicitly, and route article reads/w
 ## Alternatives considered
 
 - **Continue inline query filters:** Fast to write, but authorization drift is likely.
-- **Middleware-only enforcement:** Middleware cannot inspect row-level ownership or lifecycle state.
+- **Request-proxy enforcement only:** The Next.js proxy (formerly middleware) cannot inspect row-level ownership or lifecycle state.
 - **Database row-level security now:** Strong, but premature before the tenant model and PostgreSQL migration settle.
 
 ## Consequences
@@ -40,10 +40,15 @@ Represent article lifecycle and visibility explicitly, and route article reads/w
 - New article features must use the service rather than direct broad Prisma reads.
 - The service needs regression coverage for private article lifecycle and IDOR cases.
 
-## Follow-up work
+## Implementation
 
-- [x] #260: add explicit article visibility/status/source-type fields.
-- [x] #261: enforce safe private article lifecycle.
-- [x] #266: centralize article access.
-- [x] #267: add IDOR regression tests.
-
+- `apps/web/src/lib/article-library/policy.ts` owns the access context and the
+  predicates: `canReadArticle`, `canEditArticle`, `readableArticleSqlPredicate`,
+  and the public-listing predicates. Reader routes resolve articles through
+  `apps/web/src/lib/reader/route-guard.ts`, and listings, search, and
+  recommendations build on the same predicates.
+- Visibility, status, ownership, and source type are explicit `Article`
+  columns in both schemas.
+- `apps/web/tests/article-visibility-regressions.test.ts` and
+  `apps/web/tests/security-regressions-idor.test.ts` cover private-article
+  lifecycle and IDOR cases.

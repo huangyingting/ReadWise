@@ -1,8 +1,8 @@
 /**
  * Reading lists, listing-page lookups, series, and practice history.
  */
-import { defineEndpoint } from "../endpoint";
-import { IdParams, Ok } from "../schemas/common";
+import { defineEndpoint } from "../endpoint.ts";
+import { IdParams, Ok } from "../schemas/common.ts";
 import {
   ArticleIdsBody,
   ArticleListMembership,
@@ -21,7 +21,7 @@ import {
   RecordedPronunciation,
   RenamedReadingList,
   SeriesEnrollment,
-} from "../schemas/collections";
+} from "../schemas/collections.ts";
 
 export const collectionEndpoints = {
   listReadingLists: defineEndpoint({

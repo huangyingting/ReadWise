@@ -26,7 +26,7 @@ flowchart TD
 
 ReadWise ingests public news/feature articles to use as English-learning reading
 material. Extraction is provider-aware and lives in code under
-`src/lib/scraper/`:
+`apps/web/src/lib/scraper/`:
 
 - `providers/` — the registry of supported providers (NBC, National Geographic,
   Time, HuffPost, BBC News, Smithsonian Magazine, Knowable Magazine, Nautilus,
@@ -86,7 +86,7 @@ for the operator view.
 
 ### robots.txt & crawl restrictions
 
-Before fetching a page, discovery calls `isUrlAllowed()` (`src/lib/scraper/robots.ts`),
+Before fetching a page, discovery calls `isUrlAllowed()` (`apps/web/src/lib/scraper/robots.ts`),
 which fetches + caches the origin's `robots.txt` and evaluates it for our product
 token (`ReadWiseBot`). The parser supports grouped `User-agent` records,
 `Allow`/`Disallow` with `*` wildcards and `$` anchors, and longest-match
@@ -115,7 +115,7 @@ Each `Article` carries rights metadata:
 
 Use the **Rights & takedown** panel on `/admin/articles/[id]` (gated on
 `content.moderate`) or `POST /api/v1/admin/articles/[id]/takedown`
-(`{ state, note?, rightsNote? }`). The action (`src/lib/article-library/moderation.ts`
+(`{ state, note?, rightsNote? }`). The action (`apps/web/src/lib/article-library/moderation.ts`
 `applyTakedown`):
 
 1. Any **non-active** state forces the article to `DRAFT` so it leaves public

@@ -38,7 +38,7 @@ flowchart TD
    (`prepareNarrationText` with the full basis), so word offsets map onto the
    rendered prose exactly as stored narration does. It uses the readable-article
    guard only; no provider is called and no AI quota is spent.
-3. `src/lib/ondevice-tts/client.ts` sends the text to one long-lived worker
+3. `apps/web/src/lib/ondevice-tts/client.ts` sends the text to one long-lived worker
    (`paradee.worker.ts`). The model loads once per page session and stays warm.
 4. The worker splits the text into sentence chunks (≤ 200 characters, exact
    source offsets), phonemizes each with eSpeak-NG WASM plus Misaki symbol
@@ -54,7 +54,7 @@ flowchart TD
 
 ## Source order and fallback
 
-`loadNarrationSource` (`src/components/reader/narrationSource.ts`) tries the
+`loadNarrationSource` (`apps/web/src/components/reader/narrationSource.ts`) tries the
 reader's preferred engine, then the other one:
 
 - **On-device preferred:** if synthesis fails before any audio exists (model
@@ -111,15 +111,15 @@ relies on the existing `'unsafe-eval'` script source.
 
 | File | Purpose |
 | ---- | ------- |
-| `src/lib/ondevice-tts/client.ts` | Main-thread client: worker lifecycle, snapshot policy, abort. |
-| `src/lib/ondevice-tts/paradee.worker.ts` | Worker: device detection, model load, chunked synthesis. |
-| `src/lib/ondevice-tts/paradee.ts` | ONNX session, graph patch, phoneme runs, WebGPU→WASM fallback. |
-| `src/lib/ondevice-tts/paradee-g2p.ts` | eSpeak-NG + Misaki G2P, ONNX Runtime helpers, cached asset fetch. |
-| `src/lib/ondevice-tts/text-normalize.ts` | Spoken-form normalization (titles, years, times, money, decimals) shared by G2P and alignment. |
-| `src/lib/ondevice-tts/word-timestamps.ts` | Sentence chunking with offsets; word alignment from duration frames with a character-proportional fallback. |
-| `src/lib/ondevice-tts/narration.ts` | Aligned words → `SpeechWord` (punctuation trimmed), PCM and WAV encoding. |
-| `src/lib/ondevice-tts/voices.ts` | English voice ids; `af_heart` is the default. |
-| `src/app/api/v1/articles/[id]/speech/text/route.ts` | Narration text for on-device synthesis. |
+| `apps/web/src/lib/ondevice-tts/client.ts` | Main-thread client: worker lifecycle, snapshot policy, abort. |
+| `apps/web/src/lib/ondevice-tts/paradee.worker.ts` | Worker: device detection, model load, chunked synthesis. |
+| `apps/web/src/lib/ondevice-tts/paradee.ts` | ONNX session, graph patch, phoneme runs, WebGPU→WASM fallback. |
+| `apps/web/src/lib/ondevice-tts/paradee-g2p.ts` | eSpeak-NG + Misaki G2P, ONNX Runtime helpers, cached asset fetch. |
+| `apps/web/src/lib/ondevice-tts/text-normalize.ts` | Spoken-form normalization (titles, years, times, money, decimals) shared by G2P and alignment. |
+| `apps/web/src/lib/ondevice-tts/word-timestamps.ts` | Sentence chunking with offsets; word alignment from duration frames with a character-proportional fallback. |
+| `apps/web/src/lib/ondevice-tts/narration.ts` | Aligned words → `SpeechWord` (punctuation trimmed), PCM and WAV encoding. |
+| `apps/web/src/lib/ondevice-tts/voices.ts` | English voice ids; `af_heart` is the default. |
+| `apps/web/src/app/api/v1/articles/[id]/speech/text/route.ts` | Narration text for on-device synthesis. |
 
 `client.ts` and `voices.ts` are the only modules the page bundle imports
 (`client.ts` lazily); ONNX Runtime and eSpeak load only inside the worker.
@@ -135,7 +135,7 @@ Narration preferences are per browser, stored with the reader prefs in
 | `narrationVoice` | `af_heart`, `am_puck`, `bf_isabella`, `bm_fable` | `af_heart` |
 | `narrationSpeed` | `0.5`, `0.75`, `1`, `1.25`, `1.5` | `1` |
 
-Settings → Narration (`src/components/NarrationSettingsCard.tsx`) edits all
+Settings → Narration (`apps/web/src/components/settings/NarrationSettingsCard.tsx`) edits all
 three and saves immediately; "Preview voice" synthesizes a short sample on
 device with the chosen voice and speed. The Reader display panel keeps a quick
 On-device / Cloud switch. Missing or invalid values resolve to the defaults.
@@ -151,18 +151,18 @@ only the error message (`On-device narration failed: …`) before falling back.
 
 ## Verification
 
-- `tests/ondevice-tts-paradee.test.ts` synthesizes from the committed model on
+- `apps/web/tests/ondevice-tts-paradee.test.ts` synthesizes from the committed model on
   ONNX Runtime WASM in Node and checks audio, durations, and word offsets, plus
   the graph patch on synthetic protobufs.
-- `tests/ondevice-tts-paradee-engine.test.ts` covers loading, WebGPU→WASM
+- `apps/web/tests/ondevice-tts-paradee-engine.test.ts` covers loading, WebGPU→WASM
   fallback, phoneme-run splitting, and voice selection with ONNX Runtime mocked.
-- `tests/ondevice-tts-text.test.ts` and `tests/ondevice-tts-g2p.test.ts` cover
+- `apps/web/tests/ondevice-tts-text.test.ts` and `apps/web/tests/ondevice-tts-g2p.test.ts` cover
   normalization, chunking, alignment fallbacks, G2P, and cached asset fetch.
-- `tests/ondevice-tts-client.test.ts` and `tests/ondevice-tts-worker.test.ts`
+- `apps/web/tests/ondevice-tts-client.test.ts` and `apps/web/tests/ondevice-tts-worker.test.ts`
   cover snapshot publishing, abort and cancel, request superseding, device
   detection, and error reporting with the worker and engine faked.
-- `tests/ondevice-tts-narration.test.ts` covers word mapping and WAV encoding.
-- `tests/speech-text-route.test.ts` covers the text route.
-- `e2e/ondevice-narration.spec.ts` clicks Listen in Chromium, then checks the
+- `apps/web/tests/ondevice-tts-narration.test.ts` covers word mapping and WAV encoding.
+- `apps/web/tests/speech-text-route.test.ts` covers the text route.
+- `apps/web/e2e/ondevice-narration.spec.ts` clicks Listen in Chromium, then checks the
   self-hosted downloads, `blob:` playback, the prose word highlight, and
   snapshot swaps that keep position.

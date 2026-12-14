@@ -83,7 +83,7 @@ jobs:
       container_port: 3000
       host_port: 10005
       ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || inputs.ref }}
-      operations_dockerfile: Dockerfile.ops
+      operations_dockerfile: infra/ops/Dockerfile
       operations_command: node scripts/validate-database-schema-config.mjs && node node_modules/prisma/build/index.js migrate deploy --schema prisma/postgresql/schema.prisma
       release_env_var: APP_VERSION
       database_url_query: schema=public&sslmode=require&uselibpqcompat=true&connection_limit=8&pool_timeout=10&connect_timeout=5

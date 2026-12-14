@@ -2,8 +2,8 @@
  * Back-office endpoints. Each one names the capability it requires; the
  * server enforces it and clients may use it to hide UI.
  */
-import { defineEndpoint } from "../endpoint";
-import { FileBody, IdParams, Ok } from "../schemas/common";
+import { defineEndpoint } from "../endpoint.ts";
+import { FileBody, IdParams, Ok } from "../schemas/common.ts";
 import {
   AdminAnalytics,
   AdminArticleList,
@@ -106,7 +106,7 @@ import {
   ToggleSourceBody,
   UpdateReportBody,
   UpdateSeriesBody,
-} from "../schemas/admin";
+} from "../schemas/admin.ts";
 
 export const adminEndpoints = {
   // ---- overview and analytics -------------------------------------------

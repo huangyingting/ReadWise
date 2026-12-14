@@ -5,8 +5,8 @@
  * are built from the endpoint definition and responses are parsed through the
  * endpoint's response schema, so callers always receive contract-shaped data.
  */
-import type { Endpoint, EndpointInput, EndpointOutput } from "./endpoint";
-import { ErrorBody } from "./schemas/common";
+import type { Endpoint, EndpointInput, EndpointOutput } from "./endpoint.ts";
+import { ErrorBody } from "./schemas/common.ts";
 
 export type ApiClientOptions = {
   /** Server origin, e.g. `https://readwise.example`; empty string for same-origin web calls. */

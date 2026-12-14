@@ -1,7 +1,7 @@
 ---
 type: "reference"
 status: "current"
-last_updated: "2026-12-13"
+last_updated: "2026-12-14"
 description: "The versioned client API (/api/v1): contract package, authentication with cookies or device tokens, capabilities, errors and machine codes, pagination, privacy rules, endpoint domains, and how to add or change an endpoint."
 ---
 
@@ -11,9 +11,14 @@ description: "The versioned client API (/api/v1): contract package, authenticati
 and Android app (ADR [0011](../architecture/0011-api-first-platform-and-mobile-clients.md)).
 Every endpoint is declared once in `packages/contracts`; the server, both
 clients, and the generated [`openapi-v1.json`](./openapi-v1.json) all derive
-from that declaration. Every client-facing route is on `/api/v1`; only NextAuth,
-health and readiness probes, and bearer-authenticated worker hooks stay outside
-it (see the [rewrite plan](./rewrite-plan.md#what-stays-outside-apiv1)).
+from that declaration. Every client-facing route is on `/api/v1`. Only these
+stay outside it:
+
+| Route | Why |
+| --- | --- |
+| `/api/auth/[...nextauth]` | NextAuth's own OAuth callback and session handler. |
+| `/api/health`, `/api/ready` | Liveness and readiness probes. |
+| `/api/account-mail/tick`, `/api/maintenance/retention` | Bearer-authenticated hooks for scheduled workflows, not client APIs. |
 
 ## Code map
 
@@ -24,10 +29,10 @@ it (see the [rewrite plan](./rewrite-plan.md#what-stays-outside-apiv1)).
 | `packages/contracts/src/endpoints.ts` | The registry assembled from the domain modules. |
 | `packages/contracts/src/client.ts` | `createApiClient` — a typed `fetch` client for browsers, React Native, and Node. |
 | `packages/contracts/src/openapi.ts` | Builds the OpenAPI 3.1 document; `npm run openapi` writes it (`-- --check` fails on drift). |
-| `src/lib/api-v1/define-route.ts` | `defineV1Route(endpoint, handler)` and `defineV1FileRoute` (downloads, audio, CSV) — wrap the platform handler with contract validation. |
-| `src/lib/api-v1/mappers.ts`, `cursor.ts`, `listing-page.ts` | DTO mappers from domain read models, opaque cursors, and the web listing adapter. |
-| `src/lib/api-v1/web-client.ts` | The same-origin web client (`api`), using client-fetch timeouts. |
-| `src/app/api/v1/**/route.ts` | Thin route handlers over `src/lib` services. |
+| `apps/web/src/lib/api/define-route.ts` | `defineV1Route(endpoint, handler)` and `defineV1FileRoute` (downloads, audio, CSV) — wrap the platform handler with contract validation. |
+| `apps/web/src/lib/api/mappers.ts`, `cursor.ts`, `listing-page.ts` | DTO mappers from domain read models, opaque cursors, and the web listing adapter. |
+| `apps/web/src/lib/api/web-client.ts` | The same-origin web client (`api`), using client-fetch timeouts. |
+| `apps/web/src/app/api/v1/**/route.ts` | Thin route handlers over `apps/web/src/lib` services. |
 
 ## Request handling
 
@@ -121,17 +126,18 @@ and status. By domain:
 
 1. Add or change the schemas and the `defineEndpoint` entry in the domain module
    under `packages/contracts/src/routes/`, with a contract test in
-   `tests/contracts.test.ts` when the schema has non-trivial rules. Set
+   `packages/contracts/test/contracts.test.ts` when the schema has non-trivial rules. Set
    `capability` for back-office endpoints and `successStatus` for creations or
    queued work.
 2. Implement the route with `defineV1Route` (or `defineV1FileRoute`),
-   delegating to a `src/lib` service and mapping domain rows to the contract
-   shape (shared mappers live in `src/lib/api-v1/mappers.ts`). Throw `ApiError`
+   delegating to a `apps/web/src/lib` service and mapping domain rows to the contract
+   shape (shared mappers live in `apps/web/src/lib/api/mappers.ts`). Throw `ApiError`
    with a `code` when clients need to branch on the outcome.
-3. Add route tests next to the domain's existing route tests (the route
-   inventory test requires every route file to be imported by a test). Mocked
+3. Add route tests next to the domain's existing route tests (the native
+   coverage gate's route inventory fails when a route file is not exercised by
+   any test). Mocked
    domain results must be contract-shaped; the fixture factories in
-   `tests/support/` help.
+   `apps/web/tests/support/` help.
 4. Run `npm run openapi` and `npm run api-catalog`, and commit both outputs.
 5. Call the endpoint from clients through the contract: `api.call(endpoints.X, …)`
    on the web and the hooks in `apps/mobile/src/api/` in the app.

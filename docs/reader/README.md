@@ -13,9 +13,9 @@ Add a document here when the change affects what happens on or around the reader
 
 ## Code ownership
 
-- `src/lib/reader/`, `src/lib/annotations/`, `src/lib/offline/`, `src/lib/lexical/`
-- `src/lib/search/`, `src/lib/recommendations/`, `src/lib/import/`, `src/lib/article-levels/`
-- `src/components/reader/`, `src/app/(app)/reader/`
+- `apps/web/src/lib/reader/`, `apps/web/src/lib/annotations/`, `apps/web/src/lib/offline/`, `apps/web/src/lib/lexical/`
+- `apps/web/src/lib/search/`, `apps/web/src/lib/recommendations/`, `apps/web/src/lib/import/`, `apps/web/src/lib/article-levels/`
+- `apps/web/src/components/reader/`, `apps/web/src/app/(app)/reader/`
 
 ## Documents
 

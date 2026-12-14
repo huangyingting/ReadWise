@@ -1,7 +1,7 @@
 ---
 type: "design"
 status: "current"
-last_updated: "2026-09-08"
+last_updated: "2026-12-14"
 description: "Documents client-side offline mutation queue, conflict resolution, cache versioning, Today offline replay, and push/background-sync resilience. Captures current IndexedDB queue, idempotency keys, retry/backoff, conflict statuses, service-worker cache versions, and privacy purge behavior."
 ---
 
@@ -10,8 +10,8 @@ description: "Documents client-side offline mutation queue, conflict resolution,
 This document describes the offline-first work added in Epic **RW-E008**
 (**RW-042** offline mutation queue, **RW-043** conflict resolution, **RW-044**
 cache versioning & invalidation, **RW-045** push reminder / background-sync
-resilience). It builds on the existing PWA infra (`public/sw.js`,
-`src/lib/offline/idb.ts`, the offline article download) rather than replacing it.
+resilience). It builds on the existing PWA infra (`apps/web/public/sw.js`,
+`apps/web/src/lib/offline/idb.ts`, the offline article download) rather than replacing it.
 
 The design goal: a reader can keep reading, highlighting, note-taking, saving
 words and finishing quizzes **while offline**, and have those changes converge
@@ -42,7 +42,7 @@ flowchart TD
 
 ## 1. Client-side mutation queue (RW-042)
 
-### Storage — `src/lib/offline/idb.ts`
+### Storage — `apps/web/src/lib/offline/idb.ts`
 
 The existing IndexedDB helper (`readwise-offline`) is bumped to `DB_VERSION = 2`
 and gains a `mutations` object store alongside the existing offline-article
@@ -79,7 +79,7 @@ permanently, the dependent is marked failed without being sent. Pending
 highlight edits and deletes use this to prevent a failed replacement or
 not-yet-delivered optimistic original from deleting existing annotations.
 
-### Sync engine — `src/lib/offline-sync.ts` (pure) + `src/lib/offline/sync-runtime.ts` / `src/lib/offline/mutation-store.ts` (glue)
+### Sync engine — `apps/web/src/lib/offline/offline-sync.ts` (pure) + `apps/web/src/lib/offline/sync-runtime.ts` / `apps/web/src/lib/offline/mutation-store.ts` (glue)
 
 `offline-sync.ts` holds the **pure, unit-tested** flush logic with no IndexedDB
 or `fetch` imports:
@@ -171,9 +171,9 @@ Reader tools have different offline semantics:
 
 The full Reader tool contract is documented in [`reader-tools.md`](./reader-tools.md).
 
-### UI — `src/components/OfflineSyncIndicator.tsx`
+### UI — `apps/web/src/components/shell/OfflineSyncIndicator.tsx`
 
-A small fixed-position badge (mounted once in `src/app/layout.tsx`) subscribes
+A small fixed-position badge (mounted once in `apps/web/src/app/layout.tsx`) subscribes
 to the sync state and shows Offline / Syncing / “N pending”, with a **Sync now**
 button. The reader's existing client mutations (`ReaderProgress`, `ArticleQuiz`,
 `ReaderHighlightsProvider`, `InlineNoteEditor`) now send directly when online and
@@ -184,7 +184,7 @@ optimistic UI state instead of reverting.
 
 ## 2. Conflict resolution (RW-043)
 
-All rules live in `src/lib/offline-conflict.ts` as **pure functions** (no Prisma
+All rules live in `apps/web/src/lib/offline/offline-conflict.ts` as **pure functions** (no Prisma
 / network), so the multi-device scenarios are unit-tested directly. No new
 version columns were added — conflict resolution reuses each model's existing
 `updatedAt`.
@@ -234,7 +234,7 @@ Prisma model or server-side offline queue is introduced. The server resolves
 today's primary article from the stored `TodaySession` for the `(userId,
 localDate)` pair, so **no article/word ids or content ever enter the queue**.
 
-### Mutation types — `src/lib/offline/registry.ts`
+### Mutation types — `apps/web/src/lib/offline/registry.ts`
 
 | Type | Endpoint | Method | Idempotency key | Dedupe |
 | --- | --- | --- | --- | --- |
@@ -250,7 +250,7 @@ mints the key; `TODAY_ENDPOINT_BY_TYPE` maps each type to its route. The
 `today.word-review-complete` route is a thin wrapper over the existing
 `markTodayWordReviewComplete` so offline replay has a real endpoint.
 
-### Delivery boundary — `src/lib/offline/today-client.ts`
+### Delivery boundary — `apps/web/src/lib/offline/today-client.ts`
 
 `submitTodayAction(context, action)` is the sole client entry point for Today
 Session action delivery. Its discriminated action input makes each controlled
@@ -277,7 +277,7 @@ notes, tokens, credentials, or any PII. (The MCQ answer is replayed as a bare
 `selectedIndex`; grading stays server-side — the client never holds the answer
 key — so no content leaves the browser.)
 
-### Replay & conflict resolution — `src/lib/offline/sync-runtime.ts`
+### Replay & conflict resolution — `apps/web/src/lib/offline/sync-runtime.ts`
 
 `todayMutationReplayHandler(mutation, deps)` replays one Today mutation with
 Today-specific conflict semantics (unlike the generic engine, a `409` here is a
@@ -317,8 +317,8 @@ dialog and never data loss.
 
 ## 3. Cache versioning & invalidation (RW-044)
 
-Pure logic lives in `src/lib/cache-version.ts`; the runtime lives in
-`public/sw.js` (which **cannot import ES modules**, so `SW_CACHE_VERSION` is
+Pure logic lives in `apps/web/src/lib/offline/cache-version.ts`; the runtime lives in
+`apps/web/public/sw.js` (which **cannot import ES modules**, so `SW_CACHE_VERSION` is
 mirrored there manually and must stay in sync).
 
 ### Versioned offline payloads
@@ -342,7 +342,7 @@ metadata so a client can cheaply check staleness without re-downloading.
 stored version against the server's via `?meta=1`, re-downloads when stale, and
 removes the cached copy on a `404` (deleted article).
 
-### Service-worker upgrade safety — `public/sw.js`
+### Service-worker upgrade safety — `apps/web/public/sw.js`
 
 - `install` pre-caches the shell and (deliberately) does **not** force-activate.
 - `activate` deletes every cache whose name isn't the current `SW_CACHE_NAME`
@@ -372,7 +372,7 @@ transition before private offline access resumes.
 
 ## 4. Push reminder & background-sync resilience (RW-045)
 
-### Delivery tracking & pruning — `src/lib/push/`
+### Delivery tracking & pruning — `apps/web/src/lib/push/`
 
 `PushSubscription` gained additive columns `failureCount`, `lastSuccessAt`,
 `lastFailureAt`. `sendToSubs` now:
@@ -383,7 +383,7 @@ transition before private offline access resumes.
   and **prunes** the subscription once it reaches
   `MAX_CONSECUTIVE_FAILURES = 8` consecutive failures.
 
-### Reminder preferences & quiet hours — `src/lib/reminder-preferences.ts`
+### Reminder preferences & quiet hours — `apps/web/src/lib/push/reminder-preferences.ts`
 
 A new `ReminderPreference` model (1-1 with `User`) persists
 `enabled`, `preferredHour`, `quietHoursStart`, `quietHoursEnd`, `timezone`.
@@ -399,7 +399,7 @@ Pure helpers:
 `sendDueReminders` loads each user's preference + profile timezone, computes
 their local hour, and **suppresses** sends outside the preferred time / inside
 quiet hours (reported via `ReminderResult.suppressed`; surfaced by
-`scripts/push-reminders.ts`). Preferences are read/written through
+`apps/web/scripts/push-reminders.ts`). Preferences are read/written through
 `GET|PUT /api/v1/push/preferences`; the UI is `ReminderPreferencesForm` in the
 settings Notifications card.
 
@@ -408,7 +408,7 @@ settings Notifications card.
 ## 5. Schema decision
 
 Changes were kept **minimal and additive**, appended at the end of **both**
-`prisma/schema.prisma` and `prisma/postgresql/schema.prisma`, with hand-authored
+`apps/web/prisma/schema.prisma` and `apps/web/prisma/postgresql/schema.prisma`, with hand-authored
 migrations mirrored in **both** migration dirs
 (`20260623120000_offline_sync_rwe008`):
 
@@ -427,17 +427,17 @@ version columns were added.
 Client-only code (IndexedDB / service worker) isn't exercised by the Node test
 runner, so the **pure** logic is unit-tested directly:
 
-- `tests/offline-sync.test.ts` — queue ordering, status classification, backoff,
+- `apps/web/tests/offline-sync.test.ts` — queue ordering, status classification, backoff,
   permanent-failure detection, `flushQueue` happy/retry/drop paths.
-- `tests/today-action-delivery.test.ts` — the Today action interface, typed
+- `apps/web/tests/today-action-delivery.test.ts` — the Today action interface, typed
   immediate results, privacy-safe offline payloads, single-attempt transient
   fallback, and permanent-error propagation.
-- `tests/offline-conflict.test.ts` — progress forward-only, last-write-wins,
+- `apps/web/tests/offline-conflict.test.ts` — progress forward-only, last-write-wins,
   anchor revalidation (valid/moved/missing + whitespace reflow), note merge
   preserves both texts.
-- `tests/cache-version.test.ts` — version composition, staleness compare,
+- `apps/web/tests/cache-version.test.ts` — version composition, staleness compare,
   cache-name pruning.
-- `tests/reminder-preferences.test.ts` — validation, quiet-hours wrap-around,
+- `apps/web/tests/reminder-preferences.test.ts` — validation, quiet-hours wrap-around,
   `shouldSendNow`, mocked-Prisma accessors.
-- `tests/push.test.ts` — extended for delivery tracking, threshold pruning, and
+- `apps/web/tests/push-delivery.test.ts` — extended for delivery tracking, threshold pruning, and
   quiet-hours suppression.

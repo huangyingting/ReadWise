@@ -44,7 +44,7 @@ feature-usage events. Domain read models are different in nature:
 
 ## Learner analytics
 
-**Module:** `src/lib/analytics/learner.ts`  
+**Module:** `apps/web/src/lib/analytics/learner.ts`  
 **Owned by:** Learning  
 **Data sources:** `ReadingProgress`, `SavedWord`, `QuizAttempt`, engagement/streak tables
 
@@ -69,7 +69,7 @@ deletion.
 
 ## Classroom / tenant analytics
 
-**Module:** `src/lib/analytics/tenant.ts`  
+**Module:** `apps/web/src/lib/analytics/tenant.ts`  
 **Owned by:** Access & Tenancy  
 **Data sources:** `AssignmentCompletion`, classroom/org membership, `Assignment`
 
@@ -94,7 +94,7 @@ deletion), they are automatically excluded from future aggregates.
 
 ## Admin content and member statistics
 
-**Module:** `src/lib/analytics/admin.ts`  
+**Module:** `apps/web/src/lib/analytics/admin.ts`  
 **Owned by:** Article Library / Admin  
 **Data sources:** `Article`, `User`, `ReadingProgress`, `SavedWord`, `Tag`
 
@@ -120,7 +120,7 @@ immediately.
 
 ## AI usage ledger
 
-**Module:** `src/lib/ai/usage-summary.ts`
+**Module:** `apps/web/src/lib/ai/usage-summary.ts`
 **Owned by:** AI  
 **Data source:** `AiInvocation` table
 
@@ -138,7 +138,7 @@ that invariant at the ledger write site.
 
 ## Job / content-processing health
 
-**Module:** `src/lib/processing/state.ts`  
+**Module:** `apps/web/src/lib/processing/state.ts`  
 **Owned by:** Operations  
 **Data source:** `ArticleProcessingStep` and the job queue
 

@@ -1,15 +1,15 @@
 ---
 type: "template"
 status: "template"
-last_updated: "2026-07-19"
-description: "Template for durable architecture decision records. Defines the expected ADR structure for context, decision, consequences, and follow-up."
+last_updated: "2026-12-14"
+description: "Template for architecture decision records: context, decision, alternatives, consequences, and where the decision lives in code and how it is enforced."
 ---
 
 # ADR-NNNN: Title
 
 - **Status:** Proposed | Accepted | Superseded by ADR-NNNN
 - **Date:** YYYY-MM-DD
-- **Related:** #issue, #epic
+- **Related:** ADRs, docs, or issues
 
 ## ADR structure
 
@@ -18,7 +18,7 @@ flowchart TD
     n0["Context"] --> n1["Decision"]
     n1["Decision"] --> n2["Alternatives considered"]
     n2["Alternatives considered"] --> n3["Consequences"]
-    n3["Consequences"] --> n4["Follow-up work"]
+    n3["Consequences"] --> n4["Implementation"]
 ```
 ## Context
 
@@ -39,7 +39,8 @@ What will ReadWise do?
 - Trade-off or operational cost.
 - Risk that must be watched.
 
-## Follow-up work
+## Implementation
 
-- [ ] Issue or task needed to complete or revisit the decision.
-
+Where the decision lives in code (cite paths such as `apps/web/src/lib/...`),
+and the tests, lint rules, or CI checks that keep it true. A Proposed ADR lists
+the work still needed instead.

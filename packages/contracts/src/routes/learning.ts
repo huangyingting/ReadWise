@@ -2,9 +2,9 @@
  * Today step actions, cloze review, study-plan history, and saved-word
  * maintenance.
  */
-import { defineEndpoint } from "../endpoint";
-import { FileBody } from "../schemas/common";
-import { Today } from "../schemas/today";
+import { defineEndpoint } from "../endpoint.ts";
+import { FileBody } from "../schemas/common.ts";
+import { Today } from "../schemas/today.ts";
 import {
   ClozeDeck,
   ClozeQuery,
@@ -28,7 +28,7 @@ import {
   WordJournal,
   WordJournalQuery,
   WordListBody,
-} from "../schemas/learning";
+} from "../schemas/learning.ts";
 
 export const learningEndpoints = {
   getTodayComprehension: defineEndpoint({

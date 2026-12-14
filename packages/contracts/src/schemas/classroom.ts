@@ -3,8 +3,8 @@
  * annotations, writing review, and text sets (teacher and learner sides).
  */
 import { z } from "zod";
-import { IsoDateTime, ReadingLevelKey } from "./common";
-import { WriteSubmission } from "./reader";
+import { IsoDateTime, ReadingLevelKey } from "./common.ts";
+import { WriteSubmission } from "./reader.ts";
 
 const Id = z.string().trim().min(1).max(200);
 const Person = z.object({ id: z.string(), name: z.string().nullable(), email: z.string().nullable() });

@@ -49,20 +49,20 @@ Operations).
 
 | File | Purpose |
 | ---- | ------- |
-| `src/lib/speech/index.ts` | Narration delivery interface. Exports `isSpeechConfigured`, `getOrCreateArticleSpeech`, `getArticleSpeechAudio`, and the `SpeechResult` type. |
-| `src/lib/speech/provider-azure.ts` | Azure SDK isolation — the only module that imports `microsoft-cognitiveservices-speech-sdk`. |
-| `src/lib/speech/azure-batch-synthesis.ts` | Full Azure Batch workflow behind `runAzureBatchSynthesis`: selection, SSML, job planning, concurrent REST jobs, result parsing, timing enrichment, and persistence. |
-| `src/lib/azure/entra-auth.ts` | Entra ID token providers (service principal, managed identity, device code, Azure CLI) shared by runtime AI/Speech auth and Batch runs against resources with key auth disabled. |
-| `src/lib/speech/repository.ts` | ArticleSpeech DB reads/writes, corrupt-cache recovery, `MediaAsset` upsert, storage interaction. |
-| `src/lib/speech/text-basis.ts` | Canonical Narration text basis preparation and cache-reconstruction policy for real-time and Batch adapters. |
-| `src/lib/speech/timing.ts` | Runtime word-timing types, tokenization, and audio-time utilities. |
-| `src/lib/speech/timing-storage.ts` | Stored Legacy/V1/V2 payload contracts, validation, parsing, and serialization. |
-| `src/lib/speech/timing-alignment.ts` | Token alignment for word-highlight mapping. |
-| `src/lib/speech/timing-enrichment.ts` | Canonical policy for adding reader-text spans to provider word timings. |
-| `src/lib/speech/timing-migration.ts` | Stored timing format migration and span repair; delegates span policy to timing enrichment. |
-| `src/lib/speech/practice.ts` | Sentence segmentation for practice tools. |
-| `src/lib/runtime-config/speech.ts` | Azure Speech env parsing: key, region, voice, format, timeout. |
-| `scripts/batch-synthesis.ts` | Thin CLI adapter for argument parsing, validation, loop control, and process lifecycle. |
+| `apps/web/src/lib/speech/index.ts` | Narration delivery interface. Exports `isSpeechConfigured`, `getOrCreateArticleSpeech`, `getArticleSpeechAudio`, and the `SpeechResult` type. |
+| `apps/web/src/lib/speech/provider-azure.ts` | Azure SDK isolation — the only module that imports `microsoft-cognitiveservices-speech-sdk`. |
+| `apps/web/src/lib/speech/azure-batch-synthesis.ts` | Full Azure Batch workflow behind `runAzureBatchSynthesis`: selection, SSML, job planning, concurrent REST jobs, result parsing, timing enrichment, and persistence. |
+| `apps/web/src/lib/azure/entra-auth.ts` | Entra ID token providers (service principal, managed identity, device code, Azure CLI) shared by runtime AI/Speech auth and Batch runs against resources with key auth disabled. |
+| `apps/web/src/lib/speech/repository.ts` | ArticleSpeech DB reads/writes, corrupt-cache recovery, `MediaAsset` upsert, storage interaction. |
+| `apps/web/src/lib/speech/text-basis.ts` | Canonical Narration text basis preparation and cache-reconstruction policy for real-time and Batch adapters. |
+| `apps/web/src/lib/speech/timing.ts` | Runtime word-timing types, tokenization, and audio-time utilities. |
+| `apps/web/src/lib/speech/timing-storage.ts` | Stored Legacy/V1/V2 payload contracts, validation, parsing, and serialization. |
+| `apps/web/src/lib/speech/timing-alignment.ts` | Token alignment for word-highlight mapping. |
+| `apps/web/src/lib/speech/timing-enrichment.ts` | Canonical policy for adding reader-text spans to provider word timings. |
+| `apps/web/src/lib/speech/timing-migration.ts` | Stored timing format migration and span repair; delegates span policy to timing enrichment. |
+| `apps/web/src/lib/speech/practice.ts` | Sentence segmentation for practice tools. |
+| `apps/web/src/lib/runtime-config/speech.ts` | Azure Speech env parsing: key, region, voice, format, timeout. |
+| `apps/web/scripts/batch-synthesis.ts` | Thin CLI adapter for argument parsing, validation, loop control, and process lifecycle. |
 
 ## Public module interfaces
 
@@ -106,7 +106,7 @@ caller outside `speech/` needs to change.
 
 ## Request building and text basis
 
-`prepareNarrationText` in `src/lib/speech/text-basis.ts` derives the Narration
+`prepareNarrationText` in `apps/web/src/lib/speech/text-basis.ts` derives the Narration
 text basis from canonical Reader text. The real-time adapter uses a 5,000
 character prefix. The Batch adapter uses full paragraph blocks by default or a
 paragraph-aware character limit when `--max-chars` is supplied. SSML, pauses,
@@ -129,7 +129,7 @@ as the 5,000-character real-time prefix.
 ## Voice and format selection
 
 Voice and output format are read from environment variables via
-`src/lib/runtime-config/speech.ts`:
+`apps/web/src/lib/runtime-config/speech.ts`:
 
 | Variable                    | Default                                    |
 | --------------------------- | ------------------------------------------ |
@@ -153,11 +153,11 @@ synthesis request overwrites it.
 
 ## Azure Batch Synthesis CLI
 
-Use `npm run speech:batch` for backend/offline narration jobs that should cover
+Use `npm run speech:batch -w @readwise/web` for backend/offline narration jobs that should cover
 full article text instead of the live-listening `MAX_TTS_CHARS = 5000` cap.
-`scripts/batch-synthesis.ts` parses and validates CLI arguments and controls
+`apps/web/scripts/batch-synthesis.ts` parses and validates CLI arguments and controls
 single-pass or loop execution. It delegates each pass to
-`runAzureBatchSynthesis` in `src/lib/speech/azure-batch-synthesis.ts`, which owns
+`runAzureBatchSynthesis` in `apps/web/src/lib/speech/azure-batch-synthesis.ts`, which owns
 article selection, DOM-order reader-block extraction, SSML and job planning,
 Azure submission and polling, result download and parsing, and persistence
 through `saveSpeechResult`.
@@ -178,22 +178,22 @@ zero-duration markers are omitted.
 Safe dry-run examples:
 
 ```bash
-npm run speech:batch -- --all --status PUBLISHED --limit 100 --dry-run
-npm run speech:batch -- --all --source "Undark" --dry-run
+npm run speech:batch -w @readwise/web -- --all --status PUBLISHED --limit 100 --dry-run
+npm run speech:batch -w @readwise/web -- --all --source "Undark" --dry-run
 ```
 
 Production examples:
 
 ```bash
 # Lowest-storage web playback: MP3, 16 kHz, 32 kbps mono.
-npm run speech:batch -- --all --status PUBLISHED --limit 100
+npm run speech:batch -w @readwise/web -- --all --status PUBLISHED --limit 100
 
 # HD voice with an expressive style and conversational paragraph pauses.
-npm run speech:batch -- --all --status PUBLISHED --limit 25 \
+npm run speech:batch -w @readwise/web -- --all --status PUBLISHED --limit 25 \
   --hd --style calm --style-degree 1.1 --paragraph-break-ms 650
 
 # Rotate one voice per article from an explicit candidate list.
-npm run speech:batch -- ARTICLE_ID \
+npm run speech:batch -w @readwise/web -- ARTICLE_ID \
   --voices en-US-AvaMultilingualNeural,en-US-AndrewMultilingualNeural \
   --sentence-break-ms 180
 ```
@@ -291,7 +291,7 @@ If the timeout fires, `synthesize` resolves `null` and the caller falls back.
 
 ## ArticleSpeech generation semantics
 
-`getOrCreateArticleSpeech(articleId, context)` in `src/lib/speech/index.ts`:
+`getOrCreateArticleSpeech(articleId, context)` in `apps/web/src/lib/speech/index.ts`:
 
 1. **Access check** — non-operator callers must pass `getAiProcessableArticleById`.
    Operators bypass the check.
@@ -318,7 +318,7 @@ rerunning TTS jobs after fixing storage.
 
 ## Repository: saveSpeechResult
 
-`saveSpeechResult` in `src/lib/speech/repository.ts` persists a synthesis result:
+`saveSpeechResult` in `apps/web/src/lib/speech/repository.ts` persists a synthesis result:
 
 1. Calls `storage.put({ data, mimeType, keyHint: "speech", keyScope: articleId })`
    → `{ storageKey, sizeBytes, checksum }`.

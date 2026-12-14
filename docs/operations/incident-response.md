@@ -10,7 +10,7 @@ description: "Documents incident response, SLO breach triage, mitigation, and po
 This document gives on-call operators concrete steps for detecting, triaging,
 mitigating, and reviewing production incidents. Procedures are organized around
 the [SLO catalog](#slo-catalog-quick-reference) defined in
-`src/lib/observability/slo-catalog.ts`, the observability signals described in
+`apps/web/src/lib/observability/slo-catalog.ts`, the observability signals described in
 [`docs/observability/overview.md`](../observability/overview.md), and the job
 queue operations described in
 [`docs/operations/admin-operations.md`](./admin-operations.md).
@@ -119,7 +119,7 @@ at the bottom of this document.
 
 ## SLO catalog quick reference
 
-These SLIs are defined in `src/lib/observability/slo-catalog.ts`. Values shown
+These SLIs are defined in `apps/web/src/lib/observability/slo-catalog.ts`. Values shown
 are the initial conservative targets; adjust after collecting production data.
 
 | SLI key | Flow | Category | Kind | Target | Source metric / filter |
@@ -316,7 +316,7 @@ See also [`docs/platform/database-runbooks.md`](../platform/database-runbooks.md
   than 10 minutes and the worker is running, cancel it via the admin UI and
   retry fresh.
 - **Large backlog — drain quickly:** Ensure the worker is running; for very
-  large backlogs use `npm run process -- --all --limit <N> --enqueue` to
+  large backlogs use `npm run process -w @readwise/web -- --all --limit <N> --enqueue` to
   confirm the candidate set, then let the worker drain. See
   [admin-operations.md § Backfill](./admin-operations.md).
 
@@ -563,5 +563,5 @@ reviews are recommended when the incident was novel or recurring.
 - **Health and readiness:** [`docs/platform/health-readiness.md`](../platform/health-readiness.md)
 - **Push notifications:** [`docs/platform/push-notifications.md`](../platform/push-notifications.md)
 - **Database runbooks:** [`docs/platform/database-runbooks.md`](../platform/database-runbooks.md)
-- **SLI/SLO implementation:** `src/lib/observability/slo-catalog.ts`
-- **Metrics recorders:** `src/lib/metrics/recorders/`
+- **SLI/SLO implementation:** `apps/web/src/lib/observability/slo-catalog.ts`
+- **Metrics recorders:** `apps/web/src/lib/metrics/recorders/`

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { IsoDateTime } from "./common";
+import { IsoDateTime } from "./common.ts";
 
 export const DEVICE_PLATFORMS = ["ios", "android", "web", "other"] as const;
 export const DevicePlatform = z.enum(DEVICE_PLATFORMS);

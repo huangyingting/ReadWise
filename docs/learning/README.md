@@ -13,9 +13,9 @@ Add a document here when the change affects what a learner studies or practises,
 
 ## Code ownership
 
-- `src/lib/learning/`, `src/lib/engagement/`, `src/lib/study/`, `src/lib/leveling/`, `src/lib/difficulty/`
-- `src/lib/classroom/` (activities, annotations, writing, text sets), `src/lib/lesson/`
-- `src/app/(app)/today/`, `src/app/(app)/study/`, `src/app/(app)/teacher/`
+- `apps/web/src/lib/learning/`, `apps/web/src/lib/engagement/`, `apps/web/src/lib/study/`, `apps/web/src/lib/leveling/`, `apps/web/src/lib/difficulty/`
+- `apps/web/src/lib/classroom/` (activities, annotations, writing, text sets), `apps/web/src/lib/lesson/`
+- `apps/web/src/app/(app)/today/`, `apps/web/src/app/(app)/study/`, `apps/web/src/app/(app)/teacher/`
 
 Template: [`provider-difficulty-labels.template.csv`](./provider-difficulty-labels.template.csv) is the human difficulty-label sheet described in [`difficulty-calibration.md`](./difficulty-calibration.md).
 

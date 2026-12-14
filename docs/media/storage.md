@@ -35,7 +35,7 @@ flowchart LR
 
 ## Configuration
 
-A single env var selects the backend (`src/lib/storage.ts`):
+A single env var selects the backend (`apps/web/src/lib/storage/index.ts`):
 
 | `MEDIA_STORAGE` | Backend | Notes |
 | --- | --- | --- |
@@ -104,7 +104,7 @@ To add another backend, implement `MediaStorage` and register it behind a new
 
 ## How speech uses storage
 
-`src/lib/speech/index.ts` `getOrCreateArticleSpeech`:
+`apps/web/src/lib/speech/index.ts` `getOrCreateArticleSpeech`:
 
 - **Synthesis path** — new audio is written through `getMediaStorage().put()`.
   A `MediaAsset` row records the canonical `storageKey`, `mimeType`, `voice`, and

@@ -13,8 +13,8 @@ Add a document here when the change adds or changes an analytics event, a report
 
 ## Code ownership
 
-- `src/lib/analytics/`
-- `src/app/admin/analytics/`
+- `apps/web/src/lib/analytics/`
+- `apps/web/src/app/admin/analytics/`
 
 ## Documents
 

@@ -1,7 +1,7 @@
 ---
 type: "design"
 status: "current"
-last_updated: "2026-07-19"
+last_updated: "2026-12-14"
 description: "Documents ReadingSeries and SeriesEnrollment data model, learner series browser/API, and Today soft-candidate integration. Captures current public-series listing, idempotent enroll/unenroll commands, access-checked article resolution, progress advancement, and remaining gaps."
 ---
 
@@ -28,13 +28,13 @@ flowchart TD
 
 | Area | Code | Purpose |
 | --- | --- | --- |
-| Schema | `prisma/base.prisma` → generated SQLite/PostgreSQL schemas | `ReadingSeries` and `SeriesEnrollment` models. |
-| Series service | `src/lib/engagement/series.ts` | Lists public active series, enrolls/unenrolls, resolves the next access-checked series article, advances progress. |
-| Learner page | `src/app/(app)/series/page.tsx`, `SeriesEnrollButton.tsx` | Displays public active series cards and enrollment controls. |
+| Schema | `apps/web/prisma/base.prisma` → generated SQLite/PostgreSQL schemas | `ReadingSeries` and `SeriesEnrollment` models. |
+| Series service | `apps/web/src/lib/engagement/series.ts` | Lists public active series, enrolls/unenrolls, resolves the next access-checked series article, advances progress. |
+| Learner page | `apps/web/src/app/(app)/series/page.tsx`, `SeriesEnrollButton.tsx` | Displays public active series cards and enrollment controls. |
 | API | `GET /api/v1/series`, `POST|DELETE /api/v1/series/[id]/enrollment` | Authenticated public-series list and idempotent enrollment commands. |
-| Today generator | `src/lib/engagement/today-session/generator.ts` | Resolves the next active series article as an extra Picks candidate. |
-| Today completion | `src/lib/engagement/today-session/completion.ts` | Best-effort, idempotent series advancement after Today reading completion. |
-| Account lifecycle | `src/lib/account-lifecycle/account-commands.ts` | Does not currently include `SeriesEnrollment` in `exportUserData` (follow-up). |
+| Today generator | `apps/web/src/lib/engagement/today-session/generator.ts` | Resolves the next active series article as an extra Picks candidate. |
+| Today completion | `apps/web/src/lib/engagement/today-session/completion.ts` | Best-effort, idempotent series advancement after Today reading completion. |
+| Account lifecycle | `apps/web/src/lib/account-lifecycle/account-commands.ts` | Does not currently include `SeriesEnrollment` in `exportUserData` (follow-up). |
 
 ## Data model
 
@@ -83,7 +83,7 @@ active series with the caller's enrollment state attached.
 
 ### Enroll and unenroll
 
-`POST /api/v1/series/[id]/enrollment` enrolls the authenticated learner in a public,
+`PUT /api/v1/series/{id}/enrollment` enrolls the authenticated learner in a public,
 active series. It is idempotent: re-enrolling reactivates an existing enrollment
 and preserves `nextIndex`. Missing, archived, or non-public series return 404 so
 existence is not leaked beyond the public set.

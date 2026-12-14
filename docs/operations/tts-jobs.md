@@ -43,7 +43,7 @@ Media), or reader playback (owned by Reader).
 | Base backoff | 5 s |
 | Max backoff | 10 min |
 
-`enqueueTtsGenerate(articleId, opts)` in `src/lib/jobs/enqueue.ts` creates or
+`enqueueTtsGenerate(articleId, opts)` in `apps/web/src/lib/jobs/enqueue.ts` creates or
 returns the existing active `TTS_GENERATE` job for the article. If an active
 job already exists with the same `dedupeKey`, the existing row is returned
 without creating a duplicate.
@@ -52,10 +52,10 @@ without creating a duplicate.
 
 `TTS_GENERATE` jobs are handled by the same `articleHandler` as
 `ARTICLE_INGEST`, `ARTICLE_PROCESS`, and `AI_REBUILD`
-(`src/lib/worker/registry.ts:createDefaultRegistry`). The handler calls
+(`apps/web/src/lib/worker/registry.ts:createDefaultRegistry`). The handler calls
 `processArticle(articleId, { tts: true })`.
 
-`processArticle` (`src/lib/processing/processor.ts`) gates the speech step on
+`processArticle` (`apps/web/src/lib/processing/processor.ts`) gates the speech step on
 `opts.tts === true`. When the flag is absent (e.g. an `ARTICLE_PROCESS` job
 without `tts: true`), the speech step is skipped. This means:
 
@@ -87,7 +87,7 @@ A `failed` result causes the job to retry up to the configured `maxAttempts`
 
 ## Rebuild flow
 
-Admin AI rebuild (`adminRebuildArticleAI`, `src/lib/article-library/admin.ts`):
+Admin AI rebuild (`adminRebuildArticleAI`, `apps/web/src/lib/article-library/admin.ts`):
 
 1. Deletes the `ArticleSpeech` row for the article.
 2. Deletes `MediaAsset` rows for the article (`kind = "speech"`).
@@ -107,7 +107,7 @@ database rebuild, preserving graceful fallback when storage is unavailable.
 
 ## Retry policy
 
-From `src/lib/jobs/retry-policy.ts`:
+From `apps/web/src/lib/jobs/retry-policy.ts`:
 
 | Max attempts | Base backoff | Max backoff |
 | ---: | ---: | ---: |
@@ -128,11 +128,11 @@ and move immediately to `DEAD_LETTER` without consuming retry attempts.
 ## Backfill
 
 `processArticle` with `tts: true` is used by the backfill runner
-(`src/lib/processing/backfill.ts`). The backfill sets `payload.tts = true` to
+(`apps/web/src/lib/processing/backfill.ts`). The backfill sets `payload.tts = true` to
 include the speech step in bulk re-processing runs.
 
 For direct Azure Speech Batch Synthesis backfills, operators can run
-`npm run speech:batch -- --all ...`. By default this is a one-shot batch that
+`npm run speech:batch -w @readwise/web -- --all ...`. By default this is a one-shot batch that
 selects articles without `ArticleSpeech`, submits Azure batch jobs, downloads
 audio plus word-boundary timings, and persists `ArticleSpeech.words`.
 
@@ -140,8 +140,8 @@ Continuous mode keeps draining the same backlog and picks up newly scraped
 articles:
 
 ```bash
-npm run speech:keep -- --status PUBLISHED --limit 50
-npm run speech:batch -- --all --loop --sleep 120000 --limit 100
+npm run speech:keep -w @readwise/web -- --status PUBLISHED --limit 50
+npm run speech:batch -w @readwise/web -- --all --loop --sleep 120000 --limit 100
 ```
 
 - `speech:keep` is shorthand for `speech:batch -- --all --loop`.

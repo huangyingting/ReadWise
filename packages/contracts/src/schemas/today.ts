@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { IsoDateTime, Timezone } from "./common";
-import { ArticleSummary } from "./articles";
+import { IsoDateTime, Timezone } from "./common.ts";
+import { ArticleSummary } from "./articles.ts";
 
 export const TodayStepState = z.enum(["available", "complete", "unavailable"]);
 

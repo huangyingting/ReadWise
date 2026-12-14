@@ -3,10 +3,10 @@
  * saved words, flashcards, Today, and stats. The full registry is assembled in
  * `../endpoints.ts`.
  */
-import { defineEndpoint } from "../endpoint";
-import { IdParams, Ok } from "../schemas/common";
-import { TokenRequest, TokenResponse } from "../schemas/auth";
-import { Me } from "../schemas/me";
+import { defineEndpoint } from "../endpoint.ts";
+import { IdParams, Ok } from "../schemas/common.ts";
+import { TokenRequest, TokenResponse } from "../schemas/auth.ts";
+import { Me } from "../schemas/me.ts";
 import {
   ArticleDetail,
   ArticlePage,
@@ -20,11 +20,11 @@ import {
   FeedQuery,
   ArticleProgress,
   ProgressBody,
-} from "../schemas/articles";
-import { DictionaryEntry, SaveWordBody, SavedWord, SavedWordPage, WordBody, WordsQuery } from "../schemas/words";
-import { FlashcardDeck, GradeBody, GradeResult } from "../schemas/study";
-import { Stats, Today, TodayQuery } from "../schemas/today";
-import { HighlightPage, HighlightsQuery } from "../schemas/highlights";
+} from "../schemas/articles.ts";
+import { DictionaryEntry, SaveWordBody, SavedWord, SavedWordPage, WordBody, WordsQuery } from "../schemas/words.ts";
+import { FlashcardDeck, GradeBody, GradeResult } from "../schemas/study.ts";
+import { Stats, Today, TodayQuery } from "../schemas/today.ts";
+import { HighlightPage, HighlightsQuery } from "../schemas/highlights.ts";
 
 export const coreEndpoints = {
   createToken: defineEndpoint({

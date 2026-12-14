@@ -1,7 +1,7 @@
 ---
 type: "design"
 status: "current"
-last_updated: "2026-07-19"
+last_updated: "2026-12-14"
 description: "Documents learner profile preferences, onboarding boundary, goal paths, level history, and personalization consumers. Captures current validation, profile route behavior, onboarding completion, placement relationship, and privacy rules."
 ---
 
@@ -26,13 +26,14 @@ flowchart TD
 
 | Area | Code | Purpose |
 | --- | --- | --- |
-| Feature schema | `src/features/profile-preferences/schema.ts` | Shared parser/normalizer for onboarding and settings profile writes. |
-| Values | `src/features/profile-preferences/values.ts`, `src/lib/option-registries.ts` | Single source of allowed age/gender/CEFR/daily-goal values. |
-| Repository | `src/features/profile-preferences/repository.ts` | `getProfile`, `isOnboarded`, and `isUserOnboarded`. |
-| Onboarding route | `src/app/api/v1/me/onboarding/route.ts` | Creates/updates profile and stamps `completedAt`. |
-| Profile route | `src/app/api/v1/me/profile/route.ts` | Updates preferences and records level history on explicit level changes. |
-| Guards | `src/lib/session.ts` | `requireOnboardedSession(...)` redirects incomplete profiles to `/onboarding`. |
-| Consumers | `src/lib/recommendations/context.ts`, `src/lib/leveling/`, `src/lib/engagement/` | Topic, level, timezone, goal, and activity personalization. |
+| Profile schema | `apps/web/src/lib/profile/schema.ts` | Shared parser/normalizer for onboarding and settings profile writes. |
+| Values | `apps/web/src/lib/profile/option-registries.ts` | Single source of allowed age/gender/CEFR/daily-goal values. |
+| Repository | `apps/web/src/lib/profile/repository.ts` | `getProfile`, `isOnboarded`, and `isUserOnboarded`. |
+| Form fields | `apps/web/src/components/profile/TopicSelector.tsx`, `apps/web/src/components/profile/DailyGoalStepper.tsx` | Topic and daily-goal controls shared by onboarding and settings. |
+| Onboarding route | `apps/web/src/app/api/v1/me/onboarding/route.ts` | Creates/updates profile and stamps `completedAt`. |
+| Profile route | `apps/web/src/app/api/v1/me/profile/route.ts` | Updates preferences and records level history on explicit level changes. |
+| Guards | `apps/web/src/lib/auth/session.ts` | `requireOnboardedSession(...)` redirects incomplete profiles to `/onboarding`. |
+| Consumers | `apps/web/src/lib/recommendations/context.ts`, `apps/web/src/lib/leveling/`, `apps/web/src/lib/engagement/` | Topic, level, timezone, goal, and activity personalization. |
 
 ## Data model
 
@@ -59,7 +60,7 @@ does not count as onboarded.
 - `topics` are filtered to valid article category slugs and de-duplicated,
 - `dailyGoal`, when supplied, must be an integer inside the configured min/max.
 
-Keep allowed values in `src/lib/option-registries.ts`; feature modules re-export
+Keep allowed values in `apps/web/src/lib/profile/option-registries.ts`; feature modules re-export
 them through `values.ts` for local ergonomics.
 
 ## Write flows
@@ -105,13 +106,13 @@ to profile/onboarding state.
   `attempt = "retake"`). Passage + questions are served by `GET /api/v1/placement`
   from the public Article Library — no new content table.
 - **Submission and scoring:** `submitPlacementAttempt`
-  (`src/lib/learning/placement-attempt.ts`) validates the count relationship and
+  (`apps/web/src/lib/learning/placement-attempt.ts`) validates the count relationship and
   public-passage eligibility, then maps `{ correctCount, totalCount,
   lookupCount, wordCount }` for a seed level to a recommended starting level
   (`A1`–`C1`). Scoring is deterministic and conservative (heavy vocabulary
   pressure can only nudge *down*).
 - **Consumer:** the Today generator
-  (`src/lib/engagement/today-session/generator.ts`) reads
+  (`apps/web/src/lib/engagement/today-session/generator.ts`) reads
   `PlacementResult.recommendedLevel` and passes it as a `placementLevel`
   override to `listScoredPicksPage` → `buildRecommendationContext`, centring the
   first picks on the measured level. When no row exists the generator passes
@@ -128,7 +129,7 @@ and Today copy without AI.
 - **Storage:** `Profile.goalPath` is a nullable `String` (controlled enum:
   `daily_news` | `academic` | `business` | `exam` | `extensive`, or `null` when
   unset). Validators and tuning constants live in
-  `src/lib/learning/goal-path.ts`. `null` means "not set" — behaviour falls back
+  `apps/web/src/lib/learning/goal-path.ts`. `null` means "not set" — behaviour falls back
   to existing level-only scoring.
 
   | `goalPath` | Description | Tuning intent |
@@ -153,7 +154,7 @@ and Today copy without AI.
   fewer than two candidates fit the path, so the feed is never starved. With
   `goalPath = null` scoring is byte-for-byte unchanged.
 - **Today copy:** path-specific Today heading / completion / comprehension-prompt
-  copy lives in `src/lib/copy/goal-path.ts` and is surfaced through the Today
+  copy lives in `apps/web/src/lib/copy/goal-path.ts` and is surfaced through the Today
   view model (`goalPathCopy`, `comprehensionPrompt`). All five paths have
   deterministic English copy — no AI.
 
@@ -179,7 +180,8 @@ event carries only `{ goalPath }`. `exportUserData` includes `goalPath`.
 
 ## Tests
 
-Relevant tests include `tests/profile*.test.ts`, `tests/onboarding*.test.ts`,
-`tests/leveling*.test.ts`, recommendation context tests, `tests/placement*.test.ts`,
+Relevant tests include `apps/web/tests/profile*.test.ts`, the onboarding route cases in
+`apps/web/tests/routes-api-fallbacks.test.ts`, `apps/web/e2e/onboarding-wizard.spec.ts`,
+`apps/web/tests/leveling*.test.ts`, recommendation context tests, `apps/web/tests/placement*.test.ts`,
 and auth/session guard tests.
 

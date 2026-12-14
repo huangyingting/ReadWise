@@ -3,8 +3,8 @@
  * verification, password reset, and invitation lookup. Successful sign-ins set
  * the web session cookie; native clients use `createToken` instead.
  */
-import { defineEndpoint } from "../endpoint";
-import { Ok } from "../schemas/common";
+import { defineEndpoint } from "../endpoint.ts";
+import { Ok } from "../schemas/common.ts";
 import {
   AcceptedNotice,
   EmailTokenBody,
@@ -14,7 +14,7 @@ import {
   RegisterBody,
   RegisterResult,
   ResetPasswordBody,
-} from "../schemas/auth";
+} from "../schemas/auth.ts";
 
 export const authEndpoints = {
   signInWithPassword: defineEndpoint({

@@ -27,16 +27,16 @@ flowchart TD
 
 | Area | Code | Purpose |
 | --- | --- | --- |
-| Taxonomy | `src/lib/learning/reading-skills.ts` | Six skills, anchor codes, labels, ordered classification rules, `normalizeReadingSkill`. Client-safe. |
-| Maturity bands | `src/lib/article-library/maturity.ts` | Bands, labels, "suitable for" expansion. Client-safe. |
-| Quiz generation | `src/lib/ai/prompts/quiz.ts` (`quiz/v2`), `src/lib/ai/output/validators.ts`, `src/lib/quiz.ts` | Prompt asks for `skill` + `explanation`; validator normalizes/classifies; storage carries `skillTag`, `standardCode`, `explanation`, `id`. |
-| Grading + answers | `src/lib/quiz-grading.ts`, `src/lib/learning/quiz-mastery.ts`, `/api/v1/articles/[id]/quiz/attempts` | Per-question outcomes graded server-side and stored with the attempt. |
-| Learner evidence | `src/lib/learning/reading-skill-evidence.ts`, `src/lib/learning/learner-evidence.ts` | Vocabulary-in-context → `vocabulary` mastery; main idea / inferential skills → coach-memory `main_idea` / `inference`. |
-| Quiz UI | `src/components/ArticleQuiz.tsx` | Skill badge + rationale per question after submission. |
-| Browse facets | `src/lib/browse-facets.ts`, `articleFacetFilters` in `src/lib/article-library/listings.ts`, `src/lib/recommendations/picks.ts`, `/api/v1/articles`, `src/components/CategoryBrowser.tsx` | `?maturity=` and `?skill=` on category, search, and Picks views. |
-| Editorial | `src/components/AdminArticleReview.tsx`, `POST /api/v1/admin/articles/[id]/review` | Editors set an article's maturity band. |
-| Classroom matrix | `src/lib/classroom/skills.ts`, `getScopedClassroomSkills` in `src/lib/analytics/classroom-access.ts`, `src/components/teacher/ReadingSkillsCard.tsx`, `GET /api/v1/classrooms/[id]/skills` | Per-student × skill matrix with CSV export under analytics visibility rules. |
-| Answer-key preview | `src/components/teacher/AssignArticleForm.tsx`, print answer key | "Preview answer key & skills" link per selected article; printed answer keys show each question's skill and rationale. |
+| Taxonomy | `apps/web/src/lib/learning/reading-skills.ts` | Six skills, anchor codes, labels, ordered classification rules, `normalizeReadingSkill`. Client-safe. |
+| Maturity bands | `apps/web/src/lib/article-library/maturity.ts` | Bands, labels, "suitable for" expansion. Client-safe. |
+| Quiz generation | `apps/web/src/lib/ai/prompts/quiz.ts` (`quiz/v2`), `apps/web/src/lib/ai/output/validators.ts`, `apps/web/src/lib/learning/quiz.ts` | Prompt asks for `skill` + `explanation`; validator normalizes/classifies; storage carries `skillTag`, `standardCode`, `explanation`, `id`. |
+| Grading + answers | `apps/web/src/lib/learning/quiz-grading.ts`, `apps/web/src/lib/learning/quiz-mastery.ts`, `/api/v1/articles/[id]/quiz/attempts` | Per-question outcomes graded server-side and stored with the attempt. |
+| Learner evidence | `apps/web/src/lib/learning/reading-skill-evidence.ts`, `apps/web/src/lib/learning/learner-evidence.ts` | Vocabulary-in-context → `vocabulary` mastery; main idea / inferential skills → coach-memory `main_idea` / `inference`. |
+| Quiz UI | `apps/web/src/components/reader/ArticleQuiz.tsx` | Skill badge + rationale per question after submission. |
+| Browse facets | `apps/web/src/lib/search/browse-facets.ts`, `articleFacetFilters` in `apps/web/src/lib/article-library/listings.ts`, `apps/web/src/lib/recommendations/picks.ts`, `/api/v1/articles`, `apps/web/src/components/library/CategoryBrowser.tsx` | `?maturity=` and `?skill=` on category, search, and Picks views. |
+| Editorial | `apps/web/src/components/admin/AdminArticleReview.tsx`, `POST /api/v1/admin/articles/[id]/review` | Editors set an article's maturity band. |
+| Classroom matrix | `apps/web/src/lib/classroom/skills.ts`, `getScopedClassroomSkills` in `apps/web/src/lib/analytics/classroom-access.ts`, `apps/web/src/components/teacher/ReadingSkillsCard.tsx`, `GET /api/v1/classrooms/[id]/skills` | Per-student × skill matrix with CSV export under analytics visibility rules. |
+| Answer-key preview | `apps/web/src/components/teacher/AssignArticleForm.tsx`, print answer key | "Preview answer key & skills" link per selected article; printed answer keys show each question's skill and rationale. |
 
 ## Reading skills
 
@@ -59,7 +59,7 @@ flowchart TD
   purpose.
 - **Existing questions** were back-filled by the `20261117120000_reading_skills`
   migration with the same rules expressed as SQL `CASE … LIKE`, and every row's
-  `standardCode` derived. `tests/reading-skills.test.ts` fails if the SQL and
+  `standardCode` derived. `apps/web/tests/reading-skills.test.ts` fails if the SQL and
   `READING_SKILL_RULES` drift apart; update both together.
 - `standardCode` is always derived from `skillTag`, never trusted from the
   model. `explanation` is the model's rationale (≤ 600 chars) or null.
@@ -119,11 +119,11 @@ admins see per-student rows; an org admin sees class totals only. Others get
 
 | Test | Coverage |
 | --- | --- |
-| `tests/reading-skills.test.ts` | Taxonomy, classifier rules, normalization, migration/rules parity, maturity bands, facet parsing. |
-| `tests/quiz.test.ts`, `tests/quiz-grading.test.ts`, `tests/quiz-mastery-lib.test.ts` | Validator skill/explanation, stored fields and legacy reclassification, per-question grading, nested answer writes. |
-| `tests/reading-skill-evidence.test.ts`, `tests/learner-evidence.test.ts` | Evidence mapping. |
-| `tests/article-library-read-models.test.ts`, `tests/recommendations-candidate-visibility.test.ts`, `tests/articles-route.test.ts` | Browse facets in listings, Picks, and the API. |
-| `tests/content-review.test.ts` | Maturity band edits. |
-| `tests/classroom-reading-skills.test.ts`, `tests/classroom-analytics-access.test.ts` | Matrix aggregation, redaction, export route, access. |
-| `tests/db/reading-skills.test.ts` | PostgreSQL: answer persistence/cascade, matrix with a retake, facet queries. |
-| `e2e/reading-skills.spec.ts` | Quiz review UI, Browse filters, teacher matrix + CSV. |
+| `apps/web/tests/reading-skills.test.ts` | Taxonomy, classifier rules, normalization, migration/rules parity, maturity bands, facet parsing. |
+| `apps/web/tests/quiz.test.ts`, `apps/web/tests/quiz-grading.test.ts`, `apps/web/tests/quiz-mastery-lib.test.ts` | Validator skill/explanation, stored fields and legacy reclassification, per-question grading, nested answer writes. |
+| `apps/web/tests/reading-skill-evidence.test.ts`, `apps/web/tests/learner-evidence.test.ts` | Evidence mapping. |
+| `apps/web/tests/article-library-read-models.test.ts`, `apps/web/tests/recommendations-candidate-visibility.test.ts`, `apps/web/tests/articles-route.test.ts` | Browse facets in listings, Picks, and the API. |
+| `apps/web/tests/content-review.test.ts` | Maturity band edits. |
+| `apps/web/tests/classroom-reading-skills.test.ts`, `apps/web/tests/classroom-analytics-access.test.ts` | Matrix aggregation, redaction, export route, access. |
+| `apps/web/tests/db/reading-skills.test.ts` | PostgreSQL: answer persistence/cascade, matrix with a retake, facet queries. |
+| `apps/web/e2e/reading-skills.spec.ts` | Quiz review UI, Browse filters, teacher matrix + CSV. |

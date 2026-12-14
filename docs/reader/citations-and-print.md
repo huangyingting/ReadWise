@@ -1,7 +1,7 @@
 ---
 type: "design"
 status: "current"
-last_updated: "2026-11-17"
+last_updated: "2026-12-14"
 description: "Documents reader citations (MLA 9, APA 7, Chicago) and printable classroom packets (article, worksheet, teacher answer key). Captures citation rules and fallbacks, print modes, answer-key authorization, rights/takedown handling, print styling, and tests."
 ---
 
@@ -29,14 +29,14 @@ flowchart TD
 
 | Area | Code | Purpose |
 | --- | --- | --- |
-| Citation formatter | `src/lib/citations.ts` | Pure, client-safe `formatCitation` / `formatAllCitations`, byline parsing, `articleCitationSource`. |
-| Cite UI | `src/components/reader/CitationButton.tsx`, `CitationText.tsx` | Header button + popover; one-click copy per style. |
-| Print modes | `src/lib/reader/print-modes.ts` | Client-safe modes, labels, `parsePrintMode`, option letters. |
-| Print loader | `src/lib/reader/print.ts` | `canPrintAnswerKey`, `loadPrintableArticle` (readability, takedown, stored study material, MLA source line). |
-| Print page | `src/app/(print)/reader/[id]/print/page.tsx` | Packet rendering; the `(print)` route group has no app shell. |
-| Print toolbar | `src/components/reader/PrintToolbar.tsx` | Back link, packet layout picker, Print button (screen only). |
-| Print styles | `src/app/styles/print.css` | Sheet layout, numbered paragraphs, `@media print` rules. |
-| Header wiring | `src/app/(app)/reader/[id]/ArticleHeader.tsx` | Cite and Print actions in the meta row. |
+| Citation formatter | `apps/web/src/lib/reader/citations.ts` | Pure, client-safe `formatCitation` / `formatAllCitations`, byline parsing, `articleCitationSource`. |
+| Cite UI | `apps/web/src/components/reader/CitationButton.tsx`, `CitationText.tsx` | Header button + popover; one-click copy per style. |
+| Print modes | `apps/web/src/lib/reader/print-modes.ts` | Client-safe modes, labels, `parsePrintMode`, option letters. |
+| Print loader | `apps/web/src/lib/reader/print.ts` | `canPrintAnswerKey`, `loadPrintableArticle` (readability, takedown, stored study material, MLA source line). |
+| Print page | `apps/web/src/app/(print)/reader/[id]/print/page.tsx` | Packet rendering; the `(print)` route group has no app shell. |
+| Print toolbar | `apps/web/src/components/reader/PrintToolbar.tsx` | Back link, packet layout picker, Print button (screen only). |
+| Print styles | `apps/web/src/app/styles/print.css` | Sheet layout, numbered paragraphs, `@media print` rules. |
+| Header wiring | `apps/web/src/app/(app)/reader/[id]/ArticleHeader.tsx` | Cite and Print actions in the meta row. |
 
 ## Citations
 
@@ -93,8 +93,8 @@ The popover copies `text/html` (italics) plus `text/plain` through
   unprintable (a notice, no content), even for owners and admins who can still
   open it. A `rightsNote` is printed under the source line.
 - **Access** — the article must be readable by the viewer
-  (`getReadableArticleById`); otherwise 404. `/reader/:path*` is already a
-  protected middleware prefix, and the page keeps its own session gate.
+  (`getReadableArticleById`); otherwise 404. `/reader/:path*` is a
+  protected proxy prefix, and the page keeps its own session gate.
 - **Styling** — the `(print)` route group renders no sidebar/header/bottom bar;
   the toolbar is `print:hidden`. In print media the sheet switches to the light
   scheme through the `Canvas`/`CanvasText` system colours (dark-theme readers
@@ -111,6 +111,6 @@ reads only the article and its stored study material.
 
 | Test | Coverage |
 | --- | --- |
-| `tests/citations.test.ts` | All three styles; missing author/date; 2, 3, 20+, 10+ authors; corporate and organization bylines; suffixes and hyphenated names; URL/site fallbacks; punctuation; invalid dates. |
-| `tests/reader-print.test.ts` | Mode parsing, option letters, answer-key RBAC matrix, takedown restriction, stored-only study material, rights note, canonical-URL citation. |
-| `e2e/reader-print-citation.spec.ts` | Copying a citation; chrome-free print view and print-hidden toolbar; worksheet sections; answer key refused for a reader and shown to a teacher; restricted article. |
+| `apps/web/tests/citations.test.ts` | All three styles; missing author/date; 2, 3, 20+, 10+ authors; corporate and organization bylines; suffixes and hyphenated names; URL/site fallbacks; punctuation; invalid dates. |
+| `apps/web/tests/reader-print.test.ts` | Mode parsing, option letters, answer-key RBAC matrix, takedown restriction, stored-only study material, rights note, canonical-URL citation. |
+| `apps/web/e2e/reader-print-citation.spec.ts` | Copying a citation; chrome-free print view and print-hidden toolbar; worksheet sections; answer key refused for a reader and shown to a teacher; restricted article. |

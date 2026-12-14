@@ -1,7 +1,7 @@
 ---
 type: "design"
 status: "current"
-last_updated: "2026-07-19"
+last_updated: "2026-12-14"
 description: "Documents saved/default lists, custom reading lists, membership, and IDOR-safe access boundaries. Captures current list schemas, bookmark APIs, list membership behavior, export/deletion, and privacy rules."
 ---
 
@@ -25,12 +25,12 @@ flowchart TD
 
 | Area | Code | Purpose |
 | --- | --- | --- |
-| Commands | `src/lib/article-library/collections/commands.ts` | Create/rename/delete lists, add/remove items, toggle default bookmark. |
-| Default list policy | `src/lib/article-library/collections/default-list-policy.ts` | Lazy creation and non-deletable `Saved` list. |
-| Read models | `src/lib/article-library/collections/read-models.ts` | User list summaries and list detail with articles. |
-| Membership read model | `src/lib/article-library/collections/membership.ts` | Which user lists contain a visible article. |
-| Schemas | `src/lib/article-library/collections/schemas.ts` | Route payload validation. |
-| API routes | `src/app/api/v1/lists/**`, `src/app/api/v1/bookmarks/**` | Authenticated user-scoped list/bookmark routes. |
+| Commands | `apps/web/src/lib/article-library/collections/commands.ts` | Create/rename/delete lists, add/remove items, toggle default bookmark. |
+| Default list policy | `apps/web/src/lib/article-library/collections/default-list-policy.ts` | Lazy creation and non-deletable `Saved` list. |
+| Read models | `apps/web/src/lib/article-library/collections/read-models.ts` | User list summaries and list detail with articles. |
+| Membership read model | `apps/web/src/lib/article-library/collections/membership.ts` | Which user lists contain a visible article. |
+| Contract | `packages/contracts/src/schemas/collections.ts`, `packages/contracts/src/routes/collections.ts` | List and bookmark request and response schemas; `defineV1Route` validates against them. |
+| API routes | `apps/web/src/app/api/v1/lists/**`, `apps/web/src/app/api/v1/bookmarks/**` | Authenticated user-scoped list/bookmark routes. |
 
 ## Data model
 
@@ -88,7 +88,7 @@ be written into product analytics or logs except as aggregate counts/metadata.
 
 ## Tests
 
-Relevant tests include `tests/bookmarks.test.ts`, `tests/bookmarks-routes.test.ts`,
+Relevant tests include `apps/web/tests/bookmarks.test.ts`, `apps/web/tests/bookmarks-routes.test.ts`,
 list route tests, article-access regression tests, and account export/deletion
 tests.
 

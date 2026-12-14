@@ -1,14 +1,14 @@
 ---
 type: "architecture"
 status: "accepted"
-last_updated: "2026-07-19"
+last_updated: "2026-12-14"
 description: "Architecture decision record for durable admin/security audit logging. Captures append-only audit-log decision, non-FK identifiers, metadata limits, and consequences."
 ---
 
 # ADR-0003: Append-only admin and security audit logs
 
 - **Status:** Accepted
-- **Date:** 2026-06-22
+- **Date:** 2026-06-22 (revised 2026-12-14)
 - **Related:** #270 (RW-012), #324 (RW-066)
 
 ## Audit decision
@@ -42,7 +42,15 @@ Audit writes for high-risk mutations are part of the same database transaction a
 - Write paths for privileged actions must emit audit events transactionally where practical.
 - Metadata schemas need discipline to avoid leaking private content.
 
-## Follow-up work
+## Implementation
 
-- [x] #270: implement admin/security audit log model and instrumentation.
-
+- The `AuditLog` model stores actor, action, target type and id, request id,
+  timestamp, and redacted metadata.
+- `apps/web/src/lib/security/audit.ts` writes audit records (inside the
+  mutation's transaction where the code path uses Prisma) and passes metadata
+  through the security-owned redaction policy in
+  `apps/web/src/lib/security/redaction.ts`.
+- `GET /api/v1/admin/audit-logs` records its own read before returning
+  entries.
+- `apps/web/tests/audit.test.ts` and `apps/web/tests/audit-routes.test.ts`
+  cover the write and read paths.

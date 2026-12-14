@@ -43,7 +43,7 @@ same-origin, access-checked audio URL and remains unaware of the storage path.
 
 ## Architecture: single audio element
 
-`ReaderAudioProvider` (`src/components/ReaderAudioProvider.tsx`) hoists a single
+`ReaderAudioProvider` (`apps/web/src/components/reader/ReaderAudioProvider.tsx`) hoists a single
 `<audio>` element into React context so both the Listen-tab transcript
 (`ArticleSpeech`) and `ReaderMiniPlayer` share one player with no duplicate
 audio elements.
@@ -63,13 +63,13 @@ Components consume context via `useReaderAudio()`.
 
 | Component / Hook | File | Purpose |
 | ---------------- | ---- | ------- |
-| `ReaderAudioProvider` | `src/components/ReaderAudioProvider.tsx` | Context + single `<audio>` element. |
-| `ReaderMiniPlayer` | `src/components/ReaderMiniPlayer.tsx` | Docked fixed-bottom transport bar. |
-| `ReaderListenButton` | `src/components/ReaderListenButton.tsx` | Sticky toolbar Listen affordance. |
-| `useNarrationApi` | `src/components/reader/useNarrationApi.ts` | On-device synthesis or narration metadata fetch, then audio URL handoff. |
-| `useActiveWord` | `src/components/reader/useActiveWord.ts` | Binary-search word-highlight index. |
-| `useLoopSegment` | `src/components/reader/useLoopSegment.ts` | Sentence-loop capture and seek. |
-| `useAudioRangePlayback` | `src/components/reader/useAudioRangePlayback.ts` | Bounded-range playback for dictation/practice. |
+| `ReaderAudioProvider` | `apps/web/src/components/reader/ReaderAudioProvider.tsx` | Context + single `<audio>` element. |
+| `ReaderMiniPlayer` | `apps/web/src/components/reader/ReaderMiniPlayer.tsx` | Docked fixed-bottom transport bar. |
+| `ReaderListenButton` | `apps/web/src/components/reader/ReaderListenButton.tsx` | Sticky toolbar Listen affordance. |
+| `useNarrationApi` | `apps/web/src/components/reader/useNarrationApi.ts` | On-device synthesis or narration metadata fetch, then audio URL handoff. |
+| `useActiveWord` | `apps/web/src/components/reader/useActiveWord.ts` | Binary-search word-highlight index. |
+| `useLoopSegment` | `apps/web/src/components/reader/useLoopSegment.ts` | Sentence-loop capture and seek. |
+| `useAudioRangePlayback` | `apps/web/src/components/reader/useAudioRangePlayback.ts` | Bounded-range playback for dictation/practice. |
 
 ## Playback initiation (access-checked)
 
@@ -134,7 +134,7 @@ context and attaches native event listeners (`play`, `pause`, `timeupdate`,
 
 ## Word highlighting
 
-`useActiveWord` (`src/components/reader/useActiveWord.ts`) tracks the index of
+`useActiveWord` (`apps/web/src/components/reader/useActiveWord.ts`) tracks the index of
 the currently highlighted word:
 
 - Receives the `SpeechWord[]` array (word, offset ms, duration ms) from context.
@@ -155,7 +155,7 @@ the currently highlighted word:
 
 ## Sentence-loop controls
 
-`useLoopSegment` (`src/components/reader/useLoopSegment.ts`) provides
+`useLoopSegment` (`apps/web/src/components/reader/useLoopSegment.ts`) provides
 sentence-loop UX:
 
 - On `toggleLoop()`, captures the `DictationSegment` containing `audio.currentTime`.
@@ -188,7 +188,7 @@ The Reader never receives raw storage keys or base64 narration audio.
 
 ## Bounded-range playback
 
-`useAudioRangePlayback` (`src/components/reader/useAudioRangePlayback.ts`)
+`useAudioRangePlayback` (`apps/web/src/components/reader/useAudioRangePlayback.ts`)
 provides `playRange(range, opts)` and `stopRange()` for tools (dictation,
 pronunciation practice) that need "play this sentence and stop at the boundary."
 It attaches a `timeupdate` listener, pauses the shared element at `range.endTime`,

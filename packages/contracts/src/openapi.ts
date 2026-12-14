@@ -2,9 +2,9 @@
  * OpenAPI 3.1 document generated from the endpoint registry.
  */
 import { z } from "zod";
-import type { Endpoint } from "./endpoint";
-import { pathParamNames } from "./endpoint";
-import { ErrorBody } from "./schemas/common";
+import type { Endpoint } from "./endpoint.ts";
+import { pathParamNames } from "./endpoint.ts";
+import { ErrorBody } from "./schemas/common.ts";
 
 type JsonSchema = Record<string, unknown>;
 

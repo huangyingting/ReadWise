@@ -1,13 +1,13 @@
 ---
 type: "design"
 status: "current"
-last_updated: "2026-07-19"
+last_updated: "2026-12-14"
 description: "Documents search/indexing strategy, query boundaries, and article visibility constraints. Captures current search route behavior, indexing assumptions, filtering/pagination, privacy, and fallback semantics."
 ---
 
 # Search and indexing strategy
 
-ReadWise routes user-facing search through `ArticleSearchProvider` (`src/lib/search/providers.ts`). The portable provider searches readable article fields plus the signed-in user's highlights/notes and saved vocabulary, merges results only after `readableArticleWhere`, and ranks in application code by field relevance and recency. PostgreSQL additionally has `Article_search_vector_idx`, a GIN expression index over title/excerpt/content used by the raw `postgresTextMatches` path. External search (Meilisearch/Typesense/OpenSearch) is deferred until ranking/language needs exceed PostgreSQL FTS.
+ReadWise routes user-facing search through `ArticleSearchProvider` (`apps/web/src/lib/search/providers.ts`). The portable provider searches readable article fields plus the signed-in user's highlights/notes and saved vocabulary, merges results only after `readableArticleWhere`, and ranks in application code by field relevance and recency. PostgreSQL additionally has `Article_search_vector_idx`, a GIN expression index over title/excerpt/content used by the raw `postgresTextMatches` path. External search (Meilisearch/Typesense/OpenSearch) is deferred until ranking/language needs exceed PostgreSQL FTS.
 
 ## Search pipeline
 
@@ -22,7 +22,7 @@ flowchart TD
 ## Article Library visibility boundary
 
 Article Library owns one canonical readable-article access expression in
-`src/lib/article-library/policy.ts`. In-memory checks evaluate it,
+`apps/web/src/lib/article-library/policy.ts`. In-memory checks evaluate it,
 `readableArticleWhere` renders it as Prisma filters, and
 `readableArticleSqlPredicate` renders it as parameterized PostgreSQL SQL. The
 raw `postgresTextMatches` query cannot embed a Prisma `WhereInput`, but it no
@@ -35,8 +35,8 @@ longer maintains a separate copy of the access decisions.
 | Organization-scoped user | public-listable OR owned-private OR matching organization | Prisma `OR` / parameterized SQL `OR` |
 | Anonymous | public-listable | direct Prisma fields / parameterized SQL conjunction |
 
-`tests/article-access.test.ts` covers policy decisions and Prisma rendering;
-`tests/search-sql-predicate.test.ts` covers SQL structure, PostgreSQL enum casts,
+`apps/web/tests/article-access.test.ts` covers policy decisions and Prisma rendering;
+`apps/web/tests/search-sql-predicate.test.ts` covers SQL structure, PostgreSQL enum casts,
 and bound context values.
 
 Browse has an in-context `q` parameter on `/browse` and `/api/v1/articles`. It uses the same portable article text predicates (`buildSearchTerms` + `articleTextWhere`) but stays within the Browse context: category tabs preserve the query, CEFR filters combine with it, and the Picks view filters candidates before personalized scoring. Browse search remains public-listable only.
@@ -69,7 +69,7 @@ Ties within each bucket are broken by `publishedAt DESC, createdAt DESC`. Annota
 
 ### External-index provider safety
 
-Any provider registered via `registerSearchProvider` in `src/lib/search/providers.ts` receives a `SearchContext` carrying `userId` and `role`. **The provider must apply the equivalent of `readableArticleWhere` before returning results.** Returning raw index hits without a visibility predicate would expose private and draft articles. The default `PrismaArticleSearchProvider` does this correctly; external index providers (pgvector, Meilisearch, Typesense, OpenSearch) must do the same — either by calling `readableArticleWhere` in a post-filter Prisma query or by embedding the equivalent ACL predicate in the index query.
+Any provider registered via `registerSearchProvider` in `apps/web/src/lib/search/providers.ts` receives a `SearchContext` carrying `userId` and `role`. **The provider must apply the equivalent of `readableArticleWhere` before returning results.** Returning raw index hits without a visibility predicate would expose private and draft articles. The default `PrismaArticleSearchProvider` does this correctly; external index providers (pgvector, Meilisearch, Typesense, OpenSearch) must do the same — either by calling `readableArticleWhere` in a post-filter Prisma query or by embedding the equivalent ACL predicate in the index query.
 
 ### Private/org article safety
 
@@ -81,11 +81,11 @@ Search candidates are always gated by `readableArticleWhere`:
 | Authenticated user | Public-listable **plus** articles they own (`visibility=PRIVATE`, `ownerId=userId`) |
 | Admin/System | All articles (no filter) |
 
-Cross-user IDOR through the search path is prevented because every Prisma branch and the raw SQL PostgreSQL FTS path both bind the resolved `ArticleAccessContext` before execution. Regression coverage lives in `tests/articles-search.test.ts` (visibility/IDOR cases) and `tests/search-sql-predicate.test.ts` (SQL predicate structure).
+Cross-user IDOR through the search path is prevented because every Prisma branch and the raw SQL PostgreSQL FTS path both bind the resolved `ArticleAccessContext` before execution. Regression coverage lives in `apps/web/tests/articles-search.test.ts` (visibility/IDOR cases) and `apps/web/tests/search-sql-predicate.test.ts` (SQL predicate structure).
 
 ## Core query-plan evidence (#263)
 
-`tests/db/postgres.test.ts` seeds representative Article/Progress/SavedWord rows, runs `ANALYZE`, and asserts deterministic `EXPLAIN (FORMAT JSON)` plans use these named indexes. The test sets `enable_seqscan = off` inside each plan transaction only to avoid tiny/CI fixture-size planner variance; the indexes still have to be valid for the exact production predicate/order shape.
+`apps/web/tests/db/postgres-indexes.test.ts` seeds representative Article/Progress/SavedWord rows, runs `ANALYZE`, and asserts deterministic `EXPLAIN (FORMAT JSON)` plans use these named indexes. The test sets `enable_seqscan = off` inside each plan transaction only to avoid tiny/CI fixture-size planner variance; the indexes still have to be valid for the exact production predicate/order shape.
 
 | Flow | Query shape / helper | Supporting index contract | Scaling notes |
 | --- | --- | --- | --- |

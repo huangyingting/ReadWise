@@ -28,17 +28,17 @@ flowchart TD
 
 | Primitive | Source | Current role |
 | --- | --- | --- |
-| Fixed-window counter | `src/lib/security/fixed-window-counter.ts` | Shared DB/memory adapters, epoch and first-hit window semantics, expiry, sweeping, and database cooldown. |
-| Fixed-window rate limiter | `src/lib/security/rate-limit/index.ts` | Scope/key/limit policy and consistent `429` behavior over the shared counter. Scopes include `ai`, `import`, `lookup`, `public`, `admin-job`, and `auth`. |
-| AI budget / quota | `src/lib/ai/budget.ts` | Per-user, per-feature, global-interactive, and global-background counters. Interactive calls throw `429`; background calls degrade gracefully. |
-| Import daily quota | `src/lib/import/quota.ts` | Five new imported articles per user per UTC day. Checked after de-duplication and before DB write. |
-| SSRF guard | `src/lib/scraper/ssrf.ts` | Validates and pins DNS for outbound fetches; blocks private/metadata IPs. |
-| Robots.txt check | `src/lib/scraper/robots.ts` | Fail-open crawl-policy cache used by scraper providers. |
-| Scraper runtime limits | `src/lib/runtime-config/scraper.ts` | Max response bytes, timeout, and redirect caps for scraper fetches. |
-| TTS character cap | `src/lib/speech/index.ts` | Caps synthesis input at `MAX_TTS_CHARS = 5000`. |
-| Security events | `src/lib/security/events.ts` | In-memory ring buffer for structured security events and spike detection. |
-| Trusted client IP resolution | `src/lib/security/client-ip.ts` | Trusted-proxy-aware client IP extraction. |
-| Audit log | `src/lib/security/audit.ts` | Durable DB log for admin/security-sensitive actions. |
+| Fixed-window counter | `apps/web/src/lib/security/fixed-window-counter.ts` | Shared DB/memory adapters, epoch and first-hit window semantics, expiry, sweeping, and database cooldown. |
+| Fixed-window rate limiter | `apps/web/src/lib/security/rate-limit/index.ts` | Scope/key/limit policy and consistent `429` behavior over the shared counter. Scopes include `ai`, `import`, `lookup`, `public`, `admin-job`, and `auth`. |
+| AI budget / quota | `apps/web/src/lib/ai/budget.ts` | Per-user, per-feature, global-interactive, and global-background counters. Interactive calls throw `429`; background calls degrade gracefully. |
+| Import daily quota | `apps/web/src/lib/import/quota.ts` | Five new imported articles per user per UTC day. Checked after de-duplication and before DB write. |
+| SSRF guard | `apps/web/src/lib/scraper/ssrf.ts` | Validates and pins DNS for outbound fetches; blocks private/metadata IPs. |
+| Robots.txt check | `apps/web/src/lib/scraper/robots.ts` | Fail-open crawl-policy cache used by scraper providers. |
+| Scraper runtime limits | `apps/web/src/lib/runtime-config/scraper.ts` | Max response bytes, timeout, and redirect caps for scraper fetches. |
+| TTS character cap | `apps/web/src/lib/speech/index.ts` | Caps synthesis input at `MAX_TTS_CHARS = 5000`. |
+| Security events | `apps/web/src/lib/security/events.ts` | In-memory ring buffer for structured security events and spike detection. |
+| Trusted client IP resolution | `apps/web/src/lib/security/client-ip.ts` | Trusted-proxy-aware client IP extraction. |
+| Audit log | `apps/web/src/lib/security/audit.ts` | Durable DB log for admin/security-sensitive actions. |
 
 ## URL imports
 

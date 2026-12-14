@@ -29,8 +29,8 @@ flowchart TD
 
 | Endpoint | Handler | Runtime | Purpose |
 | --- | --- | --- | --- |
-| `GET /api/health` | `src/app/api/health/route.ts` | default | Liveness: process is up. Cheap and does not touch DB/providers. |
-| `GET /api/ready` | `src/app/api/ready/route.ts` | `nodejs` | Readiness: runtime config, database connectivity, Prisma migration state, and optional-provider status. |
+| `GET /api/health` | `apps/web/src/app/api/health/route.ts` | default | Liveness: process is up. Cheap and does not touch DB/providers. |
+| `GET /api/ready` | `apps/web/src/app/api/ready/route.ts` | `nodejs` | Readiness: runtime config, database connectivity, Prisma migration state, and optional-provider status. |
 
 ## `/api/health`
 
@@ -94,9 +94,9 @@ The probe is unavailable when any of these fail:
 
 `PRISMA_SCHEMA_PATH` controls which migration directory is checked:
 
-- SQLite/default: `prisma/schema.prisma` → `prisma/migrations`.
-- PostgreSQL parity/prod: `prisma/postgresql/schema.prisma` →
-  `prisma/postgresql/migrations`.
+- SQLite/default: `apps/web/prisma/schema.prisma` → `apps/web/prisma/migrations`.
+- PostgreSQL parity/prod: `apps/web/prisma/postgresql/schema.prisma` →
+  `apps/web/prisma/postgresql/migrations`.
 
 Keep `DATABASE_URL` and `PRISMA_SCHEMA_PATH` in sync. A PostgreSQL URL with the
 SQLite schema path (or vice versa) makes readiness return 503 with a
@@ -104,7 +104,7 @@ SQLite schema path (or vice versa) makes readiness return 503 with a
 
 ## Runtime config validation
 
-`src/lib/runtime-config/` is the server-only source of truth. Required sections:
+`apps/web/src/lib/runtime-config/` is the server-only source of truth. Required sections:
 
 | Section | Env | Notes |
 | --- | --- | --- |
@@ -166,8 +166,8 @@ No storage secrets are emitted in readiness JSON.
 - Use `/api/ready` for readiness/startup gates and Kubernetes readiness probes.
 - Treat optional provider degradation as an operator warning, not an outage, unless
   your deployment explicitly requires that feature.
-- For local development, use `npm run db:migrate` after pulling schema changes
-  and `npm run db:reset` when you intentionally want a clean SQLite database.
+- For local development, use `npm run db:migrate -w @readwise/web` after pulling schema changes
+  and `npm run db:reset -w @readwise/web` when you intentionally want a clean SQLite database.
 - For Docker production, use the PostgreSQL schema path
   (`PRISMA_SCHEMA_PATH=prisma/postgresql/schema.prisma`) with a PostgreSQL
   `DATABASE_URL`. The WebStack operations image validates this pairing and
@@ -180,7 +180,7 @@ No storage secrets are emitted in readiness JSON.
 | --- | --- | --- |
 | `status: unavailable`, `checks.config = error` | Missing/placeholder `NEXTAUTH_SECRET`, bad `NEXTAUTH_URL`, or bad `DATABASE_URL`. | Compare `.env` with `.env.example`; generate a real secret. |
 | `checks.db = error` | Database unreachable or wrong URL. | Check `DATABASE_URL`, local compose status, or managed DB networking. |
-| `database_prisma_schema_mismatch` in `config.errors` | `DATABASE_URL` and `PRISMA_SCHEMA_PATH` point to different providers. | Set `PRISMA_SCHEMA_PATH=prisma/postgresql/schema.prisma` for PostgreSQL or `prisma/schema.prisma` for SQLite. |
+| `database_prisma_schema_mismatch` in `config.errors` | `DATABASE_URL` and `PRISMA_SCHEMA_PATH` point to different providers. | Set `PRISMA_SCHEMA_PATH=prisma/postgresql/schema.prisma` for PostgreSQL or `apps/web/prisma/schema.prisma` for SQLite. |
 | `checks.migrations = error`, `unapplied > 0` | Repo has migration directories not present in `_prisma_migrations`. | Run the correct migration command for the configured schema. |
 | `checks.providers.ai = degraded` | Some but not all Azure OpenAI env vars are set. | Fill all four vars or clear unused placeholders. |
 | `checks.providers.storage = degraded` | `MEDIA_STORAGE=azure` without credentials, or an unsupported storage value. | Configure Azure Storage or set `MEDIA_STORAGE=local`. |

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { IsoDateTime } from "./common";
+import { IsoDateTime } from "./common.ts";
 
 export const FLASHCARD_GRADES = ["again", "hard", "good", "easy"] as const;
 export const FlashcardGrade = z.enum(FLASHCARD_GRADES);

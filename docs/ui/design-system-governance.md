@@ -1,13 +1,13 @@
 ---
 type: "policy"
 status: "current"
-last_updated: "2026-11-19"
+last_updated: "2026-12-14"
 description: "Design-system governance: token and primitive ownership, typography roles, borderless surfaces, layout patterns, density variants, import rules, ESLint drift checks, focus states, and visual regression boundaries."
 ---
 
 # Design-System Governance & Visual Regression Plan
 
-> **Related:** [Accessibility baseline](./accessibility.md) (#726) · [Platform primitives](../platform/primitives.md) · `src/app/tokens.css` · `src/components/ui/`
+> **Related:** [Accessibility baseline](./accessibility.md) (#726) · `apps/web/src/app/tokens.css` · `apps/web/src/components/ui/`
 
 ## Design-system governance
 
@@ -31,7 +31,7 @@ for ongoing rules after the migration, not a migration checklist.
 This document gives every contributor a shared, lightweight contract for:
 
 - which tokens to use and how to name new ones,
-- when a feature component should delegate to a `src/components/ui/` primitive
+- when a feature component should delegate to a `apps/web/src/components/ui/` primitive
   versus encapsulate its own styles,
 - how the `data-theme` / `data-reading-mode` theming model works,
 - the contribution rules that keep the token graph acyclic and raw values out
@@ -52,7 +52,7 @@ temporary plan.
 All design tokens live in a single file:
 
 ```
-src/app/tokens.css
+apps/web/src/app/tokens.css
 ```
 
 The file is authoritative.  Tokens are CSS custom properties consumed by
@@ -98,7 +98,7 @@ or any other location.
 | `--border` / `--border-strong` | Input strokes and the few remaining structural hairlines |
 | `--divider` | Hairlines inside borderless surfaces (table rows, metric cells); derived from `--border` |
 | `--text` / `--text-muted` / `--text-subtle` | Body text hierarchy |
-| `--focus-ring` / `--ring-offset` | Focus indicators — consumed by `focusRing` in `src/lib/cn.ts` |
+| `--focus-ring` / `--ring-offset` | Focus indicators — consumed by `focusRing` in `apps/web/src/lib/ui/cn.ts` |
 | `--overlay` | Modal / scrim backdrops |
 
 ### 2.4 Naming conventions for new tokens
@@ -225,8 +225,8 @@ app + light-reading-surface combination.  Three values: `light`, `sepia`,
 
 ## 4. Primitive Component Catalog
 
-All primitives live in `src/components/ui/` and are re-exported through
-`src/components/ui/index.ts`.  Import from the barrel:
+All primitives live in `apps/web/src/components/ui/` and are re-exported through
+`apps/web/src/components/ui/index.ts`.  Import from the barrel:
 
 ```ts
 import { Button, Badge, Card } from "@/components/ui";
@@ -237,11 +237,11 @@ import { Button, Badge, Card } from "@/components/ui";
 `@/components/ui` is the canonical import path for shared product-UI
 primitives. Feature code must import `PageShell`, `PageHeader`, `Section`,
 `Stack`, `Inline`, `Toolbar`, `TableSurface`, `FormActions`, and `EmptyState`
-from that barrel or from their direct `src/components/ui/*` file only when a
+from that barrel or from their direct `apps/web/src/components/ui/*` file only when a
 low-level import is necessary.
 
-Do **not** add compatibility re-export files such as `src/components/EmptyState.tsx`
-or `src/components/shell/PageShell.tsx`. If an old path is superseded, update
+Do **not** add compatibility re-export files (for example, a top-level
+`EmptyState.tsx` or a `shell/PageShell.tsx` that re-exports the primitive). If an old path is superseded, update
 callers to the canonical UI primitive and delete the old path in the same change.
 Feature-local wrappers are acceptable only when they add feature behavior or
 semantics; pure aliases are drift.
@@ -290,7 +290,7 @@ semantics; pure aliases are drift.
 
 ### 4.2 Focus and accessibility contracts
 
-Every interactive primitive embeds the `focusRing` utility from `src/lib/cn.ts`:
+Every interactive primitive embeds the `focusRing` utility from `apps/web/src/lib/ui/cn.ts`:
 
 ```ts
 export const focusRing =
@@ -317,12 +317,12 @@ Shared interaction mechanics have one owner:
 
 | Module | Contract |
 | --- | --- |
-| `src/components/ui/floating-layout.ts` | `computeFloatingLayout(...)` is the pure geometry layer. It accepts an anchor rectangle, viewport rectangle, preferred placement/alignment, gap, viewport padding, numeric safe-area insets, optional authored size limits, and flip policy. It returns the final placement, coordinates, maximum dimensions, and whether the content needs internal scrolling. |
-| `src/components/ui/useFloatingPosition.ts` | `useFloatingPosition(...)` accepts a point, rectangle, or live element ref. It measures against `window.visualViewport` when available, remeasures live refs on scheduled layouts, and reacts to anchor/surface resize, window resize/orientation/scroll, and visual-viewport resize/scroll. Safe-area values may be pixels or scoped CSS custom-property references such as `--reader-mini-player-height`. |
-| `src/components/reader/ReaderFloatingSurface.tsx` | Reader composition layer. It applies the mini-player bottom safe area and constrained sizing while retaining Reader focus, Escape, ARIA, and selection-event behavior. |
+| `apps/web/src/components/ui/floating-layout.ts` | `computeFloatingLayout(...)` is the pure geometry layer. It accepts an anchor rectangle, viewport rectangle, preferred placement/alignment, gap, viewport padding, numeric safe-area insets, optional authored size limits, and flip policy. It returns the final placement, coordinates, maximum dimensions, and whether the content needs internal scrolling. |
+| `apps/web/src/components/ui/useFloatingPosition.ts` | `useFloatingPosition(...)` accepts a point, rectangle, or live element ref. It measures against `window.visualViewport` when available, remeasures live refs on scheduled layouts, and reacts to anchor/surface resize, window resize/orientation/scroll, and visual-viewport resize/scroll. Safe-area values may be pixels or scoped CSS custom-property references such as `--reader-mini-player-height`. |
+| `apps/web/src/components/reader/ReaderFloatingSurface.tsx` | Reader composition layer. It applies the mini-player bottom safe area and constrained sizing while retaining Reader focus, Escape, ARIA, and selection-event behavior. |
 
-The shared contract is covered by `tests/ui-popover-layout.test.ts` for pure
-geometry and CSS-length resolution, and `tests/use-floating-position.test.ts`
+The shared contract is covered by `apps/web/tests/ui-popover-layout.test.ts` for pure
+geometry and CSS-length resolution, and `apps/web/tests/use-floating-position.test.ts`
 for live-anchor remeasurement through the hook.
 
 Do not copy viewport arithmetic, observer setup, arrow-key index arithmetic, or
@@ -344,7 +344,7 @@ sizes; viewport constraints apply the stricter available limit.
   interactive behaviour.
 - The pattern is too feature-specific to generalise without a `prop` explosion.
 
-**Promote a feature component** to `src/components/ui/` when it is imported
+**Promote a feature component** to `apps/web/src/components/ui/` when it is imported
 from two or more unrelated feature directories and carries an accessibility or
 theming contract worth sharing.  Follow the same checklist as adding a new
 primitive (§5.2).
@@ -386,8 +386,8 @@ Keep exceptions narrow and documented:
   `--pron-*` reader tokens.
 - Data visualisations where SVG/canvas needs domain-specific rendering; colours
   should still resolve through tokens where practical.
-- Low-level primitive internals in `src/components/ui/**`.
-- PWA/app metadata such as `src/app/manifest.ts`, where colour literals are
+- Low-level primitive internals in `apps/web/src/components/ui/**`.
+- PWA/app metadata such as `apps/web/src/app/manifest.ts`, where colour literals are
   metadata rather than rendered product UI.
 
 ---
@@ -396,7 +396,7 @@ Keep exceptions narrow and documented:
 
 ### 5.1 Token changes
 
-1. All token additions and changes land in `src/app/tokens.css`.
+1. All token additions and changes land in `apps/web/src/app/tokens.css`.
 2. New semantic colour tokens require values in **both** `:root` (light),
    `:root[data-theme="dark"]`, and the `@media prefers-color-scheme: dark`
    fallback block.
@@ -408,10 +408,10 @@ Keep exceptions narrow and documented:
 
 ### 5.2 Adding a new primitive
 
-1. Place the file in `src/components/ui/<Name>.tsx`.
+1. Place the file in `apps/web/src/components/ui/<Name>.tsx`.
 2. Export the component **and** its prop type from the file.
-3. Add a named export to `src/components/ui/index.ts`.
-4. Use `cn` + `focusRing` from `@/lib/cn` — never reconstruct a focus ring
+3. Add a named export to `apps/web/src/components/ui/index.ts`.
+4. Use `cn` + `focusRing` from `@/lib/ui/cn` — never reconstruct a focus ring
    inline.
 5. Style exclusively with `var(--token)` references — no raw hex or numeric
    colour values in `className` or `style`.
@@ -422,7 +422,7 @@ Keep exceptions narrow and documented:
 
 ### 5.3 ESLint enforcement
 
-The custom `readwise/ui-design-system` rule in `eslint-rules/ui-design-system.js`
+The custom `readwise/ui-design-system` rule in `apps/web/eslint-rules/ui-design-system.js`
 guards migrated product UI against drift. It reports:
 
 - raw hex/rgb/hsl colour literals,
@@ -434,8 +434,8 @@ guards migrated product UI against drift. It reports:
   exists.
 
 When a UI surface is migrated, add it to the configured enforcement globs in
-`eslint.config.mjs`. For broad UI work, also run the drift scan against
-`src/app` and `src/components` so hidden drift does not survive outside the
+`apps/web/eslint.config.mjs`. For broad UI work, also run the drift scan against
+`apps/web/src/app` and `apps/web/src/components` so hidden drift does not survive outside the
 staged ESLint globs.
 
 ### 5.4 PR checklist for UI changes
@@ -452,7 +452,7 @@ staged ESLint globs.
   touches those states.
 - [ ] `npm run typecheck` passes.
 - [ ] No new lint errors in changed files.
-- [ ] `npx eslint src/app src/components --rule 'readwise/ui-design-system:error'`
+- [ ] `npm exec -w @readwise/web -- eslint src/app src/components --rule 'readwise/ui-design-system:error'`
   passes for broad design-system changes.
 - [ ] If a new interactive primitive: `aria-label` documented, `focusRing`
       applied, focus-trap wired for floating layers.
@@ -475,7 +475,7 @@ baseline stabilises.
 
 | Tool | Role |
 |------|------|
-| [Playwright](https://playwright.dev) (`@playwright/test`) | Already in use for `e2e/`; `toHaveScreenshot` built-in |
+| [Playwright](https://playwright.dev) (`@playwright/test`) | Already in use for `apps/web/e2e/`; `toHaveScreenshot` built-in |
 | `--update-snapshots` flag | Baseline regeneration |
 | GitHub Actions artifact upload | Stores baseline PNGs and diffs in CI |
 
@@ -498,7 +498,7 @@ most primitives and are stable enough to maintain a baseline.
 ### 6.4 Spec file location
 
 ```
-e2e/visual-regression.spec.ts
+apps/web/e2e/visual-regression.spec.ts
 ```
 
 The baseline suite exists and is intentionally limited to stable desktop
@@ -508,7 +508,7 @@ first baseline can be reviewed before becoming a required CI gate.
 ### 6.5 Test anatomy
 
 ```ts
-// e2e/visual-regression.spec.ts (proposed structure)
+// apps/web/e2e/visual-regression.spec.ts (proposed structure)
 import { test, expect } from "@playwright/test";
 
 const VIEWPORTS = [
@@ -558,12 +558,12 @@ for (const vp of VIEWPORTS) {
 
 | Action | Command |
 |--------|---------|
-| Generate / regenerate baseline | `PLAYWRIGHT_VISUAL_REGRESSION=1 npx playwright test --config=playwright.config.ts e2e/visual-regression.spec.ts --update-snapshots` |
-| Run against existing baseline | `npm run test:e2e:visual` |
-| Inspect diffs | `npx playwright show-report` (HTML report with side-by-side diff) |
+| Generate / regenerate baseline | `PLAYWRIGHT_VISUAL_REGRESSION=1 npm exec -w @readwise/web -- playwright test --config=playwright.config.ts e2e/visual-regression.spec.ts --update-snapshots` |
+| Run against existing baseline | `npm run test:e2e:visual -w @readwise/web` |
+| Inspect diffs | `npm exec -w @readwise/web -- playwright show-report` (HTML report with side-by-side diff) |
 
 Baseline PNG files are committed to the repository under
-`e2e/visual-regression.spec.ts-snapshots/`.  They are updated intentionally
+`apps/web/e2e/visual-regression.spec.ts-snapshots/`.  They are updated intentionally
 via a PR that includes the diff image as a PR comment or artifact.
 
 #### Updating the baseline
@@ -583,7 +583,7 @@ add a non-blocking `visual-regression` job:
 ```yaml
 # .github/workflows/e2e.yml (addition — do not add until baseline is stable)
 - name: Run visual regression
-  run: npx playwright test e2e/visual-regression.spec.ts
+  run: npm exec -w @readwise/web -- playwright test apps/web/e2e/visual-regression.spec.ts
 - name: Upload diff report on failure
   if: failure()
   uses: actions/upload-artifact@v4
@@ -648,8 +648,8 @@ Playwright; they are separate spec files and separate CI jobs.
 - Visual regression catches unintended colour drift, layout shifts, and spacing
   regressions that axe cannot detect.
 
-Running both suites on every PR that touches `tokens.css`, `src/components/ui/`,
-or `src/app/*.css` is the recommended policy once the visual baseline is
+Running both suites on every PR that touches `tokens.css`, `apps/web/src/components/ui/`,
+or `apps/web/src/app/*.css` is the recommended policy once the visual baseline is
 established.
 
 ---

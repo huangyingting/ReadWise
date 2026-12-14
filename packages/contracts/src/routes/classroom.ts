@@ -2,8 +2,8 @@
  * Organizations, classrooms, assignments, reading activities, annotations,
  * writing review, and text sets.
  */
-import { defineEndpoint } from "../endpoint";
-import { FileBody, IdParams, Ok } from "../schemas/common";
+import { defineEndpoint } from "../endpoint.ts";
+import { FileBody, IdParams, Ok } from "../schemas/common.ts";
 import {
   AnalyticsFilters,
   AnnotationResponseBody,
@@ -78,7 +78,7 @@ import {
   UpdatedClassroom,
   VoteBody,
   VoteResult,
-} from "../schemas/classroom";
+} from "../schemas/classroom.ts";
 
 export const classroomEndpoints = {
   listMyOrganizations: defineEndpoint({

@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { Level } from "./common";
-import { UserSummary } from "./auth";
+import { Level } from "./common.ts";
+import { UserSummary } from "./auth.ts";
 
 export const LearnerProfile = z.object({
   level: Level.nullable(),

@@ -25,12 +25,12 @@ flowchart TD
 
 | Area | Code | Purpose |
 | --- | --- | --- |
-| Full-article translation | `src/lib/translation.ts` | Article-level cache, chunked generation, language labels. |
-| Sentence translation | `src/lib/sentence-translation.ts` | Selection-level cache by normalized text hash. |
-| Supported languages | `src/lib/supported-languages.ts` | Language codes and display labels. |
-| AI lifecycle | `src/lib/ai/cache.ts` | Cache-first generation and no-cache fallback contract. |
-| Prompts | `src/lib/ai/prompts/translation.ts`, `src/lib/ai/prompts/sentence-translation.ts` | Prompt templates and versions. |
-| Routes | `src/app/api/v1/articles/[id]/translation/route.ts`, `src/app/api/v1/articles/[id]/sentence-translation/route.ts` | Auth, validation, request context, responses. |
+| Full-article translation | `apps/web/src/lib/translation/index.ts` | Article-level cache, chunked generation, language labels. |
+| Sentence translation | `apps/web/src/lib/translation/sentence-translation.ts` | Selection-level cache by normalized text hash. |
+| Supported languages | `apps/web/src/lib/translation/supported-languages.ts` | Language codes and display labels. |
+| AI lifecycle | `apps/web/src/lib/ai/cache.ts` | Cache-first generation and no-cache fallback contract. |
+| Prompts | `apps/web/src/lib/ai/prompts/translation.ts`, `apps/web/src/lib/ai/prompts/sentence-translation.ts` | Prompt templates and versions. |
+| Routes | `apps/web/src/app/api/v1/articles/[id]/translation/route.ts`, `apps/web/src/app/api/v1/articles/[id]/sentence-translation/route.ts` | Auth, validation, request context, responses. |
 
 ## Full-article translations
 
@@ -92,7 +92,7 @@ The AI ledger stores feature/model/status/token metadata, not text.
 
 ## Tests
 
-Relevant tests include `tests/translation.test.ts`,
-`tests/sentence-translation.test.ts`, `tests/ai-chunking.test.ts`,
-`tests/prompts.test.ts`, and reader translation route tests.
+Relevant tests include `apps/web/tests/translation.test.ts`,
+`apps/web/tests/sentence-translation.test.ts`, `apps/web/tests/ai-chunking.test.ts`,
+`apps/web/tests/prompts.test.ts`, and reader translation route tests.
 

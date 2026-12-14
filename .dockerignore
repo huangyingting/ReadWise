@@ -1,64 +1,70 @@
-# Dependencies & build output
-node_modules
-.next
-.next-e2e
-out
-build
+# Docker context for the web, worker, and operations images (Dockerfile,
+# infra/ops/Dockerfile). Patterns use **/ because the web app lives in
+# apps/web and Docker only matches unprefixed patterns at the context root.
+
+# Dependencies & build output (any workspace)
+**/node_modules
+**/.next
+**/.next-e2e
+**/out
+**/build
+**/dist
 
 # Version control
 .git
 
 # Local environment files (NEVER bake secrets into the image)
-.env
-.env.*
-!.env.example
+**/.env
+**/.env.*
+!**/.env.example
 
 # Database files (use a mounted volume at runtime)
-*.db
 **/*.db
-*.db.bak
-*.db.bak-*
-*.db-journal
+**/*.db.bak
+**/*.db.bak-*
 **/*.db-journal
-*.db-shm
 **/*.db-shm
-*.db-wal
 **/*.db-wal
-prisma/dev.db
-prisma/provider-dbs
-backups
+**/provider-dbs
+**/provider-db-translations
+**/backups
 
 # Private local content and generated runtime state
-.media
-.scraper-state
-.translation-lab
-provider-db-translations
+**/.media
+**/.scraper-state
+**/.translation-lab
+**/.scratch
 
-# Test & coverage artifacts
-coverage
-test-results
-playwright-report
-blob-report
+# Tests and test artifacts (not needed to build or run the images)
+apps/web/tests
+apps/web/e2e
+**/coverage
+**/test-results
+**/playwright-report
+**/blob-report
+**/.test-artifacts
 
-# Editor / OS metadata
-.DS_Store
-*.pem
+# Editor / OS metadata, build info, logs
+**/.DS_Store
+**/*.pem
 .vscode
 .idea
+**/*.tsbuildinfo
+**/next-env.d.ts
+**/*.log
 
-# TypeScript build info
-*.tsbuildinfo
-next-env.d.ts
-
-# Logs
-*.log
-dev-server.log
-
+# Docs and agent tooling
+docs
 .agents
+.claude
 .copilot
 .mcp.json
 skills-lock.json
 AGENTS.md
+CLAUDE.md
+CONTEXT.md
 
-# Native clients (built and shipped separately)
-apps
+# The mobile app ships separately; npm ci only needs its manifest because the
+# root lockfile lists every workspace.
+apps/mobile/*
+!apps/mobile/package.json

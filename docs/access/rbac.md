@@ -11,7 +11,7 @@ ReadWise authorizes users with a capability-based model. Code gates on
 fine-grained permissions such as `articles.manage` or `classroom.manage` instead
 of scattering raw `role === "Admin"` checks across pages and APIs.
 
-The source of truth is `src/lib/rbac.ts`. It is pure and dependency-free so it
+The source of truth is `apps/web/src/lib/access/rbac.ts`. It is pure and dependency-free so it
 can be imported from server components, route handlers, CLIs, and tests.
 
 ## Authorization flow
@@ -78,11 +78,11 @@ Capabilities are string literals exported by `CAPABILITIES`.
 - `SupportAgent` — scoped admin role for customer-success tooling and analytics
   without member, content-editing, or job administration.
 
-A compile-time guard in `src/lib/rbac.ts` ensures the in-code active roles and
+A compile-time guard in `apps/web/src/lib/access/rbac.ts` ensures the in-code active roles and
 Prisma enum cannot drift silently.
 
 No sign-in path grants `Admin`. Operators bootstrap the first administrator
-explicitly with `npm run bootstrap:admin -- --email <email> --password-stdin`;
+explicitly with `npm run bootstrap:admin -w @readwise/web -- --email <email> --password-stdin`;
 the command refuses to run after an Admin exists.
 
 ### System pseudo-principal
@@ -95,7 +95,7 @@ capabilities.
 
 These roles are assignable global `User.role` values backed by the Prisma
 `Role` enum. Their capability grants live in `ROLE_CAPABILITIES` in
-`src/lib/rbac.ts`. Code should gate on capabilities, not on role names.
+`apps/web/src/lib/access/rbac.ts`. Code should gate on capabilities, not on role names.
 
 | Role | Rationale | Key capabilities |
 | --- | --- | --- |
@@ -132,9 +132,9 @@ Helpers:
 - `membershipCapabilities(role)` resolves capabilities for membership/classroom
   roles.
 - `membershipHasCapability(role, capability)` performs tenant-role checks.
-- `hasOrgCapability(membership, capability)` in `src/lib/org/guards.ts` wraps this for
+- `hasOrgCapability(membership, capability)` in `apps/web/src/lib/org/guards.ts` wraps this for
   organization membership rows.
-- `canCreateClassroom` and `canManageClassroom` in `src/lib/classroom/guards.ts` apply
+- `canCreateClassroom` and `canManageClassroom` in `apps/web/src/lib/classroom/guards.ts` apply
   classroom rules.
 
 ## Enforcement helpers
@@ -145,10 +145,10 @@ The auth guard modules form a layered hierarchy:
 
 | Module | Role |
 | --- | --- |
-| `src/lib/rbac.ts` | Pure capability/role model — no I/O. |
-| `src/lib/auth/session-core.ts` | Session core: session loading (`loadSession`) and capability check (`sessionHasCapability`). No redirect or response side effects. |
-| `src/lib/session.ts` | Page guards — redirect to `/signin` or `/forbidden` on failure. |
-| `src/lib/api-auth.ts` | API guards — return `NextResponse` 401/403 on failure. |
+| `apps/web/src/lib/access/rbac.ts` | Pure capability/role model — no I/O. |
+| `apps/web/src/lib/auth/session-core.ts` | Session core: session loading (`loadSession`) and capability check (`sessionHasCapability`). No redirect or response side effects. |
+| `apps/web/src/lib/auth/session.ts` | Page guards — redirect to `/signin` or `/forbidden` on failure. |
+| `apps/web/src/lib/api/auth.ts` | API guards — return `NextResponse` 401/403 on failure. |
 
 **When a session is missing:**
 - In a server-component page → redirect to `/signin` (page guards).
@@ -169,8 +169,8 @@ redirect to `/forbidden`.
 
 ### APIs
 
-- `loadSession()` in `src/lib/auth/session-core.ts` — bare session fetch (no side effects).
-- `sessionHasCapability(session, capability)` in `src/lib/auth/session-core.ts` — inline capability check.
+- `loadSession()` in `apps/web/src/lib/auth/session-core.ts` — bare session fetch (no side effects).
+- `sessionHasCapability(session, capability)` in `apps/web/src/lib/auth/session-core.ts` — inline capability check.
 - `requireCapabilityApi(capability)` — route helper returning 401/403 responses.
 - `createAdminHandler(...)` — shared wrapper for routes gated by
   `CAPABILITIES.adminAccess`.
@@ -180,7 +180,7 @@ redirect to `/forbidden`.
 - `requireClassroomManageApi(session, classroomId)` — classroom route guard.
 
 Most app routes should be built with `createHandler`, `createAdminHandler`,
-`createCapabilityHandler`, or `createPublicHandler` from `src/lib/api-handler.ts`
+`createCapabilityHandler`, or `createPublicHandler` from `apps/web/src/lib/api/handler.ts`
 so auth, validation, CSRF, logs, metrics, tracing, and errors stay centralized.
 
 ## Current admin gating
@@ -208,7 +208,7 @@ The planned `Moderator`, `ContentEditor`, and `SupportAgent` roles were activate
 in #1155 by following this process. When a future system role becomes assignable:
 
 1. Add it to `enum Role` in all Prisma schemas.
-2. Add it to `ACTIVE_ROLES` in `src/lib/rbac.ts`.
+2. Add it to `ACTIVE_ROLES` in `apps/web/src/lib/access/rbac.ts`.
 3. Confirm `ROLE_CAPABILITIES` already grants the intended permissions.
 4. Extend member-management UI/actions to assign the role.
 5. Add tests for the new role's capability set and any UI affordances.
@@ -217,7 +217,7 @@ Tenant roles do **not** belong in `User.role`; keep them on membership rows.
 
 ## Tests
 
-`tests/rbac.test.ts`, `tests/auth-core.test.ts`, tenant/classroom tests, admin
+`apps/web/tests/rbac.test.ts`, `apps/web/tests/auth-core.test.ts`, tenant/classroom tests, admin
 route tests, and API handler tests verify:
 
 - Admin vs Reader behavior remains preserved.

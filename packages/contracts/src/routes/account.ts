@@ -1,8 +1,8 @@
 /**
  * The learner's own account, settings, and personal data.
  */
-import { defineEndpoint } from "../endpoint";
-import { FileBody, Ok } from "../schemas/common";
+import { defineEndpoint } from "../endpoint.ts";
+import { FileBody, Ok } from "../schemas/common.ts";
 import {
   AuthMethods,
   ClientErrorBody,
@@ -22,7 +22,7 @@ import {
   SetPasswordBody,
   SpeechToken,
   VapidPublicKey,
-} from "../schemas/account";
+} from "../schemas/account.ts";
 
 export const accountEndpoints = {
   updateProfile: defineEndpoint({

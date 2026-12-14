@@ -1,8 +1,8 @@
 ---
 type: "design"
 status: "current"
-last_updated: "2026-11-19"
-description: "Stateful incremental provider ingestion (Phases 1.1-3.5): discovery ledger data model, URL identity, leased scheduling, baseline/shadow lifecycle, rate governor, candidate review and source trust, backfill, force-rescrape, and canonical-conflict and deleted-article governance."
+last_updated: "2026-12-14"
+description: "Stateful incremental provider ingestion: the discovery ledger and URL identity, leased scheduling, baseline and shadow lifecycle, candidate ingestion, rate governor, review and source trust, backfill, force-rescrape, conflict governance, and production wiring status."
 ---
 
 # Incremental provider scraping design
@@ -14,19 +14,20 @@ articles without automatically refreshing known ones. It complements the current
 scraper reference in [`scrapers.md`](./scrapers.md) and the source governance in
 [`content-policy.md`](./content-policy.md).
 
-The document is filled in phase by phase as implementation lands. The data model
-(#1081), URL normalization / public article identity (Phase 1.2, #1082), the
-baseline seed / conflict isolation (Phase 1.3, #1083), the discovery fetch
-seam (Phase 1.4, #1084), the atomic paged commit + classification
-(Phase 1.5, #1085), the watermark / overlap / calibration / gap frontier
-(Phase 1.6, #1086), leased discovery-source scheduling (Phase 1.7, #1087), and
-the baseline & strict shadow lifecycle (Phase 1.8, #1088) are **current** below;
-later phases are **planned** stubs.
+Sections follow the pipeline: the ledger data model and URL identity,
+discovery (fetching, classification, frontier, scheduling, and the baseline and
+shadow lifecycle), candidate ingestion (enqueue, final identity, recovery, rate
+governance, the atomic save, and publication gating), and operator controls
+(trigger modes, rollout, authenticated sources, review and trust, backfill,
+force-rescrape, re-anchoring, and conflict governance).
+[Status and remaining work](#status-and-remaining-work) lists what is wired in
+production today; in particular, the worker does not yet fetch candidate
+bodies.
 
 ## Program overview
 
 Provider *extraction* and *admission* logic stays versioned in code
-(`src/lib/scraper/*`). Only *operational* state — schedule, lease, watermark,
+(`apps/web/src/lib/scraper/*`). Only *operational* state — schedule, lease, watermark,
 budgets, health — and a *permanent candidate/alias ledger* live in the database.
 The ledger is the authority for whether a public provider identity has ever been
 handled, so ingestion can be resumed, replayed, and run concurrently while
@@ -43,7 +44,7 @@ The data model makes this invariant enforceable: candidate identity is
 back-reference but never deletes or resets the `CrawlCandidate`, so a URL that
 was already handled can never be silently re-ingested as if it were new.
 
-## Data model (Phase 1) — current
+## Data model
 
 Five new models form the discovery ledger. All are **metadata only**: no article
 text, credentials, cookies, tokens, signed URLs, prompts, translations, or
@@ -185,13 +186,13 @@ Summary: **candidate identity, aliases, conflicts, terminal outcomes, and
 deletion history survive Article deletion**; only source-run observations expire
 with their source or candidate.
 
-## Phase 1.2 — URL normalization & public article identity — current
+## URL normalization & public article identity
 
 Issue #1082 lands the single deterministic module that turns a secret-free
 provider URL into (1) a readable **normalized URL** and (2) a fixed-size,
 **versioned identity key** used for the ledger's identity columns
 (`provisionalKey`, `canonicalKey`, `aliasKey`, …). It is implemented in
-[`src/lib/scraper/url-identity.ts`](../../src/lib/scraper/url-identity.ts) and is
+[`apps/web/src/lib/scraper/url-identity.ts`](../../apps/web/src/lib/scraper/url-identity.ts) and is
 distinct from `normalize.ts` (which normalizes article *HTML*).
 
 ### Purity contract
@@ -297,17 +298,17 @@ provider-rule handling, the hash, or the key shape — is a breaking change and
    let `v1` and `v2` identities coexist during the transition.
 3. Never mutate `v1` keys in place; old keys remain valid for historical rows.
 
-## Phase 1.3 — baseline seed & conflict isolation — current
+## Baseline seed & conflict isolation
 
 Phase 1.3 (#1083) initializes the discovery ledger from the Articles that
 **already exist** in the library, so the very first incremental run starts from a
 truthful "everything already known" baseline instead of an empty ledger. It is a
 pure backfill: **no network fetch, no scraper fetch dependency, and no merging of
 historical data**. Core logic lives in
-`src/lib/scraper/incremental/baseline-backfill.ts`
+`apps/web/src/lib/scraper/incremental/baseline-backfill.ts`
 (`backfillDiscoveryBaseline` + the pure `classifyBaselineArticles`); the CLI
-wrapper is `scripts/backfill-discovery-baseline.ts`
-(`npm run backfill:discovery-baseline [-- --dry-run]`).
+wrapper is `apps/web/scripts/backfill-discovery-baseline.ts`
+(`npm run backfill:discovery-baseline -w @readwise/web [-- --dry-run]`).
 
 ### Selection predicate
 
@@ -379,7 +380,7 @@ only the pure identity module (no fetch dependency).
 The report is **metadata only**: Article IDs, the controlled conflict reason, and
 counts — never article content, titles, URLs, or user-private data.
 
-## Phase 1.4 — discovery fetch seam — current
+## Discovery fetch seam
 
 Phase 1.4 (#1084) lets discovery adapters read HTTP **response metadata** —
 status, final URL, validators, and retry hints — without weakening or forking the
@@ -388,7 +389,7 @@ body-only extractor path; both are built on ONE shared safe hop loop.
 
 ### Shared safe hop loop (no SSRF fork)
 
-`src/lib/scraper/fetch.ts` now factors the SSRF/redirect machinery into a single
+`apps/web/src/lib/scraper/fetch.ts` now factors the SSRF/redirect machinery into a single
 internal `performSafeFetch(url, init, timeoutMs, consume)`. It owns, exactly once,
 every safety guarantee and both public paths reuse it verbatim:
 
@@ -443,7 +444,7 @@ never exposed to feature code.
 ### Redaction & privacy guarantees
 
 - URL redaction is centralized in the dependency-free
-  `src/lib/scraper/url-redaction.ts` (`redactUrlForLog`, re-exported by
+  `apps/web/src/lib/scraper/url-redaction.ts` (`redactUrlForLog`, re-exported by
   `url-identity.ts` to preserve #1082's surface). The fetch layer imports it from
   there so the SSRF path never transitively pulls in the provider registry.
 - Any URL that reaches a log passes through `redactUrlForLog` (userinfo, full
@@ -461,11 +462,11 @@ defaults to `fetchDiscoveryResponse` and is passed to `urlExtractor` via the new
 optional `UrlExtractorContext.fetchResponse`, so RSS/API/sitemap/HTML discovery
 tests stay network-free by injecting a canned `DiscoveryFetchResult`.
 
-## Phase 1.5 — atomic page commit & classification — current
+## Atomic page commit & classification
 
 Phase 1.5 (#1085) makes one bounded discovery **page** replay-safe: every item is
 durably classified BEFORE the source's continuation checkpoint can advance. The
-orchestration lives under `src/lib/scraper/incremental/` (`classify.ts` for the
+orchestration lives under `apps/web/src/lib/scraper/incremental/` (`classify.ts` for the
 PURE classifier, `page-commit.ts` for the single-transaction commit). Routes,
 scripts, and workers call `commitDiscoveryPage` and MUST NOT re-implement the
 admission/classification rules.
@@ -555,13 +556,13 @@ BEFORE `commitDiscoveryPage` is invoked; only DB writes and lease revalidation r
 inside the transaction. Baseline/shadow commits create NO Article, NO body fetch,
 and NO `ARTICLE_INGEST` job — enqueuing ingest work is Phase 2 (#1091).
 
-## Phase 1.6 — watermarks, overlap, validator calibration, and gap detection (#1086)
+## Watermarks, overlap, validator calibration, and gap detection
 
 Phase 1.6 BOUNDS repeated discovery WITHOUT ever treating a timestamp or an HTTP
 validator as proof that no provider article was missed. All frontier DECISIONS
-live in a PURE module (`src/lib/scraper/incremental/frontier.ts`, no DB / no
+live in a PURE module (`apps/web/src/lib/scraper/incremental/frontier.ts`, no DB / no
 network); a thin guarded persistence layer
-(`src/lib/scraper/incremental/frontier-commit.ts`) applies them to
+(`apps/web/src/lib/scraper/incremental/frontier-commit.ts`) applies them to
 `DiscoverySource`. Provider-specific tuning is DATA-ONLY on
 `Provider.discovery` (`nativeCursor`, `watermark`, `overlap`); omitting it leaves
 the shared safe defaults unchanged.
@@ -647,9 +648,9 @@ means the lease was lost/stolen → the whole write rolls back and nothing is
 persisted (the same keystone pattern as `commitDiscoveryPage`). The watermark
 never regresses even here (a belt-and-braces same-timestamp/older-date guard).
 
-## Phase 1.7 — leased discovery-source scheduling in the worker (#1087) — current
+## Leased discovery-source scheduling in the worker
 
-The EXISTING worker (`src/lib/worker/`) now safely claims and runs independently
+The EXISTING worker (`apps/web/src/lib/worker/`) now safely claims and runs independently
 scheduled discovery sources across multiple instances, WITHOUT a second daemon or
 external broker. A sibling scheduling pass (`runDiscoveryLoop`) runs under the
 same worker runtime — sharing its poll cadence, stop signal, and `once` mode —
@@ -657,7 +658,7 @@ and is activated only when a page-fetch seam is supplied (`options.discovery`).
 
 ### Claim + lease model (`claimDueDiscoverySource`)
 
-Mirrors the Job claim (`src/lib/jobs/claim.ts`): a public dispatcher branches on
+Mirrors the Job claim (`apps/web/src/lib/jobs/claim.ts`): a public dispatcher branches on
 the active database URL to a PostgreSQL adapter (`FOR UPDATE SKIP LOCKED`) and a
 generic SQLite/serialized adapter (a guarded conditional `updateMany`). A source
 is claimable when it is due (`nextRunAt <= now`), in a claimable lifecycle mode
@@ -708,11 +709,11 @@ The run handler catches ANY error, converts it to a REDACTED metadata-only
 optional provider can neither stop the Job loop nor block other discovery
 sources.
 
-## Phase 1.8 — baseline & strict shadow lifecycle (#1088) — current
+## Baseline & strict shadow lifecycle
 
 Phase 1.8 establishes each source's already-known observable set BEFORE
 activation, then proves subsequent new-item decisions WITHOUT any body fetch. The
-decisions are PURE (`src/lib/scraper/incremental/lifecycle.ts`); a thin guarded
+decisions are PURE (`apps/web/src/lib/scraper/incremental/lifecycle.ts`); a thin guarded
 persistence layer (`lifecycle-commit.ts`) applies them with the #1085/#1086
 lease + `definitionVersion` guard, and a run guard (`lifecycle-run-guard.ts`)
 makes the "no body work" invariant explicit and testable.
@@ -789,7 +790,7 @@ partial activation (a retry queues only the still-eligible remainder without
 re-stamping `activatedAt`). Queuing to `QUEUED` is the Phase-1 terminal state;
 real ingestion is Phase 2 (#1091).
 
-### Observability, auto-degradation & minimal admin controls (Phase 1.9, #1089)
+### Observability, auto-degradation & minimal admin controls
 
 Phase 1.9 makes a source's operational state legible to operators and lets a
 drifting source demote itself, following the pure-logic + thin-persistence house
@@ -867,9 +868,9 @@ flips lifecycle mode.
     durations) — never a URL, article content, or credential (AC4). States
     covered: loading (button spinner), empty (no sources), error (409 alert),
     disabled-action, compact mobile, and light/dark. Playwright coverage lives in
-    `e2e/admin-discovery-sources.spec.ts`.
+    `apps/web/e2e/admin-discovery-sources.spec.ts`.
 
-### Phase 1 canaries & exit gates — the go/no-go capstone (Phase 1.10, #1090)
+### Discovery canaries and exit gates
 
 Phase 1.10 proves the SAME incremental-discovery model against all three common
 input styles BEFORE any body ingestion is enabled, and encodes the quantitative
@@ -933,7 +934,7 @@ only reads metadata and gates the SHADOW→ACTIVE transition.
   hits / explained-misses / UNEXPLAINED-misses / extras (plus a per-category
   rollup), storing ONLY sanitized identity keys, counts, and category labels —
   never article content or a raw URL. The thin
-  `scripts/reconcile-discovery-canary.ts` runner (npm `reconcile:discovery-canary`)
+  `apps/web/scripts/reconcile-discovery-canary.ts` runner (npm `reconcile:discovery-canary`)
   assembles the two sets from metadata-only reads and exits non-zero on any
   unexplained miss.
 - **Definition-version replacement + rollback (AC3).** Each definition version
@@ -946,19 +947,19 @@ only reads metadata and gates the SHADOW→ACTIVE transition.
   non-retired version (never stealing a live lease) and the retained prior version
   stays restorable through the normal gated activation path. The pure
   `nextDefinitionVersion`/`planRollback` planners are unit-tested.
-- **Fault simulations + fixture soak.** DB-backed lifecycle tests (`tests/db/`,
+- **Fault simulations + fixture soak.** DB-backed lifecycle tests (`apps/web/tests/db/`,
   guarded by `RUN_DB_INTEGRATION`) assert safe recovery for worker crash / stale
   lease reclaim, live-lease-not-stolen, long outage, source reordering, stale
   validator / stale definition version, and definition-version replacement, all
   reusing the merged guarded-claim/lease machinery. A deterministic, fixture-driven
-  soak (`tests/db/canary-soak.test.ts`) exercises the full
+  soak (`apps/web/tests/db/canary-soak.test.ts`) exercises the full
   baseline→shadow→(gated)activate cycle over one simulated publication cycle and
   proves AC4 STRUCTURALLY: the body-work guard refuses in baseline/shadow so
   injected FAILING body-fetch/Article-write/ingest deps are never reached, and no
   Article or ARTICLE_INGEST job is ever written across the whole cycle including
   the gated activation.
 
-### Phase 1 go/no-go checklist
+### Discovery go/no-go checklist
 
 A canary is GO for activation only when ALL of the following are true (each is a
 quantitative exit gate; none is ever relaxed to force a pass):
@@ -980,7 +981,7 @@ soak against the real canary endpoints is an operational follow-up; the
 fixture-driven equivalent exercises the same baseline→shadow→(gated)activate path
 and the same exit-gate evaluation.
 
-## Phase 2.1 — atomically enqueue candidate-based ingestion work (#1091) — current
+## Atomically enqueue candidate-based ingestion work
 
 Phase 2 turns eligible NEW candidates into durable ingestion work. Phase 2.1
 enqueues that work atomically with the discovery page commit; it does NOT fetch,
@@ -1009,7 +1010,7 @@ non-incremental callers.
 Incremental ingestion is keyed on the ledger CANDIDATE identity, never on a URL.
 The Job payload carries ONLY `{ candidateId, processingVersion }` — no URL,
 provider policy, credential, article data, or mutable candidate field. The pure,
-DB-free seam `src/lib/jobs/candidate-ingest.ts` builds/validates the payload and
+DB-free seam `apps/web/src/lib/jobs/candidate-ingest.ts` builds/validates the payload and
 constructs the dedupe key `article-ingest:candidate:<candidateId>:v<processingVersion>`.
 `processingVersion` is a code-defined constant (`CANDIDATE_INGEST_PROCESSING_VERSION`),
 so no schema change is required; bumping it in code starts a fresh,
@@ -1045,7 +1046,7 @@ OUT OF SCOPE and lands in #1095. No URL or article content is ever logged.
 - **AC1 (atomicity)**: an eligible ACTIVE commit yields exactly one active
   `ARTICLE_INGEST` job; fault injection after the item write, and a lease steal
   at the guarded checkpoint advance, both roll the whole page back (no candidate,
-  no job, unadvanced checkpoint). `tests/db/candidate-ingest-enqueue.test.ts`.
+  no job, unadvanced checkpoint). `apps/web/tests/db/candidate-ingest-enqueue.test.ts`.
 - **AC2 (idempotency)**: replaying and concurrently committing the same page
   converge on one job.
 - **AC3 (terminal not reset)**: a `COMPLETED` job survives ordinary rediscovery
@@ -1053,7 +1054,7 @@ OUT OF SCOPE and lands in #1095. No URL or article content is ever logged.
 - **AC4 (PII-free)**: the payload is `{ candidateId, processingVersion }` and the
   error history is empty; unit + DB tests assert no URL/scheme leaks.
 
-## Phase 2.2 — resolve final canonical identity & body fingerprints under concurrency (#1092) — current
+## Resolve final canonical identity & body fingerprints under concurrency
 
 Phase 2.2 makes URL variants and identical provider content **converge on one
 candidate BEFORE Article creation**, without ever turning an identity check into
@@ -1134,7 +1135,7 @@ the status column is TEXT (no migration for new values); PostgreSQL uses
 
 - **AC1 (convergence)**: tracking / AMP / redirect / canonical variants resolving
   to one canonical produce a single winning candidate (sequential AND concurrent)
-  with at most one Article-creation path. `tests/db/final-identity-commit.test.ts`.
+  with at most one Article-creation path. `apps/web/tests/db/final-identity-commit.test.ts`.
 - **AC2 (auditable stop)**: unknown cross-domain AND cross-provider fingerprint
   cases stop before Article creation with a `CanonicalConflict` + `NEEDS_REVIEW`.
 - **AC3 (retain + cancel)**: a merged loser's aliases + observations are re-pointed
@@ -1142,7 +1143,7 @@ the status column is TEXT (no migration for new values); PostgreSQL uses
 - **AC4 (invariant)**: a known Article/baseline candidate is untouched even when a
   later fetch would differ; a fresh candidate colliding with a known Article folds
   INTO it (never refreshed). Pure decision tests in
-  `tests/scraper-final-identity.test.ts` / `tests/scraper-prose-fingerprint.test.ts`.
+  `apps/web/tests/scraper-final-identity.test.ts` / `apps/web/tests/scraper-prose-fingerprint.test.ts`.
 
 ### Deferred
 
@@ -1150,7 +1151,7 @@ Source-window / publication-policy re-evaluation on a cross-provider transfer is
 deferred to the #1095 pipeline (which owns the discovery-source context); Phase
 2.2 re-runs the target provider's URL admission gate.
 
-## Phase 2.3 — propagation retries, quarantine & extractor-version reactivation (#1093) — current
+## Propagation retries, quarantine & extractor-version reactivation
 
 Phase 2.3 lets a genuinely-new candidate **recover from TEMPORARY unavailability**
 (CDN propagation lag, transient `5xx` / `429`, short extraction) while ensuring
@@ -1198,7 +1199,7 @@ secret:
 - `computeNextAttemptAt()` — a server-supplied `Retry-After` (`retryAfterMs`)
   **overrides** the computed backoff entirely; otherwise the next attempt is
   `now + jitteredExponentialBackoff({ attempt, baseMs, maxMs })`, reusing
-  `src/lib/backoff.ts` and the per-JobType `RETRY_POLICIES`. An injectable RNG +
+  `apps/web/src/lib/utils/backoff.ts` and the per-JobType `RETRY_POLICIES`. An injectable RNG +
   fake clock make it deterministic under test.
 
 ### Thin guarded persistence (`ingest-recovery.ts`)
@@ -1255,20 +1256,20 @@ history. Reactivation is bounded by `SCRAPER_REACTIVATION_BUDGET` (default 50).
 
 - **AC1 (recover pre-propagation 404)**: a candidate returning `404` inside the
   grace window is retried on the SAME candidate/Job and LATER succeeds without
-  rediscovery — fake-clock tests in `tests/ingest-outcome.test.ts` (grace +
+  rediscovery — fake-clock tests in `apps/web/tests/ingest-outcome.test.ts` (grace +
   backoff + Retry-After override) and the retry persistence test in
-  `tests/db/ingest-recovery.test.ts`.
+  `apps/web/tests/db/ingest-recovery.test.ts`.
 - **AC2 (permanent-failure containment)**: an exhausted / deterministic failure
   reaches ONE `QUARANTINED` state and is not re-enqueued on rescan —
-  `tests/db/ingest-recovery.test.ts` (quarantine transition + rescan stability).
+  `apps/web/tests/db/ingest-recovery.test.ts` (quarantine transition + rescan stability).
 - **AC3 (bounded, eligible-only reactivation)**: `selectReactivationEligible`
   selects only the eligible no-Article failure set and obeys the budget —
   eligibility + prohibited-status + budget tests in
-  `tests/ingest-outcome.test.ts`, plus the enqueue-with-bumped-version test in
-  `tests/db/ingest-recovery.test.ts`.
+  `apps/web/tests/ingest-outcome.test.ts`, plus the enqueue-with-bumped-version test in
+  `apps/web/tests/db/ingest-recovery.test.ts`.
 - **AC4 (determinism under restart / stale-Job reclaim)**: guarded `updateMany`
   count-zero rollback keeps retry + quarantine deterministic when a stale worker
-  loses its lease — `tests/db/ingest-recovery.test.ts` (stale-Job reclaim).
+  loses its lease — `apps/web/tests/db/ingest-recovery.test.ts` (stale-Job reclaim).
 
 New `CrawlCandidateStatus` value: `QUARANTINED`. New metadata-only
 `CrawlCandidate` columns: `ingestAttemptCount`, `nextAttemptAt`,
@@ -1283,7 +1284,7 @@ The real fetch / extraction / Article-creation that produces an
 reactivation passes, are #1095. Phase 2.3 delivers the pure classifier, the
 guarded persistence, and the worker seam #1095 will call.
 
-## Phase 2.4 — hostname budgets, provider fairness, priorities & cost budgets (#1094) — current
+## Hostname budgets, provider fairness, priorities & cost budgets
 
 Phase 2.4 governs *how fast and in what order* discovery and (future) body work
 may hit each publication, so a high-volume provider can never monopolize the
@@ -1413,21 +1414,21 @@ env; `0` means unlimited/disabled where that reading is natural:
 
 - **AC1 (shared hostname cap)**: concurrent RSS + sitemap + body reservations to
   one hostname never exceed the shared concurrency / min-interval / daily ceiling
-  — fake-clock tests in `tests/scraper-rate-governor.test.ts` and the durable
-  ceiling-rollback test in `tests/db/rate-governor.test.ts` (counter never
+  — fake-clock tests in `apps/web/tests/scraper-rate-governor.test.ts` and the durable
+  ceiling-rollback test in `apps/web/tests/db/rate-governor.test.ts` (counter never
   exceeds the cap).
 - **AC2 (no provider starvation)**: `selectNextProvider` / `compareProviderFairness`
-  fairness + FIFO + quota tests in `tests/scraper-rate-governor.test.ts`, plus the
-  durable per-provider quota guard in `tests/db/rate-governor.test.ts`.
+  fairness + FIFO + quota tests in `apps/web/tests/scraper-rate-governor.test.ts`, plus the
+  durable per-provider quota guard in `apps/web/tests/db/rate-governor.test.ts`.
 - **AC3 (budget exhaustion keeps candidates durable & resumes oldest first)**:
   cost-budget exhaustion tests prove discovery + candidate persistence keep
   running while body/AI defer, and the oldest real-time backlog resumes before
-  lower-priority work — `tests/scraper-rate-governor.test.ts`; the durable
-  body-budget rollback is in `tests/db/rate-governor.test.ts`.
+  lower-priority work — `apps/web/tests/scraper-rate-governor.test.ts`; the durable
+  body-budget rollback is in `apps/web/tests/db/rate-governor.test.ts`.
 - **AC4 (backoff/pause/recovery visible without URLs)**: Retry-After +
   429/403/5xx pause + recovery pure tests, the durable pause/recovery test in
-  `tests/db/rate-governor.test.ts` (asserts no URL persisted), and the
-  observability field tests in `tests/scraper-observability.test.ts` (pause →
+  `apps/web/tests/db/rate-governor.test.ts` (asserts no URL persisted), and the
+  observability field tests in `apps/web/tests/scraper-observability.test.ts` (pause →
   `partial`, no URL in the summary).
 
 ### Deferred
@@ -1440,7 +1441,7 @@ will consume; the Job payload carries only `{candidateId, processingVersion}`
 today (no hostname/provider and no Job→CrawlCandidate relation), so body in-flight
 cannot yet be derived by join and is left to #1095.
 
-## Phase 2.5 — atomically save Article, candidate outcome & downstream jobs (#1095) — current
+## Atomically save Article, candidate outcome & downstream jobs
 
 Phase 2.5 is the pivotal Phase-2 step every prior issue deferred: it turns ONE
 fully-validated genuinely-new candidate into EXACTLY one **`DRAFT` public-library
@@ -1541,21 +1542,21 @@ required job.
 - **AC1 (all-or-nothing)**: a fault injected at EVERY commit write
   (`beforeArticleCreate` / `beforeCandidateLink` / `beforeJobEnqueue`) proves the
   Article, the candidate `INGESTED`+`articleId` link, and the `ARTICLE_PROCESS`
-  job all roll back together — `tests/db/article-save-commit.test.ts`.
+  job all roll back together — `apps/web/tests/db/article-save-commit.test.ts`.
 - **AC2 (one Article under concurrency)**: two concurrent workers on one winning
   candidate create exactly ONE Article, leave the candidate in ONE consistent
   terminal state, and ensure exactly ONE required job (the loser converges) —
-  `tests/db/article-save-commit.test.ts`.
+  `apps/web/tests/db/article-save-commit.test.ts`.
 - **AC3 (stale generation writes nothing)**: an active→shadow flip, a
   definition-version bump, or a provider-ownership change between extraction and
-  commit refuses the save (no Article, no job) — `tests/db/article-save-commit.test.ts`;
-  the runner returns `{ ok: true }` (no retry) in `tests/scraper-ingest-runner.test.ts`.
+  commit refuses the save (no Article, no job) — `apps/web/tests/db/article-save-commit.test.ts`;
+  the runner returns `{ ok: true }` (no retry) in `apps/web/tests/scraper-ingest-runner.test.ts`.
 - **AC4 (no update of a known Article)**: a candidate already linked to an Article,
   and a baseline-observed candidate, are left untouched even with a differing
-  fetched body — `tests/db/article-save-commit.test.ts`.
+  fetched body — `apps/web/tests/db/article-save-commit.test.ts`.
 - **Runner composition** (fetch failure vs stop vs known/baseline vs non-keep
   resolution vs kept/transferred save, provider-key and fingerprint propagation) —
-  `tests/scraper-ingest-runner.test.ts`.
+  `apps/web/tests/scraper-ingest-runner.test.ts`.
 
 ### Deferred
 
@@ -1571,7 +1572,7 @@ no-op) unless `candidateIngest.runIngestAttempt` is supplied. The atomic-save
 transaction, revalidation guards, stop outcomes, convergence, and the in-tx
 `ARTICLE_PROCESS` enqueue are all delivered here.
 
-## Phase 2.6 — Gate trusted-provider auto-publication and optional enrichment (#1096) — current
+## Gate trusted-provider auto-publication and optional enrichment
 
 Phase 2.5 lands every incrementally-ingested Article as an ownerless `DRAFT`.
 Phase 2.6 decides which of those drafts may AUTO-publish (bypassing human review)
@@ -1600,7 +1601,7 @@ They are booleans only — never a credential, cookie, URL, or article content.
 
 ### The pure publication policy
 
-`src/lib/processing/publication-policy.ts` is a PURE module (no DB,
+`apps/web/src/lib/processing/publication-policy.ts` is a PURE module (no DB,
 network, or clock) in the house `classify.ts`/`exit-gates.ts` style. It lives in
 `lib/processing` (the publish gate's owner) rather than `lib/scraper` to respect
 the one-way processing↛scraper module boundary.
@@ -1667,15 +1668,15 @@ screened in memory only.
 
 - **Policy matrix** — the full trusted/untrusted × republish × required-check ×
   required-enrichment truth table (only the all-true row auto-publishes), trust
-  aggregation, and source-ownership resolution — `tests/processing-publication-policy.test.ts`.
+  aggregation, and source-ownership resolution — `apps/web/tests/processing-publication-policy.test.ts`.
 - **Gate wiring** — trusted auto-publish (+ revalidate exactly once), untrusted
   stays in review, authenticated-only never publishes, failed OPTIONAL (TTS) does
   not block a publishable article, failed REQUIRED (quiz) keeps it in review,
   unsafe/too-thin body and orphaned source chains stay in review, already-published
-  no-op, and non-incremental legacy preservation — `tests/processing-publication-gate.test.ts`.
+  no-op, and non-incremental legacy preservation — `apps/web/tests/processing-publication-gate.test.ts`.
 - **Persistence + visibility** — the three flags default false and persist, and a
   public DRAFT is hidden from the public listing and becomes listable exactly on
-  the publish state change — `tests/db/publication-gate.test.ts`.
+  the publish state change — `apps/web/tests/db/publication-gate.test.ts`.
 
 ### Deferred
 
@@ -1685,7 +1686,7 @@ provider endpoint is a separate follow-up and does not change the gate contract.
 per-provider admin UI to toggle the three trust flags is Phase 3 operator work; the
 flags land as durable schema in Phase 2.6.
 
-## Phase 2.7 — Explicit incremental mode + rollback (#1097) — current
+## Explicit incremental mode + rollback
 
 Phases 1–2.6 built the ledger, the claimed-source discovery loop, the atomic
 candidate/Article commit, and the trusted-publication gate — but the NORMAL
@@ -1701,7 +1702,7 @@ defined but rejected explicitly (Phase 3, non-goals here).
 
 ### Explicit trigger-mode taxonomy
 
-`src/lib/scraper/incremental/trigger-mode.ts` is a PURE module (no DB, network,
+`apps/web/src/lib/scraper/incremental/trigger-mode.ts` is a PURE module (no DB, network,
 or clock) defining the operator-facing mode taxonomy:
 
 - `TRIGGER_MODES = ["incremental", "backfill", "force-rescrape"]` — every
@@ -1719,7 +1720,7 @@ synchronous behavior (AC1/AC3).
 
 ### Requesting an incremental run (no synchronous fetch/save)
 
-`src/lib/scraper/incremental/incremental-run-request.ts` `requestIncrementalRun(
+`apps/web/src/lib/scraper/incremental/incremental-run-request.ts` `requestIncrementalRun(
 providerKeys, now)` is the thin persistence op the NORMAL path now uses instead
 of discover-and-save. It marks the providers' CLAIMABLE-mode discovery sources
 (`SHADOW`/`BASELINE`/`ACTIVE`) DUE (`nextRunAt = now`) so the worker's discovery
@@ -1734,13 +1735,13 @@ timestamps cross the seam.
 
 ### Admin trigger + route
 
-`src/lib/scraper/admin-trigger.ts` `runAdminScrapeTrigger` validates the trigger
+`apps/web/src/lib/scraper/admin-trigger.ts` `runAdminScrapeTrigger` validates the trigger
 mode (rejecting unimplemented modes via `AdminScrapeTriggerModeError`), the
 provider selection and bounded limit (`ADMIN_SCRAPE_TRIGGER_DEFAULT_LIMIT = 5`,
 `ADMIN_SCRAPE_TRIGGER_MAX_LIMIT = 50`, reused from the legacy path), calls
 `requestIncrementalRun` per selected provider, and writes an AUDIT record with
 controlled machine fields only (mode, provider keys, counts, phase — never a URL
-or article content). `src/app/api/v1/admin/scrape/trigger/route.ts` accepts an
+or article content). `apps/web/src/app/api/v1/admin/scrape/trigger/route.ts` accepts an
 optional `mode` (`oneOf(TRIGGER_MODES)`, default `incremental`) alongside the
 existing `provider`/`all`/`limit`, maps trigger input/mode errors to `400`, and
 returns `{ ok, mode, results, totalSourcesRequested, note }`. The route keeps its
@@ -1749,14 +1750,14 @@ regenerated API catalog reflects the new `mode` field.
 
 ### Private single-URL intake stays separate (non-goal to remove)
 
-`src/app/api/v1/admin/articles/ingest/route.ts` (the authorized single-URL private/
+`apps/web/src/app/api/v1/admin/articles/ingest/route.ts` (the authorized single-URL private/
 user import via `scrapeAndSave(url, …)`) is DELIBERATELY untouched. It is not a
 public-provider workflow and is not routed through public candidate uniqueness or
 the baseline/candidate identity gate — direct private intake remains available.
 
 ### Provider CLI moves to incremental
 
-`scripts/scrape-provider.ts` normal commands (`scrape`, `resume`) now call an
+`apps/web/scripts/scrape-provider.ts` normal commands (`scrape`, `resume`) now call an
 incremental-run request (`runIncrementalRequest` → `requestIncrementalRun`) and
 validate the mode via the same taxonomy; the synchronous worker-pool
 (`runScrape`) and its `scrapeAndSave`/`closeBrowser`/`recordCrawlRun` imports are
@@ -1765,12 +1766,12 @@ REMOVED, so old direct provider scraping is unreachable from a normal command
 `--mode` defaults to `incremental` and help text documents it. The dev/one-off
 scripts (`scrape.ts`, `scrape-undark.ts`, `scrape-smithsonian.ts`,
 `scrape-reading-sources.ts`, `scrape-review.ts`, `build-quality-corpus.ts`, and
-`src/lib/seed.ts`) are explicitly-authorized tools, not normal operator actions,
+`apps/web/scripts/lib/seed.ts`) are explicitly-authorized tools, not normal operator actions,
 and are left as-is.
 
 ### Active→shadow rollback (fail closed, retain the ledger)
 
-`src/lib/scraper/incremental/rollback-commit.ts` `rollbackActiveToShadow(sourceId,
+`apps/web/src/lib/scraper/incremental/rollback-commit.ts` `rollbackActiveToShadow(sourceId,
 now)` backs the admin `rollback` lifecycle action when a source is ACTIVE. In ONE
 guarded transaction it:
 
@@ -1813,7 +1814,7 @@ changed, OR its `activationGeneration` changed. So:
 
 ### Job cancellation without a new status
 
-`JobStatus` has no `CANCELLED`. `src/lib/jobs/candidate-ingest-cancel.ts`
+`JobStatus` has no `CANCELLED`. `apps/web/src/lib/jobs/candidate-ingest-cancel.ts`
 `cancelPendingCandidateIngestJobsInTx` reuses the existing `cancelJob()`
 convention: it moves the source's `PENDING` candidate-ingest jobs to the terminal,
 non-claimable `DEAD_LETTER` with the controlled reason `ROLLBACK_CANCELLED_REASON
@@ -1829,16 +1830,16 @@ and observations are untouched.
 - **Admin route** — auth, provider/mode validation, incremental enqueue,
   `backfill`/`force-rescrape`/unknown-mode explicit rejection (`400`), audit
   metadata carries no URLs, security event, and `all: true` —
-  `tests/admin-scrape-routes.test.ts`.
+  `apps/web/tests/admin-scrape-routes.test.ts`.
 - **CLI contract** — default mode `incremental`, explicit `--mode`, and a
   source scan proving `scrapeAndSave`/`runScrape` are gone and
   `requestIncrementalRun`/`runIncrementalRequest` present —
-  `tests/scrape-provider-cli.test.ts` and `tests/scripts-scrapers.test.ts`.
+  `apps/web/tests/scrape-provider-cli.test.ts` and `apps/web/tests/scripts-scrapers.test.ts`.
 - **Rollback + generation** — active→shadow rollback parks scheduling, bumps the
   generation, and cancels PENDING candidate ingest jobs while retaining the
-  ledger (`tests/db/lifecycle.test.ts`), and a save whose generation snapshot
+  ledger (`apps/web/tests/db/lifecycle.test.ts`), and a save whose generation snapshot
   predates a rollback fails closed with NO Article
-  (`tests/db/article-save-commit.test.ts`).
+  (`apps/web/tests/db/article-save-commit.test.ts`).
 
 ### Deferred
 
@@ -1848,7 +1849,7 @@ the taxonomy but rejected explicitly here; both are Phase 3 (epic #1080) work.
 Production body-fetch dispatch remains the injected `prepareDraft` seam from
 Phase 2.5.
 
-## Phase 2.8 — Roll out public providers in measured batches (#1098) — current
+## Roll out public providers in measured batches
 
 Phases 2.5–2.7 built the atomic Article save, the activation-generation guard,
 and the active→shadow rollback. Phase 2.8 makes it SAFE to enable REAL body
@@ -1922,7 +1923,7 @@ a named rollback owner. Absent evidence (`null`) fails the requirement — a sou
 with no attached evidence is never ready. Operator identities (approver, rollback
 owner) are reported as presence flags only, never echoed into details.
 
-### Rollback drill (AC3, `tests/db/rollout-rollback-drill.test.ts`)
+### Rollback drill (AC3, `apps/web/tests/db/rollout-rollback-drill.test.ts`)
 
 The key testable AC — "a rollback drill proves no stale task can write an Article
 after mode generation changes" — exercised end-to-end against the live database
@@ -1978,7 +1979,7 @@ providers running under real load and are **honest follow-ups**, not done here:
 No live-operation evidence is fabricated in this PR. It is recommended these
 operational steps be filed as a separate follow-up issue.
 
-## Phase 2.9 — credentialRef-based authenticated provider ingestion (#1099) — current
+## CredentialRef-based authenticated provider ingestion
 
 Phase 2.9 closes epic #1079. It lets a source be fetched with a
 **project-authorized** provider credential **without ever persisting a secret**,
@@ -2066,18 +2067,18 @@ seam never logs the secret or the `Bearer …` header value. Only the
 
 ### Acceptance evidence
 
-- **AC1** (secret scan): `tests/db/credential-authenticated-ingestion.test.ts`
+- **AC1** (secret scan): `apps/web/tests/db/credential-authenticated-ingestion.test.ts`
   runs an authenticated flow (success + failure) and asserts a sentinel secret,
   `Bearer …`, and the signed-URL token/host appear in NO DiscoverySource /
   candidate / alias / observation / Job / CrawlRun row, Job payload, or captured
   log — while the `credentialRef` NAME + sanitized category DO persist.
 - **AC2** (rotation): the same suite rotates the secret behind a fixed
   `credentialRef` and asserts the candidate + Job are byte-unchanged and the
-  paused source resumes cleanly. `tests/scraper-credential-resolver.test.ts`
+  paused source resumes cleanly. `apps/web/tests/scraper-credential-resolver.test.ts`
   proves the resolver seam at the unit level.
 - **AC3** (identity): the DB suite refuses to activate a `signed-url-only` source;
-  `tests/scraper-credential-policy.test.ts` covers every eligibility branch.
-- **AC4** (publish): `tests/scraper-credential-policy.test.ts` proves an
+  `apps/web/tests/scraper-credential-policy.test.ts` covers every eligibility branch.
+- **AC4** (publish): `apps/web/tests/scraper-credential-policy.test.ts` proves an
   authenticated-but-not-republishable draft stays in review via the #1096 gate.
 
 ### Deferred (follow-up)
@@ -2089,7 +2090,7 @@ its activation/pause guards + redaction, wired at `prepareAuthenticatedFetch`,
 awaiting the production body-fetch dispatch (the same follow-up called out in
 Phase 2.5). No end-to-end authenticated body ingestion is claimed here.
 
-## Phase 3.1 — candidate review & explicit source trust promotion (#1100) — current
+## Candidate review & explicit source trust promotion
 
 Phase 3.1 lets an authorized operator decide uncertain new identities and
 EXPLICITLY promote a proven sitemap/HTML source, WITHOUT any automatic trust
@@ -2192,7 +2193,7 @@ candidate is approved/rejected — conflict resolution stays a separate concern.
 Promotion has no force-override: an operator cannot bypass the eligibility bar
 (revisit if a legitimate override need appears).
 
-## Phase 3.2 — bounded low-priority historical backfill (#1101) — current
+## Bounded low-priority historical backfill
 
 Phase 3.2 lets an administrator run a BOUNDED, low-priority backfill that
 reactivates matching HISTORICAL identities a completed baseline deliberately
@@ -2281,7 +2282,7 @@ skippedOutsideWindowCount`.
 - The driver is a SIBLING worker loop (`runBackfillLoop`, gated on
   `options.backfill`, default off) — not a new `JobType`. Each tick it lists
   RUNNING runs and advances each one batch, resuming from `checkpointCursor` after
-  a restart. It lives in `src/lib/worker/` (the worker → scraper import direction
+  a restart. It lives in `apps/web/src/lib/worker/` (the worker → scraper import direction
   is allowed) and owns no decision logic.
 
 ### Contention — real-time work always stays ahead
@@ -2315,7 +2316,7 @@ backfill can reactivate them. Production body-fetch dispatch remains the same
 candidate-ingest Job, so they inherit whatever ingestion dispatch the normal
 pipeline provides.
 
-## Phase 3.3 — audited force-rescrape with Article content versions (#1102) — current
+## Audited force-rescrape with Article content versions
 
 Phase 3.3 lets an authorized operator refresh ONE known public Article ON
 EXPLICIT REQUEST — the ONLY sanctioned path to refresh a known Article — while
@@ -2335,7 +2336,7 @@ it with a `not-implemented` result whose message now points at the dedicated
 `POST /api/v1/admin/articles/{id}/force-rescrape` endpoint (exactly as #1101 did for
 `backfill`). This is the AC3 "no-smuggle" invariant: a known Article can never be
 refreshed through the ordinary trigger, even after rediscovering a changed
-`lastmod`/ETag/body. A regression test (`tests/db/force-rescrape.test.ts`) proves
+`lastmod`/ETag/body. A regression test (`apps/web/tests/db/force-rescrape.test.ts`) proves
 a normal `saveIncrementalArticle` — and a repeat rediscovery of the same identity
 — creates NO `ArticleContentVersion`.
 
@@ -2455,7 +2456,7 @@ preparer is unit-testable with fakes and needs NO network/DB. It fails CLOSED at
 every step: a blocked/non-OK/timed-out fetch or an unusable extraction returns
 `fetch_failed` (retain the current version), and a refreshed page that resolves to
 a DIFFERENT or blocked/quarantined canonical identity yields `conflict`/`blocked`
-(the activation gate refuses, retaining the version). Because `src/lib/scraper/*`
+(the activation gate refuses, retaining the version). Because `apps/web/src/lib/scraper/*`
 may not import `@/lib/content-pipeline`, the endpoint injects
 `articleHtmlToReaderText` as the moderation `deriveReaderText` seam (mirroring the
 annotation migrator). PRIVACY: the fetched body/title/URL are returned STRAIGHT to
@@ -2465,7 +2466,7 @@ seam stays fail-closed (`defaultPrepareRescrapeDraft`) so an unwired caller can
 never overwrite an Article. The annotation re-anchoring migrator behind the
 fail-closed gate landed in #1103 — see Phase 3.4.
 
-## Phase 3.4 — re-anchor annotations & regenerate derived outputs (#1103) — current
+## Re-anchor annotations & regenerate derived outputs
 
 Phase 3.4 plugs the real annotation migrator into the Phase 3.3 gate seam so a
 validated replacement content version can ACTIVATE without silently corrupting
@@ -2545,7 +2546,7 @@ existing `AI_REBUILD` job type rather than adding a new one.
   claimed `derivedRegenerationRequestedAt` if the best-effort enqueue is lost after
   activation — follow-up #1132.
 
-## Phase 3.5 — Resolve canonical conflicts & govern deleted / withdrawn / taken-down Articles (#1104) — current
+## Resolve canonical conflicts & govern deleted / withdrawn / taken-down Articles
 
 Phase 3.5 gives operators explicit, safe, audited ways to (a) resolve a
 canonical-identity conflict onto exactly one surviving public Article, and (b)
@@ -2640,7 +2641,7 @@ Per-model rules (documented in code + returned as COUNTS only — never content)
 
 A concurrent second resolve loses the OPEN-conflict claim guard (→ idempotent
 `noop`), so the migration runs AT MOST ONCE and article-level uniqueness is always
-preserved (AC4). Because `src/lib/scraper/*` may not import `@/lib/content-pipeline`,
+preserved (AC4). Because `apps/web/src/lib/scraper/*` may not import `@/lib/content-pipeline`,
 the highlight re-anchor text deriver is **injected** — the route supplies
 `articleHtmlToReaderText`; the module default is the in-boundary `stripTags`.
 Privacy: highlight quote/prefix/suffix text is read only in-memory to compute
@@ -2740,7 +2741,7 @@ scheduling never mirrors them.
 
 All new routes use `createCapabilityHandler(CAPABILITIES.sourcesManage, …)`
 (consistent with the Phase 3.1 candidate queue), so Trinity's UI mirrors
-`src/app/admin/candidates/page.tsx`:
+`apps/web/src/app/admin/candidates/page.tsx`:
 
 | Method + path | Body / params | Success | Notes |
 | --- | --- | --- | --- |
@@ -2757,14 +2758,14 @@ secret).
 
 ### Acceptance evidence
 
-- **AC1** (`tests/db/canonical-conflict-governance.test.ts`) — resolving a conflict
+- **AC1** (`apps/web/tests/db/canonical-conflict-governance.test.ts`) — resolving a conflict
   yields one identity owner + preserves loser data + removes only that block;
   re-resolving is an idempotent no-op; a non-participant survivor is rejected
   without mutating state.
 - **AC2** (same file) — deleting an Article stamps the producing candidate DELETED
   and discovery cannot recreate it; explicit recovery re-admits the identity and
   enqueues exactly one ingest Job; a live (non-deleted) candidate cannot be
-  recovered. Route + unit coverage in `tests/article-library-admin.test.ts`
+  recovered. Route + unit coverage in `apps/web/tests/article-library-admin.test.ts`
   (delete stamps the guarded candidate write) and the two admin-route suites.
 - **AC3** (same DB file) — takedown changes Article state without erasing the
   candidate or its review history.
@@ -2772,92 +2773,29 @@ secret).
   concurrent recoveries yield exactly one re-admission + one Job.
 - Admin-route authorization, required-confirmation, audit-write, and
   capability/audit-constant wiring are covered by
-  `tests/admin-canonical-conflicts-routes.test.ts` and
-  `tests/admin-deleted-articles-routes.test.ts`.
-- **Type B (#1135)** (`tests/db/canonical-conflict-type-b.test.ts`) — an explicit
+  `apps/web/tests/admin-canonical-conflicts-routes.test.ts` and
+  `apps/web/tests/admin-deleted-articles-routes.test.ts`.
+- **Type B (#1135)** (`apps/web/tests/db/canonical-conflict-type-b.test.ts`) — an explicit
   `canonical: "incumbent"` folds the challenger and keeps the incumbent; `"challenger"`
   transfers the canonical claim, folds the incumbent's aliases, and archives + retains
   the incumbent's Article; a wrong-kind selector is rejected without mutation; two
   concurrent resolutions yield exactly one canonical owner (AC4). Route validation +
-  audit shape in `tests/admin-canonical-conflicts-routes.test.ts`.
+  audit shape in `apps/web/tests/admin-canonical-conflicts-routes.test.ts`.
 
 ### Deferred (follow-ups)
 
 - Admin UI for the canonical-conflict queue and the deleted-articles queue is
   delivered separately (Trinity).
 
-## Planned (see issues #1082–#1104)
+## Status and remaining work
 
-The following phases build on the Phase 1 ledger and are documented as they land:
+Everything above is implemented and tested. What runs in production today:
 
-- **Phase 1 — discovery correctness in shadow mode** (epic #1078): shadow-mode
-  discovery, baseline completion, watermark advance, and observation idempotency
-  proving. *(Ledger schema #1081, versioned URL identity #1082, and the baseline
-  seed #1083 have landed — see "Data model", "Phase 1.2", and "Phase 1.3" above.
-  The discovery fetch seam #1084 has landed — see "Phase 1.4" above. The atomic
-  page commit & classification #1085 has landed — see "Phase 1.5" above. The
-  watermark / overlap / calibration / gap frontier #1086 has landed — see
-  "Phase 1.6" above. Leased discovery-source scheduling in the worker #1087 has
-  landed — see "Phase 1.7" above. The baseline & strict shadow lifecycle #1088
-  has landed — see "Phase 1.8" above. Source observability, auto-degradation &
-  minimal admin controls #1089 have landed — see "Phase 1.9" above. The Phase 1
-  canaries + exit gates capstone #1090 has landed — see "Phase 1.10" above and
-  the "Phase 1 go/no-go checklist" below.)*
-- **Phase 2 — safe ingestion of new provider articles** (epic #1079): atomic
-  candidate + Job + checkpoint commit, admission validation, and Article
-  creation for genuinely new identities. *(The atomic candidate-based
-  `ARTICLE_INGEST` enqueue #1091 has landed — see "Phase 2.1" above. Final
-  canonical identity + body fingerprint resolution / convergence #1092 has landed
-  — see "Phase 2.2" above. Propagation retries, quarantine & extractor-version
-  reactivation #1093 has landed — see "Phase 2.3" above. Hostname budgets,
-  provider fairness, priorities & cost budgets #1094 have landed — see
-  "Phase 2.4" above. The atomic save of the Article, candidate outcome &
-  downstream jobs #1095 has landed — see "Phase 2.5" above; production body-fetch
-  dispatch behind the injected `prepareDraft` seam remains a follow-up. Gating
-  trusted-provider auto-publication & optional enrichment #1096 has landed — see
-  "Phase 2.6" above. Moving admin + CLI triggers to explicit incremental mode
-  with active→shadow rollback #1097 has landed — see "Phase 2.7" above; it closes
-  the legacy synchronous discover-and-save paths and defines (but defers)
-  `backfill`/`force-rescrape`. The measured public-provider rollout gates, batch/
-  tier config, acceptance matrix & rollback drill #1098 have landed — see
-  "Phase 2.8" above; starting live canaries under load and recording go/no-go
-  decisions remain operational follow-ups. credentialRef-based authenticated
-  provider ingestion #1099 has landed — see "Phase 2.9" above; it CLOSES epic
-  #1079, delivering secret-free authenticated access as a tested resolver seam
-  with production body-fetch dispatch remaining the same follow-up as #1095.)*
-- **Phase 3 — operator review, backfill, and controlled refresh** (epic #1080):
-  canonical-conflict review UI, bounded historical backfill under a separate
-  budget, and explicitly operator-triggered refresh. *(Candidate review &
-  explicit source trust promotion #1100 has landed — see "Phase 3.1" above:
-  capability-gated review-queue + trust endpoints, the `SKIPPED_REVIEW` rejection
-  state, idempotent approve/reject/reactivate, and drift auto-demotion that
-  preserves candidate history; the admin UI is delivered separately. Bounded
-  low-priority historical backfill #1101 has landed — see "Phase 3.2" above: the
-  dedicated high-permission `POST /api/v1/admin/backfill` endpoint, the `BackfillRun`
-  checkpoint model, dry-run preview, clamped bounds, low-priority pausable jobs
-  with hostname reservation, and reactivation that honors the governing invariant;
-  `SKIPPED_OUTSIDE_WINDOW` persistence + backfill reactivation has since landed in
-  follow-up #1127. Audited
-  force-rescrape with Article content versions #1102 has landed — see "Phase 3.3"
-  above: the dedicated high-permission `POST /api/v1/admin/articles/{id}/force-rescrape`
-  endpoint, the `ArticleContentVersion` ledger with DB-enforced at-most-one
-  pending/active slots, validate-before-activate with a deterministic failure
-  taxonomy, atomic in-place activation preserving Article identity + reading
-  relationships, and the fail-closed annotation-migration gate seam that #1103
-  implements. The `force-rescrape` trigger mode stays DEFINED in the Phase 2.7
-  taxonomy and rejected by the normal trigger — it is served EXCLUSIVELY by the
-  dedicated endpoint. Re-anchoring annotations & regenerating affected derived
-  outputs after a refresh #1103 has landed — see "Phase 3.4" above: the real
-  annotation migrator (reusing `revalidateAnchor` + ambiguity detection) behind an
-  evolved reliability gate, offset migration inside the activation transaction, and
-  deduplicated version-scoped regeneration of ONLY content-derived outputs.
-  Resolving canonical conflicts & governing deleted / withdrawn / taken-down
-  Articles #1104 has landed — see "Phase 3.5" above: the capability-gated
-  canonical-conflict queue + `resolve` endpoint (one surviving public identity,
-  losers archived with reader data retained), the Article-delete candidate stamp
-  (permanent `governance:article-deleted` terminal + `articleDeletedAt`, no new
-  enum), explicit audited recovery as re-admission (not content restore), and the
-  content-governance reuse (`applyTakedown`) that preserves candidate/review
-  history — CLOSING epic #1080. Opt-in reader-data migration to the survivor
-  (#1134) and a first-class runtime (Type B) conflict resolution flow (#1135) have
-  since landed on the same `resolve` endpoint; the admin UI is delivered separately.)*
+| Stage | Production status |
+| --- | --- |
+| Discovery (ledger, classification, frontier, leased scheduling, baseline and shadow lifecycle) | Runs in the worker's discovery loop for sources an operator moves out of `DISABLED`. |
+| Candidate enqueue (`ARTICLE_INGEST` per eligible new candidate) | Runs inside the page commit for `ACTIVE` sources. |
+| Candidate ingestion attempt (fetch, extract, final identity, atomic save) | **Not wired.** `createDefaultRegistry` receives no `runIngestAttempt`, so candidate-based `ARTICLE_INGEST` jobs resolve and validate the candidate, then stop at the hand-off no-op. The runner (`createIngestAttemptRunner` in `apps/web/src/lib/scraper/incremental/ingest-runner.ts`), the atomic save, credential resolution, and rollout gates are implemented and covered by tests, waiting for a production body-fetch dispatch behind the `prepareDraft` seam. |
+| Publication gating and enrichment | Applies to articles that reach processing through the existing pipeline. |
+| Operator controls (review queue, source trust, backfill, force-rescrape, re-anchoring, canonical conflicts, deleted-article recovery) | Available through the capability-gated `/api/v1/admin/*` endpoints and the admin UI. |
+| Live canaries under load and go/no-go records | Operational follow-ups; the checklist above defines them. |

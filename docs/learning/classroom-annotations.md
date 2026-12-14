@@ -28,8 +28,8 @@ flowchart TD
 | Area | Code | Purpose |
 | --- | --- | --- |
 | Data | `AssignmentAnnotation`, `AssignmentAnnotationResponse` | Teacher prompts and learner replies/evidence, both assignment-scoped. |
-| Domain | `src/lib/classroom/annotations.ts` | Reader context, prompt create/edit/delete, replies/evidence, withdrawal, teacher review. |
-| API glue | `src/lib/classroom/annotations-http.ts`, `annotation-limits.ts` | Body schemas, limits, failure → status mapping. |
+| Domain | `apps/web/src/lib/classroom/annotations.ts` | Reader context, prompt create/edit/delete, replies/evidence, withdrawal, teacher review. |
+| API glue | `apps/web/src/lib/classroom/annotations-http.ts`, `annotation-limits.ts` | Body schemas, limits, failure → status mapping. |
 | Reader | `ReaderClassAnnotationsProvider`, `ClassAnnotationsPanel` (in `ReaderNotesPanel`), `ClassPromptsNotice`, `highlightMarks.ts` | Loads the context, lists prompts and actions in the Notes tab, paints `mark.rw-guide`. |
 | Teacher UI | `/teacher/classrooms/[id]/assignments/[assignmentId]/annotations`; "Prompts & evidence (n)" on the classroom page | Review replies and evidence. |
 
@@ -109,7 +109,7 @@ deleted with their account.
 
 | Test | Coverage |
 | --- | --- |
-| `tests/db/annotations.test.ts` | PostgreSQL: prompt CRUD and audit, RBAC and cross-tenant isolation, archived classrooms, audience (targeting, drafts, teacher-role members), replies/evidence validation, response privacy, withdrawal, cascades. |
-| `tests/annotation-routes.test.ts` | Route auth, validation, status mapping, article access, audit wiring. |
-| `tests/reader-highlight-marks.test.ts` | Guide mark layer painting and unwrapping. |
-| `e2e/classroom-annotations.spec.ts` | Teacher prompt → student reply and evidence → teacher review → edit/delete; outsiders see nothing. |
+| `apps/web/tests/db/annotations.test.ts` | PostgreSQL: prompt CRUD and audit, RBAC and cross-tenant isolation, archived classrooms, audience (targeting, drafts, teacher-role members), replies/evidence validation, response privacy, withdrawal, cascades. |
+| `apps/web/tests/annotation-routes.test.ts` | Route auth, validation, status mapping, article access, audit wiring. |
+| `apps/web/tests/reader-highlight-marks.test.ts` | Guide mark layer painting and unwrapping. |
+| `apps/web/e2e/classroom-annotations.spec.ts` | Teacher prompt → student reply and evidence → teacher review → edit/delete; outsiders see nothing. |

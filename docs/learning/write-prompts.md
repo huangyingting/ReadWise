@@ -29,10 +29,10 @@ flowchart TD
 | Area | Code | Purpose |
 | --- | --- | --- |
 | Data | `WritePrompt` (article default), `Assignment.writePrompt` (override), `WriteSubmission` | Prompts and responses. |
-| Domain | `src/lib/classroom/writing.ts` | Context, autosave, submit, teacher listing, review, article default lookup. |
-| Shared | `src/lib/classroom/writing-rubric.ts` | Rubric dimensions, statuses, limits, generic prompt, word count, score sanitizing. |
-| API glue | `src/lib/classroom/writing-http.ts` | Body schemas and failure → status mapping. |
-| Learner UI | `src/components/ArticleWrite.tsx` (Write tab in `ReaderTools`) | Scope picker, prompt, feedback, autosaving editor, submit/resubmit. |
+| Domain | `apps/web/src/lib/classroom/writing.ts` | Context, autosave, submit, teacher listing, review, article default lookup. |
+| Shared | `apps/web/src/lib/classroom/writing-rubric.ts` | Rubric dimensions, statuses, limits, generic prompt, word count, score sanitizing. |
+| API glue | `apps/web/src/lib/classroom/writing-http.ts` | Body schemas and failure → status mapping. |
+| Learner UI | `apps/web/src/components/reader/ArticleWrite.tsx` (Write tab in `ReaderTools`) | Scope picker, prompt, feedback, autosaving editor, submit/resubmit. |
 | Teacher UI | `/teacher/classrooms/[id]/assignments/[assignmentId]/responses`, `WriteReviewForm`; "Written responses (n)" on the classroom page; prompt field in `EditAssignmentForm` | Review and prompt override. |
 | Editorial | Admin article review form ("Default write prompt") | Article default prompt. |
 
@@ -104,8 +104,8 @@ only.
 
 | Test | Coverage |
 | --- | --- |
-| `tests/db/writing.test.ts` | PostgreSQL: prompt resolution and snapshots, autosave/submit/lock/revise/resubmit, privacy of independent writing, drafts hidden from teachers, cross-classroom IDOR, review rules, audit, cascades. |
-| `tests/write-routes.test.ts` | Route auth, validation, status mapping, article access, audit wiring. |
-| `tests/writing-rubric.test.ts` | Rubric helpers. |
-| `tests/content-review.test.ts` | Article default prompt edits. |
-| `e2e/write-prompts.spec.ts` | Draft → submit → return → resubmit → grade, and independent privacy. |
+| `apps/web/tests/db/writing.test.ts` | PostgreSQL: prompt resolution and snapshots, autosave/submit/lock/revise/resubmit, privacy of independent writing, drafts hidden from teachers, cross-classroom IDOR, review rules, audit, cascades. |
+| `apps/web/tests/write-routes.test.ts` | Route auth, validation, status mapping, article access, audit wiring. |
+| `apps/web/tests/writing-rubric.test.ts` | Rubric helpers. |
+| `apps/web/tests/content-review.test.ts` | Article default prompt edits. |
+| `apps/web/e2e/write-prompts.spec.ts` | Draft → submit → return → resubmit → grade, and independent privacy. |

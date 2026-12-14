@@ -13,9 +13,9 @@ Add a document here when the change touches prompts, providers, model output val
 
 ## Code ownership
 
-- `src/lib/ai/`
-- `evals/`, `src/lib/ai/evals/`
-- `scripts/translation-prompt-lab/`
+- `apps/web/src/lib/ai/`
+- `apps/web/evals/`, `apps/web/src/lib/ai/evals/`
+- `apps/web/scripts/translation-prompt-lab/`
 
 ## Documents
 
@@ -27,7 +27,7 @@ Add a document here when the change touches prompts, providers, model output val
 | [AI evaluation datasets & regression tests](./evaluations.md) | testing | current | Documents offline/live AI evaluation harnesses, datasets, and regression boundaries. Captures current eval dataset structure, runner behavior, deterministic checks, live-provider safeguards, and output expectations. |
 | [AI governance ledger, budgets, and usage reporting](./governance-ledger.md) | policy | current | Documents AI invocation ledger, cost estimates, budgets, retention, and admin usage reporting. Captures current metadata-only ledger writes, quota enforcement, cost configuration, privacy boundaries, and reporting flows. |
 | [AI prompt templates & version management](./prompts.md) | design | current | Documents prompt registry, prompt-version ownership, and rebuild/backfill implications. Captures current prompt labels, versioned cache behavior, prompt privacy rules, and regeneration workflow. |
-| [Provider-DB translation prompt lab](./provider-db-translation-prompts.md) | reference | current | Category-aware Simplified Chinese translation prompts for prisma/provider-dbs articles: the offline prompt lab, evaluation methodology, and current recommendation. Prompts only — no batch translation has been run against provider-dbs yet. |
+| [Provider-DB translation prompt lab](./provider-db-translation-prompts.md) | reference | current | Category-aware Simplified Chinese translation prompts for apps/web/prisma/provider-dbs articles: the offline prompt lab, evaluation methodology, and current recommendation. Prompts only — no batch translation has been run against provider-dbs yet. |
 | [AI safety, validation & moderation policy](./safety.md) | design | current | Documents AI safety boundaries across structured validation, moderation, provider errors, and fallbacks. Captures current validator usage, safe output handling, moderation posture, provider-error normalization, and privacy constraints. |
 
 <!-- END GENERATED: docs-index -->

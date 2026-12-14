@@ -1,7 +1,7 @@
 ---
 type: "runbook"
 status: "current"
-last_updated: "2026-07-19"
+last_updated: "2026-12-14"
 description: "Documents database operational runbooks for backup, restore, migration, rollback, and disaster recovery. Captures current SQLite/PostgreSQL procedures, validation checks, rollback safety, and operator actions."
 ---
 
@@ -82,8 +82,8 @@ Restore into an isolated path first; never overwrite the only known-good copy.
 sha256sum --check './backups/readwise-YYYYMMDD-HHMMSS.db.sha256'
 cp './backups/readwise-YYYYMMDD-HHMMSS.db' ./prisma/dev.db.restore
 export DATABASE_URL='file:./dev.db.restore'
-npx prisma migrate status --schema prisma/schema.prisma
-npx prisma db execute --schema prisma/schema.prisma --stdin <<'SQL'
+npm exec -w @readwise/web -- prisma migrate status --schema prisma/schema.prisma
+npm exec -w @readwise/web -- prisma db execute --schema prisma/schema.prisma --stdin <<'SQL'
 PRAGMA integrity_check;
 SQL
 sqlite3 ./prisma/dev.db.restore <<'SQL'
@@ -108,9 +108,10 @@ curl --fail 'https://<app-host>/api/ready'
 ## PostgreSQL target: backup
 
 These PostgreSQL steps use the dedicated PostgreSQL Prisma schema at
-`prisma/postgresql/schema.prisma`. Keep `DATABASE_URL` pointed at PostgreSQL and
-pass `--schema prisma/postgresql/schema.prisma` for Prisma commands in this
-section. The default `prisma/schema.prisma` path remains SQLite-only; use it only
+`apps/web/prisma/postgresql/schema.prisma`. Keep `DATABASE_URL` pointed at PostgreSQL and
+pass `--schema prisma/postgresql/schema.prisma` to Prisma commands in this section
+(they run in `apps/web`, for example `npm exec -w @readwise/web -- prisma ...`).
+The default `apps/web/prisma/schema.prisma` remains SQLite-only; use it only
 for the SQLite sections above.
 
 Prefer managed point-in-time recovery snapshots for production. Also take a
@@ -150,7 +151,7 @@ pg_restore \
   './backups/readwise-YYYYMMDD-HHMMSS.dump'
 
 export DATABASE_URL='postgresql://<staging-user>:<password>@<host>:5432/readwise_restore_drill_YYYYMMDD?schema=public'
-npx prisma migrate status --schema prisma/postgresql/schema.prisma
+npm exec -w @readwise/web -- prisma migrate status --schema prisma/postgresql/schema.prisma
 psql "$DATABASE_URL" <<'SQL'
 SELECT COUNT(*) AS users FROM "User";
 SELECT COUNT(*) AS articles FROM "Article";
@@ -182,22 +183,22 @@ reaches production.
 
 1. Create migrations locally:
    ```bash
-   npx prisma migrate dev --name <short_change_name>
+   npm exec -w @readwise/web -- prisma migrate dev --name <short_change_name>
    npm run typecheck
    npm test
    ```
-2. Review generated SQL under `prisma/migrations/<timestamp>_<name>/migration.sql`.
+2. Review generated SQL under `apps/web/prisma/migrations/<timestamp>_<name>/migration.sql`.
    Check for destructive operations, long locks, data rewrites, and indexes that
    may need concurrent creation in PostgreSQL.
 3. Deploy to staging:
-   - **Current SQLite staging:** use this path while `prisma/schema.prisma`
+   - **Current SQLite staging:** use this path while `apps/web/prisma/schema.prisma`
      still has `provider = "sqlite"`. Replace the filename with the SQLite
      database file used by staging.
      ```bash
      export DATABASE_URL='file:./staging.db'
      mkdir -p ./backups
      sqlite3 ./prisma/staging.db ".backup './backups/staging-pre-migration-YYYYMMDD.db'"
-     DATABASE_URL="$DATABASE_URL" npx prisma migrate deploy --schema prisma/schema.prisma
+     DATABASE_URL="$DATABASE_URL" npm exec -w @readwise/web -- prisma migrate deploy --schema prisma/schema.prisma
      sqlite3 ./prisma/staging.db 'SELECT COUNT(*) AS users FROM User;'
      curl --fail 'https://<staging-host>/api/ready'
      npm run worker -- --once
@@ -209,7 +210,7 @@ reaches production.
        --no-owner \
        --no-acl \
        --file './backups/staging-pre-migration-YYYYMMDD.dump'
-     DATABASE_URL="$STAGING_DATABASE_URL" npx prisma migrate deploy --schema prisma/postgresql/schema.prisma
+     DATABASE_URL="$STAGING_DATABASE_URL" npm exec -w @readwise/web -- prisma migrate deploy --schema prisma/postgresql/schema.prisma
      psql "$STAGING_DATABASE_URL" -c 'SELECT COUNT(*) AS users FROM "User";'
      curl --fail 'https://<staging-host>/api/ready'
      npm run worker -- --once
@@ -218,7 +219,7 @@ reaches production.
    - Announce maintenance risk and pause scheduled workers if the migration may
      rewrite data or hold locks.
    - Take a pre-migration backup.
-   - Deploy code and run `DATABASE_URL="$PRODUCTION_DATABASE_URL" npx prisma migrate deploy --schema prisma/postgresql/schema.prisma`.
+   - Deploy code and run `DATABASE_URL="$PRODUCTION_DATABASE_URL" npm exec -w @readwise/web -- prisma migrate deploy --schema prisma/postgresql/schema.prisma`.
    - Start the web app, then workers.
    - Verify `/api/ready`, logs, admin overview, article listings, reader pages,
      sign-in, and worker completion.
@@ -249,7 +250,7 @@ workers complete without repeated errors.
 
 ## Quick verification checklist
 
-- `npx prisma migrate status` reports database and migrations are in sync.
+- `npm exec -w @readwise/web -- prisma migrate status` reports database and migrations are in sync.
 - `curl --fail https://<host>/api/ready` succeeds.
 - Admin can sign in and view `/admin`.
 - Article list, reader page, study list, and settings page load.

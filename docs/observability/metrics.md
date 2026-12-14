@@ -7,10 +7,10 @@ description: "Documents in-process metrics registry, recorder helpers, route nor
 
 # Metrics subsystem
 
-`src/lib/metrics/` is the in-process metrics layer of the Observability
+`apps/web/src/lib/metrics/` is the in-process metrics layer of the Observability
 subsystem. It owns the shared counter/gauge/histogram/cache-stat registry, a
 Prometheus text-format exporter, per-domain recorder helpers, and route-path
-normalisation. The SLO catalog in `src/lib/observability/slo.ts` reads the
+normalisation. The SLO catalog in `apps/web/src/lib/observability/slo.ts` reads the
 snapshot produced here to evaluate product-critical service levels.
 
 For the broader Observability context (logging, tracing, error capture, SLOs)
@@ -34,7 +34,7 @@ domain recorders ──→ registry (in-process maps) ──→ exporter (Promet
                                                 └──→ SLO evaluator (snapshot)
 ```
 
-### registry (`src/lib/metrics/registry.ts`)
+### registry (`apps/web/src/lib/metrics/registry.ts`)
 
 The single source of mutable state: `Map` structures for counters, gauges, and
 histograms plus a cache-stats accumulator. Nothing outside this file touches the
@@ -70,7 +70,7 @@ Standard histogram bucket sets:
 
 ---
 
-### route-groups (`src/lib/metrics/route-groups.ts`)
+### route-groups (`apps/web/src/lib/metrics/route-groups.ts`)
 
 `routeGroupFromPath(pathname)` maps a raw request path to a low-cardinality
 route-group label:
@@ -85,7 +85,7 @@ tokens.
 
 ---
 
-### exporter (`src/lib/metrics/exporter.ts`)
+### exporter (`apps/web/src/lib/metrics/exporter.ts`)
 
 `exportMetricsPrometheus()` serialises the current snapshot into the Prometheus
 text exposition format (text/plain version 0.0.4). Output is stable for a given
@@ -95,7 +95,7 @@ route refreshes durable Job queue-depth gauges before exporting.
 
 ---
 
-### recorders (`src/lib/metrics/recorders/`)
+### recorders (`apps/web/src/lib/metrics/recorders/`)
 
 Domain-specific wrappers around the registry primitives. Each recorder enforces
 its own label contract and hides the raw counter/histogram names.
@@ -149,7 +149,7 @@ design.
 | `readwise_db_query_duration_ms` | histogram | provider, model, operation, outcome | db |
 | `readwise_db_slow_queries_total` | counter | provider, model, operation, outcome | db |
 
-`src/lib/prisma.ts` enables content-free Prisma timing by default via
+`apps/web/src/lib/database/prisma.ts` enables content-free Prisma timing by default via
 `instrumentPrismaClient()`. It wraps Prisma model operations, root raw-query
 helpers, and root `$transaction` calls. Labels are bounded to:
 

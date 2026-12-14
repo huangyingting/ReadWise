@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { Cursor, IsoDateTime, Level, LocalDate, Timezone, page } from "./common";
+import { Cursor, IsoDateTime, Level, LocalDate, Timezone, page } from "./common.ts";
 
 export const ArticleProgress = z.object({
   /** Furthest scroll position reached, 0–100. */

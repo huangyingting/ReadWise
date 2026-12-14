@@ -1,7 +1,7 @@
 ---
 type: "design"
 status: "current"
-last_updated: "2026-07-19"
+last_updated: "2026-12-14"
 description: "Documents Article Library visibility, status, ownership, moderation, and access-policy boundaries. Captures current article lifecycle, public/private listing behavior, admin operations, and safety/privacy constraints."
 ---
 
@@ -30,13 +30,13 @@ flowchart LR
 
 | Area | Code | Purpose |
 | --- | --- | --- |
-| Access policy | `src/lib/article-library/policy.ts` | Centralized visibility/read/edit/admin/AI-process predicates and Prisma `where` builders. |
-| Public/personal listings | `src/lib/article-library/listings.ts` | Public feeds, category pages, picks fallback ranking, personal imports. |
-| Mapping | `src/lib/article-library/mapper.ts` | Safe listing-card shape and reading-minute normalization. |
-| Admin operations | `src/lib/article-library/admin.ts` | Admin listing/detail, delete, rebuild derived AI content. |
-| Moderation/rights | `src/lib/article-library/moderation.ts` | Review states, quality flags, takedown workflow, review history. |
-| Collections | `src/lib/article-library/collections/` | Reading lists, bookmarks, list membership and schemas. |
-| Content pipeline | `src/lib/content-pipeline/index.ts` | Sanitized HTML and canonical reader text extraction. |
+| Access policy | `apps/web/src/lib/article-library/policy.ts` | Centralized visibility/read/edit/admin/AI-process predicates and Prisma `where` builders. |
+| Public/personal listings | `apps/web/src/lib/article-library/listings.ts` | Public feeds, category pages, picks fallback ranking, personal imports. |
+| Mapping | `apps/web/src/lib/article-library/mapper.ts` | Safe listing-card shape and reading-minute normalization. |
+| Admin operations | `apps/web/src/lib/article-library/admin.ts` | Admin listing/detail, delete, rebuild derived AI content. |
+| Moderation/rights | `apps/web/src/lib/article-library/moderation.ts` | Review states, quality flags, takedown workflow, review history. |
+| Collections | `apps/web/src/lib/article-library/collections/` | Reading lists, bookmarks, list membership and schemas. |
+| Content pipeline | `apps/web/src/lib/content-pipeline/index.ts` | Sanitized HTML and canonical reader text extraction. |
 
 ## Article lifecycle axes
 
@@ -54,7 +54,7 @@ status flag:
 
 ## Access policy
 
-Every article read/write must go through `src/lib/article-library/policy.ts` or
+Every article read/write must go through `apps/web/src/lib/article-library/policy.ts` or
 a helper that calls it.
 
 | Predicate | Who can access |
@@ -96,7 +96,7 @@ only surfaces (in the Today series candidate or anywhere else) after it is
 revalidated at serve time through `getPublicListableArticleById` /
 `publicListableArticleWhere`, identical to how Today backup ids are revalidated.
 
-`src/lib/engagement/series.ts` owns this resolution. When the article at the
+`apps/web/src/lib/engagement/series.ts` owns this resolution. When the article at the
 enrollment's `nextIndex` is private, unpublished, deleted, or otherwise
 inaccessible it is silently skipped and `nextIndex` is advanced forward past it;
 a private or inaccessible article therefore **never** appears as a Today series
@@ -141,7 +141,7 @@ Destructive and derived-content operations:
 ## Content safety boundary
 
 Stored/rendered article HTML must pass through `sanitizeArticleHtml` from
-`src/lib/content-pipeline/index.ts`. Features that need plain text must use
+`apps/web/src/lib/content-pipeline/index.ts`. Features that need plain text must use
 `articleHtmlToReaderText(...)` so TTS, translation, highlights, vocabulary,
 difficulty, and metadata all share the same text basis.
 
@@ -153,15 +153,15 @@ All Prisma-based consumers (Reader, Search Prisma path, Import, Scraper,
 Processing) call `readableArticleWhere` / `getReadableArticleById` and related
 helpers from this module. `canReadArticle`, `readableArticleWhere`, and
 `readableArticleSqlPredicate` evaluate or render one canonical access expression
-owned by `src/lib/article-library/policy.ts`. PostgreSQL FTS consumes the SQL
+owned by `apps/web/src/lib/article-library/policy.ts`. PostgreSQL FTS consumes the SQL
 renderer, so its `$queryRaw` visibility predicate cannot drift from ordinary
 Prisma reads. See `docs/reader/search-and-indexing.md` and
-`tests/search-sql-predicate.test.ts` for adapter details and regression coverage.
+`apps/web/tests/search-sql-predicate.test.ts` for adapter details and regression coverage.
 
 ## Tests
 
-Important coverage includes `tests/article-access.test.ts`,
-`tests/article-visibility-regressions.test.ts`, `tests/admin-article-read-models.test.ts`,
-`tests/admin-articles*.test.ts`, `tests/articles.test.ts`,
-`tests/articles-search.test.ts`, `tests/search-sql-predicate.test.ts`, and
+Important coverage includes `apps/web/tests/article-access.test.ts`,
+`apps/web/tests/article-visibility-regressions.test.ts`, `apps/web/tests/admin-article-read-models.test.ts`,
+`apps/web/tests/admin-article-*.test.ts`, `apps/web/tests/articles.test.ts`,
+`apps/web/tests/articles-search.test.ts`, `apps/web/tests/search-sql-predicate.test.ts`, and
 content policy/moderation route tests.

@@ -1,14 +1,14 @@
 ---
 type: "architecture"
 status: "accepted"
-last_updated: "2026-07-20"
+last_updated: "2026-12-14"
 description: "Architecture decision record for capability-based authorization. Captures capability vocabulary, role mapping, route guard posture, and consequences."
 ---
 
 # ADR-0009: Capability-based authorization layer
 
 - **Status:** Accepted
-- **Date:** 2026-06-23
+- **Date:** 2026-06-23 (revised 2026-12-14)
 - **Related:** #269 (RW-011), #247 (RW-E002), #318 (RW-060, tenant model)
 
 ## Authorization decision
@@ -33,7 +33,7 @@ delegation.
 
 ## Decision
 
-Introduce a **capability layer in code** (`src/lib/rbac.ts`) and gate features on
+Introduce a **capability layer in code** (`apps/web/src/lib/access/rbac.ts`) and gate features on
 named capabilities (e.g. `articles.manage`) instead of roles. The module defines
 the capabilities, active global roles, tenant roles, and a role → capability
 mapping. `hasCapability(principal, capability)` is the single runtime check;
@@ -62,12 +62,17 @@ the Prisma enum.
 - Risk: the in-code map and the Prisma enum could drift — mitigated by the
   compile-time guard and `docs/access/rbac.md`.
 
-## Current status
+## Implementation
 
-- Global DB-backed roles are `Admin`, `Reader`, `Moderator`, `ContentEditor`,
-  and `SupportAgent`.
-- Tenant roles are stored separately on organization/classroom membership
-  models, not in `User.role`.
-- Additional global system roles require an explicit enum + `ACTIVE_ROLES`
-  change when they become active product roles.
-
+- `apps/web/src/lib/access/rbac.ts` defines capabilities, active global roles,
+  tenant roles, and the role-to-capability map; a compile-time guard keeps
+  `ACTIVE_ROLES` in sync with the Prisma `Role` enum.
+- Pages gate with `requireCapability` (`apps/web/src/lib/auth/session-guards.ts`)
+  and routes with `requireCapabilityApi` (`apps/web/src/lib/api/auth.ts`).
+  Every `/api/v1/admin/*` endpoint declares its capability in
+  `packages/contracts`, and `defineV1Route` enforces it.
+- Global roles are `Admin`, `Reader`, `Moderator`, `ContentEditor`, and
+  `SupportAgent`; tenant roles live on organization and classroom memberships,
+  not on `User.role`.
+- `apps/web/tests/rbac.test.ts` and `apps/web/tests/admin-capability-routes.test.ts`
+  cover the map and the route gates.

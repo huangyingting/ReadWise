@@ -53,6 +53,10 @@ jobs:
     name: Fast checks (typecheck + lint)
     runs-on: ubuntu-latest
 
+    defaults:
+      run:
+        working-directory: apps/web
+
     env:
       DATABASE_URL: file:./ci.db
       NEXTAUTH_SECRET: ci-placeholder-secret-do-not-use-in-production
@@ -69,13 +73,16 @@ jobs:
           cache: "npm"
 
       - name: Install dependencies
+        working-directory: .
         run: npm ci
 
       - name: Generate Prisma client
         run: npx prisma generate
 
-      - name: Typecheck
-        run: npm run typecheck
+      - name: Typecheck (web + contracts)
+        run: |
+          npm run typecheck
+          npm run typecheck --workspace @readwise/contracts
 
       - name: Lint
         run: npm run lint
@@ -89,6 +96,7 @@ jobs:
       # Fix: run `npm run api-catalog` locally and commit the updated files.
       # -----------------------------------------------------------------------
       - name: API catalog drift check
+        working-directory: .
         run: |
           npm run api-catalog
           if ! git diff --exit-code docs/platform/api-catalog.json docs/platform/api-catalog.md; then
@@ -109,21 +117,27 @@ jobs:
       # OpenAPI drift check: docs/platform/openapi-v1.json is generated from
       # packages/contracts. Fix: run `npm run openapi` and commit the result.
       - name: OpenAPI drift check
+        working-directory: .
         run: npm run openapi -- --check
 
       # Docs structure check: frontmatter, flat layout, links, and generated
       # docs indexes (see docs/platform/documentation-governance.md).
       # Fix: run `npm run docs:index` locally and commit the result.
       - name: Docs structure check
+        working-directory: .
         run: npm run docs:check
 
   # ---------------------------------------------------------------------------
-  # Tier 2 — Unit tests. These are DB-free (they mock @/lib/prisma), so no
+  # Tier 2 — Unit tests. These are DB-free (they mock @/lib/database/prisma), so no
   # migration step is needed; only the generated client.
   # ---------------------------------------------------------------------------
   unit-tests:
     name: Unit tests
     runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: apps/web
 
     env:
       DATABASE_URL: file:./ci.db
@@ -141,13 +155,22 @@ jobs:
           cache: "npm"
 
       - name: Install dependencies
+        working-directory: .
         run: npm ci
 
       - name: Generate Prisma client
         run: npx prisma generate
 
-      - name: Unit tests
+      - name: Web unit tests
         run: npm test
+
+      - name: Contract package tests
+        working-directory: .
+        run: npm test --workspace @readwise/contracts
+
+      - name: Repository script tests (docs index, dependency audit)
+        working-directory: .
+        run: npm run test:scripts
 
   # ---------------------------------------------------------------------------
   # Tier 3 — Build: the production Next.js build. Runs the SQLite migrations so
@@ -156,6 +179,10 @@ jobs:
   build:
     name: Build
     runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: apps/web
 
     env:
       # -----------------------------------------------------------------------
@@ -179,6 +206,7 @@ jobs:
           cache: "npm"
 
       - name: Install dependencies
+        working-directory: .
         run: npm ci
 
       - name: Generate Prisma client
@@ -209,7 +237,7 @@ jobs:
             echo "Reproduce locally:"
             echo '```bash'
             echo "export DATABASE_URL=file:./ci.db NEXTAUTH_SECRET=dev NEXTAUTH_URL=http://localhost:3000"
-            echo "npm ci && npx prisma generate && npx prisma migrate deploy"
+            echo "npm ci && cd apps/web && npx prisma generate && npx prisma migrate deploy"
             echo "rm -rf .next && npm run build"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
@@ -234,7 +262,7 @@ jobs:
         run: docker build --target worker --build-arg PRISMA_SCHEMA_PATH=prisma/postgresql/schema.prisma --tag readwise-ci-worker:postgres .
 
       - name: Build PostgreSQL operations image
-        run: docker build --file Dockerfile.ops --tag readwise-ci-ops:postgres .
+        run: docker build --file infra/ops/Dockerfile --tag readwise-ci-ops:postgres .
 
       - name: Verify non-root runtime users
         run: |
@@ -250,7 +278,7 @@ jobs:
 
       - name: Verify lean web runtime
         run: |
-          test "$(docker run --rm --entrypoint sh readwise-ci-web:postgres -c 'test ! -e node_modules/prisma/build/index.js && echo lean')" = "lean"
+          test "$(docker run --rm --entrypoint sh readwise-ci-web:postgres -c 'test ! -e /app/node_modules/prisma/build/index.js && echo lean')" = "lean"
           size="$(docker image inspect readwise-ci-web:postgres --format '{{.Size}}')"
           test "$size" -lt 536870912
 
@@ -260,6 +288,10 @@ jobs:
   db-integration:
     name: PostgreSQL integration + native coverage
     runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: apps/web
 
     services:
       postgres:
@@ -293,6 +325,7 @@ jobs:
           cache: "npm"
 
       - name: Install dependencies
+        working-directory: .
         run: npm ci
 
       - name: Generate PostgreSQL Prisma client
@@ -443,6 +476,10 @@ jobs:
   e2e-smoke:
     name: E2E smoke (Playwright)
     runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: apps/web
     if: ${{ github.event_name != 'pull_request' }}
 
     env:
@@ -462,6 +499,7 @@ jobs:
           cache: "npm"
 
       - name: Install dependencies
+        working-directory: .
         run: npm ci
 
       - name: Generate Prisma client
@@ -496,8 +534,8 @@ jobs:
         with:
           name: playwright-report
           path: |
-            playwright-report/
-            test-results/
+            apps/web/playwright-report/
+            apps/web/test-results/
           retention-days: 7
           if-no-files-found: ignore
 
@@ -509,6 +547,10 @@ jobs:
   e2e-ui-audit:
     name: E2E full UI audit (shard ${{ matrix.shard }}/${{ matrix.total }})
     runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: apps/web
     if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_ui_audit) }}
 
     strategy:
@@ -543,6 +585,7 @@ jobs:
           cache: "npm"
 
       - name: Install dependencies
+        working-directory: .
         run: npm ci
 
       - name: Generate Prisma client
@@ -573,9 +616,9 @@ jobs:
         with:
           name: ui-audit-shard-${{ matrix.shard }}-of-${{ matrix.total }}
           path: |
-            test-results/ui-audit/
-            test-results/
-            playwright-report/
+            apps/web/test-results/ui-audit/
+            apps/web/test-results/
+            apps/web/playwright-report/
           retention-days: 14
           if-no-files-found: ignore
 
@@ -605,9 +648,9 @@ jobs:
         with:
           node-version: "24"
           cache: "npm"
-          cache-dependency-path: apps/mobile/package-lock.json
 
       - name: Install dependencies
+        working-directory: .
         run: npm ci
 
       - name: Typecheck
@@ -629,7 +672,8 @@ jobs:
         run: npm run export:ios
 
       - name: Dependency audit (production, HIGH+)
-        run: npm audit --omit=dev --audit-level=high
+        working-directory: .
+        run: npm audit --omit=dev --audit-level=high --workspace @readwise/mobile
 
   # ---------------------------------------------------------------------------
   # iOS Simulator build of the Expo app. Compiling iOS needs macOS and Xcode, so
@@ -661,9 +705,9 @@ jobs:
         with:
           node-version: "24"
           cache: "npm"
-          cache-dependency-path: apps/mobile/package-lock.json
 
       - name: Install dependencies
+        working-directory: .
         run: npm ci
 
       - name: Select Xcode 26

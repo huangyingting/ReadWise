@@ -1,14 +1,14 @@
 ---
 type: "architecture"
 status: "accepted"
-last_updated: "2026-07-19"
+last_updated: "2026-12-14"
 description: "Architecture decision record for AI invocation governance, prompt versions, and usage budgets. Captures ledger metadata boundaries, budget strategy, prompt-version impacts, and consequences."
 ---
 
 # ADR-0006: AI invocation ledger, prompt versions, and budgets
 
 - **Status:** Accepted
-- **Date:** 2026-06-22
+- **Date:** 2026-06-22 (revised 2026-12-14)
 - **Related:** #277 (RW-019), #278 (RW-020), #279 (RW-021), #280 (RW-022), #312 (RW-054), #324 (RW-066)
 
 ## AI governance decision
@@ -40,11 +40,17 @@ Treat AI calls as governed product operations: record an invocation ledger, vers
 - AI helper APIs need to carry feature, prompt version, and user/tenant context where appropriate.
 - Budget failures must be user-safe and should not corrupt caches.
 
-## Follow-up work
+## Implementation
 
-- [x] #277: add AI invocation ledger.
-- [x] #278: add prompt version management.
-- [x] #279: create AI evaluation datasets.
-- [x] #280: enforce AI budgets and quotas.
-- [x] #312: expose AI cost/content operations dashboards.
-
+- `apps/web/src/lib/ai/ledger.ts` records every invocation (`AiInvocation`)
+  with feature, prompt version, model, outcome, cache hit, latency, token usage,
+  and estimated cost; prompts and article text are never stored.
+- `apps/web/src/lib/ai/budget.ts` enforces per-user, per-feature, and global
+  caps (interactive requests get a 429; background work is skipped), and
+  `apps/web/src/lib/ai/prompts/registry.ts` versions every prompt.
+- The provider, registry, and runner modules are private to the AI subsystem
+  (enforced by `apps/web/eslint-rules/no-server-imports-in-client.js` and
+  review); features call the facade.
+- `apps/web/evals/` holds the evaluation datasets run by `npm run eval -w
+  @readwise/web`; when AI is unconfigured or over budget, features fall back
+  instead of failing.

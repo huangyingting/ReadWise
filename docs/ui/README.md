@@ -1,7 +1,7 @@
 ---
 type: "index"
 status: "current"
-last_updated: "2026-11-19"
+last_updated: "2026-12-14"
 description: "Design-system governance, accessibility baseline, and mobile reader and PWA behavior."
 ---
 
@@ -13,9 +13,9 @@ Add a document here when the change affects shared UI primitives, tokens, access
 
 ## Code ownership
 
-- `src/components/ui/`, `src/app/tokens.css`, `src/lib/cn.ts`
-- `eslint-rules/ui-design-system.js`
-- `src/lib/pwa/`, `public/sw.js`
+- `apps/web/src/components/ui/`, `apps/web/src/app/tokens.css`, `apps/web/src/lib/ui/cn.ts`
+- `apps/web/eslint-rules/ui-design-system.js`
+- `apps/web/src/lib/offline/` (cache version, IndexedDB, sync), `apps/web/public/sw.js`
 
 ## Documents
 

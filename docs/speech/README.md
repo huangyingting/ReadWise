@@ -13,8 +13,8 @@ Add a document here when the change affects narration, word timing, voices, or p
 
 ## Code ownership
 
-- `src/lib/speech/`, `src/lib/ondevice-tts/`
-- `src/lib/pronunciation.ts`, `src/components/pronunciation/`
+- `apps/web/src/lib/speech/`, `apps/web/src/lib/ondevice-tts/`
+- `apps/web/src/lib/speech/pronunciation.ts`, `apps/web/src/components/pronunciation/`
 
 ## Documents
 

@@ -1,7 +1,7 @@
 ---
 type: "reference"
 status: "current"
-last_updated: "2026-12-13"
+last_updated: "2026-12-14"
 description: "Documents invitation-only and public account admission, password registration and recovery, encrypted GitHub Actions email queueing, explicit social-account linking, admin invitation operations, bootstrap, rate limits, and retention."
 ---
 
@@ -11,9 +11,9 @@ Account Admission decides whether a person may create a new global ReadWise
 User. It is separate from sign-in: an existing User may authenticate with a
 Password Credential and any explicitly Linked Social Accounts.
 
-The cross-repository design these rules implement is recorded in
-[`invite-only-admission-spec.md`](./invite-only-admission-spec.md); this
-document is the source of truth for ReadWise's current behavior.
+This document is the source of truth for ReadWise's admission and
+authentication-method behavior; [authentication](../platform/authentication.md)
+covers sessions and device tokens.
 
 ## Admission flow
 
@@ -126,7 +126,7 @@ explicitly:
 
 ```bash
 printf '%s\n' "$READWISE_ADMIN_PASSWORD" |
-  npm run bootstrap:admin -- \
+  npm run bootstrap:admin -w @readwise/web -- \
   --email admin@example.com \
   --name "ReadWise Admin" \
   --password-stdin
@@ -148,9 +148,9 @@ arguments or output.
 | `POST /api/v1/auth/password/forgot` | Public | Request a generic, anti-enumeration reset outcome. |
 | `POST /api/v1/auth/password/reset` | Public | Consume a reset token and revoke existing Sessions. |
 | `POST /api/v1/auth/invitation` | Public | Inspect a token through a masked, secret-free invitation view. |
-| `POST /api/v1/account-mail/tick` | Worker bearer secret | Check configuration, atomically claim up to ten encrypted-outbox messages, or acknowledge a claimed message. |
+| `POST /api/account-mail/tick` | Worker bearer secret (outside `/api/v1`) | Check configuration, atomically claim up to ten encrypted-outbox messages, or acknowledge a claimed message. |
 | `GET /api/v1/account/auth-methods` | Session | List password presence and linked provider names. |
-| `PUT /api/v1/account/auth-methods` | Session | Add or change the current User's Password Credential. |
+| `PUT /api/v1/account/password` | Session | Add or change the current User's Password Credential. |
 | `GET`, `POST /api/v1/admin/invitations` | `members.manage` | List or create Account Invitations. |
 | `POST /api/v1/admin/invitations/{id}/rotate` | `members.manage` | Invalidate the old token and issue a new one. |
 | `DELETE /api/v1/admin/invitations/{id}` | `members.manage` | Revoke a pending invitation. |
@@ -165,7 +165,7 @@ normalized-email key where an email is available.
 | --- | --- |
 | `ACCOUNT_ADMISSION_MODE` | `invitation-only`; accepts `invitation-only` or `public`. |
 | `ACCOUNT_MAIL_WORKFLOW_ENABLED` | `false`; must be `true` before account mail is queued. |
-| `ACCOUNT_MAIL_WORKER_SECRET` | Shared bearer credential used only by the private sender workflow and `/api/v1/account-mail/tick`. |
+| `ACCOUNT_MAIL_WORKER_SECRET` | Shared bearer credential used only by the private sender workflow and `/api/account-mail/tick`. |
 | `ACCOUNT_ADMISSION_RETENTION_DAYS` | `90`; retention for terminal invitation records. |
 | `RATE_LIMIT_AUTH_REQUESTS` | `10` per shared rate-limit window by default. Also bounds classroom join-code attempts (per user, and failed attempts per IP). |
 | `APP_URL` | Preferred public origin for generated invitation, verification, and reset links. Falls back to `NEXT_PUBLIC_APP_URL`, `NEXTAUTH_URL`, then `NEXT_PUBLIC_SITE_URL`. |
@@ -198,7 +198,7 @@ one-time copy-link fallback for administrators.
 
 ## Retention and privacy
 
-`npm run maintenance:retention -- --execute`:
+`npm run maintenance:retention -w @readwise/web -- --execute`:
 
 - deletes expired pending registrations;
 - clears expired password-reset token hashes;
@@ -225,8 +225,8 @@ record can follow its retention policy.
 
 Core coverage lives in:
 
-- `tests/account-admission*.test.ts`;
-- `tests/db/account-admission.test.ts`;
-- `tests/auth-bootstrap.test.ts`;
-- `tests/auth-providers.test.ts`;
-- `tests/auth-security-backend.test.ts`.
+- `apps/web/tests/account-admission*.test.ts`;
+- `apps/web/tests/db/account-admission.test.ts`;
+- `apps/web/tests/auth-bootstrap.test.ts`;
+- `apps/web/tests/auth-providers.test.ts`;
+- `apps/web/tests/auth-security-backend.test.ts`.

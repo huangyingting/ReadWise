@@ -24,11 +24,11 @@ flowchart TD
 
 | Area | Code | Purpose |
 | --- | --- | --- |
-| Progress writes | `src/lib/engagement/progress.ts` | Forward-only reading progress and completion state. |
-| Daily activity | `src/lib/engagement/activity.ts` | Local-day distinct article counts, shield earn/use side effects. |
-| Streak summaries | `src/lib/engagement/streak.ts` | Current/longest streak, last-seven-days dots, shield count. |
-| Heatmap | `src/lib/engagement/heatmap.ts`, `src/lib/engagement/heatmap-repo.ts` | 365-cell activity grid and database read model. |
-| Reading speed | `src/lib/engagement/reading-speed.ts`, `src/lib/engagement/reading-speed-repo.ts` | Pure WPM computation and ArticleMastery-backed trend reads. |
+| Progress writes | `apps/web/src/lib/engagement/progress.ts` | Forward-only reading progress and completion state. |
+| Daily activity | `apps/web/src/lib/engagement/activity.ts` | Local-day distinct article counts, shield earn/use side effects. |
+| Streak summaries | `apps/web/src/lib/engagement/streak.ts` | Current/longest streak, last-seven-days dots, shield count. |
+| Heatmap | `apps/web/src/lib/engagement/heatmap.ts`, `apps/web/src/lib/engagement/heatmap-repo.ts` | 365-cell activity grid and database read model. |
+| Reading speed | `apps/web/src/lib/engagement/reading-speed.ts`, `apps/web/src/lib/engagement/reading-speed-repo.ts` | Pure WPM computation and ArticleMastery-backed trend reads. |
 
 ## Progress contract
 
@@ -137,7 +137,7 @@ metadata except as aggregate counts.
 
 ## Tests
 
-Relevant tests include `tests/activity.test.ts`, `tests/aggregation.test.ts`,
-`tests/article-mastery.test.ts`, `tests/offline-sync.test.ts`, and focused
+Relevant tests include `apps/web/tests/activity.test.ts`, `apps/web/tests/aggregation.test.ts`,
+`apps/web/tests/article-mastery.test.ts`, `apps/web/tests/offline-sync.test.ts`, and focused
 engagement/progress tests.
 

@@ -25,14 +25,14 @@ flowchart TD
 
 | Area | Code | Purpose |
 | --- | --- | --- |
-| Study page | `src/app/(app)/study/page.tsx`, `src/app/(app)/study/words/page.tsx` | Learner UI for weekly plan, flashcards, cloze, and saved-word browsing. |
-| Plan UI | `src/components/StudyPlanSection.tsx` | Renders diagnosed weak areas and plan items. |
-| Plan engine | `src/lib/learning/study-plan-engine.ts`, `study-plan-types.ts` | Diagnostics gathering, weak-area ranking, weekly plan synthesis, and snapshot history. |
+| Study page | `apps/web/src/app/(app)/study/page.tsx`, `apps/web/src/app/(app)/study/words/page.tsx` | Learner UI for weekly plan, flashcards, cloze, and saved-word browsing. |
+| Plan UI | `apps/web/src/components/study/StudyPlanSection.tsx` | Renders diagnosed weak areas and plan items. |
+| Plan engine | `apps/web/src/lib/learning/study-plan-engine.ts`, `study-plan-types.ts` | Diagnostics gathering, weak-area ranking, weekly plan synthesis, and snapshot history. |
 | Plan history API | `GET /api/v1/study/plan-history` | Returns the authenticated learner's weekly plan snapshots newest first. |
-| SRS | `src/lib/learning/flashcards.ts`, `src/lib/learning/srs.ts` | Due-card ordering and SM-2 schedule updates. |
-| Cloze | `src/lib/learning/cloze.ts`, `src/app/api/v1/study/cloze/route.ts` | Fill-in-the-blank cards built from due saved-word examples. |
-| Saved words | `src/app/api/v1/words/route.ts`, `src/lib/lexical/saved-words.ts` | Paginated/searchable saved-word read model with article-title linkback. |
-| Flashcard APIs | `GET /api/v1/study/flashcards`, `POST /api/v1/study/flashcards/{id}/grade`; use case `src/lib/study/grade.ts` | Due review cards and SM-2 grade writes, shared by the web review session and the mobile app. |
+| SRS | `apps/web/src/lib/learning/flashcards.ts`, `apps/web/src/lib/learning/srs.ts` | Due-card ordering and SM-2 schedule updates. |
+| Cloze | `apps/web/src/lib/learning/cloze.ts`, `apps/web/src/app/api/v1/study/cloze/route.ts` | Fill-in-the-blank cards built from due saved-word examples. |
+| Saved words | `apps/web/src/app/api/v1/words/route.ts`, `apps/web/src/lib/lexical/saved-words.ts` | Paginated/searchable saved-word read model with article-title linkback. |
+| Flashcard APIs | `GET /api/v1/study/flashcards`, `POST /api/v1/study/flashcards/{id}/grade`; use case `apps/web/src/lib/study/grade.ts` | Due review cards and SM-2 grade writes, shared by the web review session and the mobile app. |
 | Related signals | `WordMastery`, `ArticleMastery`, `SkillMastery`, `LearnerCoachMemory`, `QuizAttempt`, `PronunciationAttempt` | Source data for diagnosis and plan ranking. |
 
 ## Current architecture
@@ -56,7 +56,7 @@ The engine has three layers:
 | --- | --- | --- |
 | Vocabulary weakness | `WordMastery.familiarity`, due `SavedWord` count, vocabulary `SkillMastery` | Adds review/new-word plan items when weak words or due cards exist. |
 | Comprehension weakness | `ArticleMastery.comprehensionScore`, quiz average, comprehension `SkillMastery` | Adds quiz/remediation/read-with-care recommendations. |
-| Reading level pressure | adaptive level recommendation from `src/lib/leveling` | Suggests easier level-appropriate reading when recent evidence indicates overload. |
+| Reading level pressure | adaptive level recommendation from `apps/web/src/lib/leveling` | Suggests easier level-appropriate reading when recent evidence indicates overload. |
 | Pronunciation weakness | average `PronunciationAttempt.pronScore`, pronunciation `SkillMastery` | Adds pronunciation practice recommendations. |
 | Listening/grammar weakness | `SkillMastery` and coach-memory confidence | Adds focused practice recommendations when evidenced confidence is low. |
 | Coach memory | `LearnerCoachMemory` via `coachMemorySkillConfidences` | Recency-aware aggregate weakness signal; falls back to `SkillMastery` when empty. |
@@ -159,9 +159,9 @@ the authenticated user only.
 
 ## Tests
 
-Relevant tests include `tests/study-plan.test.ts`, `tests/study-words-read-models.test.ts`,
-`tests/srs.test.ts`, `tests/cloze.test.ts`, `tests/review-session-reducer.test.ts`,
-`tests/weak-word-reexposure.test.ts`, `tests/review-assets*.test.ts`, and route
+Relevant tests include `apps/web/tests/study-plan.test.ts`, `apps/web/tests/study-words-read-models.test.ts`,
+`apps/web/tests/srs.test.ts`, `apps/web/tests/cloze.test.ts`, `apps/web/tests/review-session-reducer.test.ts`,
+`apps/web/tests/weak-word-reexposure.test.ts`, `apps/web/tests/review-assets*.test.ts`, and route
 coverage for `/api/v1/study/*`.
 
 ## Related docs

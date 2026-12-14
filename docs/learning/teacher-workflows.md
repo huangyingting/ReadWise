@@ -26,15 +26,15 @@ flowchart TD
 
 | Area | Code | Purpose |
 | --- | --- | --- |
-| Teacher landing | `src/app/(app)/teacher/page.tsx` | Teacher classroom overview. |
-| Classroom detail | `src/app/(app)/teacher/classrooms/[id]/page.tsx` | Roster, assignments, analytics, and classroom actions. |
-| Student assignments | `src/app/(app)/assignments/page.tsx` | Authenticated learner view of assigned readings. |
-| Join a class | `src/app/(app)/join-class/page.tsx`, Settings → Classes | Learner class-code entry. |
+| Teacher landing | `apps/web/src/app/(app)/teacher/page.tsx` | Teacher classroom overview. |
+| Classroom detail | `apps/web/src/app/(app)/teacher/classrooms/[id]/page.tsx` | Roster, assignments, analytics, and classroom actions. |
+| Student assignments | `apps/web/src/app/(app)/assignments/page.tsx` | Authenticated learner view of assigned readings. |
+| Join a class | `apps/web/src/app/(app)/join-class/page.tsx`, Settings → Classes | Learner class-code entry. |
 | Classroom APIs | `/api/v1/classrooms`, `/api/v1/classrooms/[id]/members`, `/api/v1/classrooms/[id]/join-code`, `/api/v1/classrooms/join`, `/api/v1/classrooms/[id]/assignments`, `/api/v1/classrooms/[id]/analytics` | Create/manage classrooms, roster, assignments, analytics. |
 | Assignment API | `/api/v1/assignments/[id]/completion` | Student completion/quiz-score status update. |
 | Access model | `Organization`, `Membership`, `Classroom`, `ClassroomMembership`, `Assignment`, `AssignmentCompletion` | Tenant/classroom data model in Prisma. |
-| RBAC | `src/lib/rbac.ts`, `docs/access/rbac.md` | Tenant/classroom capability resolution. |
-| Tests | `tests/classroom*.test.ts`, `tests/assignment*.test.ts`, `e2e/teacher-classroom.spec.ts` | Authorization, route, query, progress, and e2e coverage. |
+| RBAC | `apps/web/src/lib/access/rbac.ts`, `docs/access/rbac.md` | Tenant/classroom capability resolution. |
+| Tests | `apps/web/tests/classroom*.test.ts`, `apps/web/tests/assignment*.test.ts`, `apps/web/e2e/teacher-classroom.spec.ts` | Authorization, route, query, progress, and e2e coverage. |
 
 ## Role boundary
 
@@ -137,7 +137,7 @@ instructions. Current lifecycle:
 
 After the route authorizes classroom management, it calls
 `createArticleAssignment` in
-`src/lib/classroom/article-assignments.ts`. That workflow asks Article Library
+`apps/web/src/lib/classroom/article-assignments.ts`. That workflow asks Article Library
 to validate organization assignability before parsing the optional due date,
 normalizes blank instructions to `null`, and creates the row. This preserves
 Article Library's controlled `404`/`409` integrity outcomes ahead of due-date

@@ -83,7 +83,7 @@ Verifies that the SQLite schema and the PostgreSQL schema are in sync. Run
 before any migration-bearing release:
 
 ```bash
-npm run schema:check-parity
+npm run schema:check-parity -w @readwise/web
 ```
 
 A non-zero exit or any reported drift means the two schemas have diverged.
@@ -108,10 +108,10 @@ Check that no unapplied migrations are waiting:
 
 ```bash
 # SQLite target (default)
-npx prisma migrate status
+npm exec -w @readwise/web -- prisma migrate status
 
 # PostgreSQL target (when PRISMA_SCHEMA_PATH is set to the pg schema)
-npx prisma migrate status --schema prisma/postgresql/schema.prisma
+npm exec -w @readwise/web -- prisma migrate status --schema prisma/postgresql/schema.prisma
 ```
 
 Any `unapplied` output means the database is behind the codebase. Apply
@@ -172,7 +172,7 @@ scheduled workers first.
 ## 2. Migration deployment steps
 
 > **Important:** Always take a backup before running migrations. Review generated
-> SQL under `prisma/migrations/<timestamp>/migration.sql` for destructive
+> SQL under `apps/web/prisma/migrations/<timestamp>/migration.sql` for destructive
 > operations, long-hold locks, or index creations that may need concurrent
 > creation on PostgreSQL. See
 > [`docs/platform/database-runbooks.md §Migration release steps`](../platform/database-runbooks.md#migration-release-steps).
@@ -181,10 +181,10 @@ scheduled workers first.
 
 ```bash
 export DATABASE_URL='file:./<target>.db'
-npm run db:migrate
+npm run db:migrate -w @readwise/web
 ```
 
-`npm run db:migrate` runs `prisma migrate deploy && prisma generate`. Verify
+`npm run db:migrate -w @readwise/web` runs `prisma migrate deploy && prisma generate`. Verify
 readiness after migration:
 
 ```bash
@@ -193,21 +193,21 @@ curl --fail 'https://<staging-host>/api/ready'
 
 ### 2.2 PostgreSQL target
 
-Use when `prisma/postgresql/schema.prisma` is the deployed schema and
+Use when `apps/web/prisma/postgresql/schema.prisma` is the deployed schema and
 `DATABASE_URL` is a PostgreSQL URL:
 
 ```bash
 export DATABASE_URL='postgresql://<user>:<password>@<host>:5432/<db>?schema=public'
 export PRISMA_SCHEMA_PATH='prisma/postgresql/schema.prisma'
-npm run prisma:migrate:pg
+npm run prisma:migrate:pg -w @readwise/web
 ```
 
-`npm run prisma:migrate:pg` runs
-`prisma migrate deploy --schema prisma/postgresql/schema.prisma`. Generate the
+`npm run prisma:migrate:pg -w @readwise/web` runs
+`prisma migrate deploy --schema apps/web/prisma/postgresql/schema.prisma`. Generate the
 client afterward:
 
 ```bash
-npm run prisma:generate:pg
+npm run prisma:generate:pg -w @readwise/web
 ```
 
 Verify:
@@ -422,15 +422,15 @@ A release is declared healthy when:
 | Typecheck | `npm run typecheck` |
 | Lint | `npm run lint` |
 | Unit tests | `npm test` |
-| Integration tests (PostgreSQL) | `npm run test:db` |
-| E2E smoke | `npm run test:e2e:smoke` |
+| Integration tests (PostgreSQL) | `npm run test:db -w @readwise/web` |
+| E2E smoke | `npm run test:e2e:smoke -w @readwise/web` |
 | Production build (clean) | `rm -rf .next && npm run build` |
-| SQLite migrate + generate | `npm run db:migrate` |
-| PostgreSQL migrate | `npm run prisma:migrate:pg` |
-| PostgreSQL client generate | `npm run prisma:generate:pg` |
-| Migration status (SQLite) | `npx prisma migrate status` |
-| Migration status (PostgreSQL) | `npx prisma migrate status --schema prisma/postgresql/schema.prisma` |
-| Schema parity check | `npm run schema:check-parity` |
+| SQLite migrate + generate | `npm run db:migrate -w @readwise/web` |
+| PostgreSQL migrate | `npm run prisma:migrate:pg -w @readwise/web` |
+| PostgreSQL client generate | `npm run prisma:generate:pg -w @readwise/web` |
+| Migration status (SQLite) | `npm exec -w @readwise/web -- prisma migrate status` |
+| Migration status (PostgreSQL) | `npm exec -w @readwise/web -- prisma migrate status --schema prisma/postgresql/schema.prisma` |
+| Schema parity check | `npm run schema:check-parity -w @readwise/web` |
 | API catalog (drift check) | `npm run api-catalog` |
 | Liveness probe | `curl --fail 'https://<host>/api/health'` |
 | Readiness probe | `curl --fail 'https://<host>/api/ready'` |

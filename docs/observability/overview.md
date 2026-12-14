@@ -1,28 +1,28 @@
 ---
 type: "reference"
 status: "current"
-last_updated: "2026-12-13"
+last_updated: "2026-12-14"
 description: "Documents tracing, logging, error aggregation, metrics, SLOs, and investigation workflow boundaries. Captures current instrumentation, request IDs, provider fallbacks, alerting seams, dashboards, and triage guidance."
 ---
 
 # Observability subsystem
 
-`src/lib/observability/` and `src/lib/metrics/` together form the **Observability
+`apps/web/src/lib/observability/` and `apps/web/src/lib/metrics/` together form the **Observability
 subsystem**. They are documented here as one coherent unit.
 
 The subsystem owns:
 
 - **Structured logging** — request context propagation and JSON log emission
-  (`src/lib/observability/logger.ts`)
+  (`apps/web/src/lib/observability/logger.ts`)
 - **Distributed tracing** — OpenTelemetry span helpers and SDK bootstrap
-  (`src/lib/observability/tracing.ts`, `tracing-node.ts`)
+  (`apps/web/src/lib/observability/tracing.ts`, `tracing-node.ts`)
 - **Error capture / alert hooks** — fingerprinting, redaction, and pluggable
-  sinks (`src/lib/observability/errors.ts`)
+  sinks (`apps/web/src/lib/observability/errors.ts`)
 - **Metrics registry / exporter / recorders** — in-process counter and histogram
   store, Prometheus text-format export, and per-domain recorder helpers
-  (`src/lib/metrics/`)
+  (`apps/web/src/lib/metrics/`)
 - **SLI/SLO catalog and evaluation** — product-critical service level definitions
-  and breach detection (`src/lib/observability/slo.ts`)
+  and breach detection (`apps/web/src/lib/observability/slo.ts`)
 - **Investigation workflow** — request id → logs → trace correlation
 
 See [`metrics.md`](./metrics.md) for the metrics registry, exporter, and recorder
@@ -67,12 +67,9 @@ All telemetry metadata uses the **security-owned redaction policy** at
 `@/lib/security/redaction`. This module is the single source of truth for
 sensitive-key detection and value scrubbing.
 
-- `src/lib/observability/errors.ts` imports `isSensitiveMetadataKey` and
-  `redactSensitiveValue` directly from `@/lib/security/redaction`.
-- `src/lib/observability/redaction.ts` is a **backward-compatibility shim**
-  that re-exports the same names under the legacy `observability/redaction` path
-  for any remaining deep imports. New code must import from
-  `@/lib/security/redaction` or `@/lib/security` directly.
+- `apps/web/src/lib/observability/errors.ts` imports `isSensitiveMetadataKey` and
+  `redactSensitiveValue` from `@/lib/security/redaction`; there is no
+  observability-owned copy of the policy.
 - Metric label values never carry user ids, request ids, prompts, selected text,
   IPs, or other unbounded tokens — see [`metrics.md §Privacy rules`](./metrics.md#privacy-rules-for-labels).
 
@@ -98,28 +95,28 @@ slower build. You turn each pillar on with environment variables.
 
 | Piece | File | Role |
 | --- | --- | --- |
-| SDK bootstrap | `src/instrumentation.ts` → `src/lib/observability/tracing-node.ts` | Next.js calls `register()` once per server process; we start the OpenTelemetry **Node SDK** there, but only in the Node.js runtime and only when configured. |
-| API-only helpers | `src/lib/observability/tracing.ts` | `withSpan` / `startChildSpan` / `setSpanAttributes`. Safe to import anywhere — the OTel API is a **no-op** until an SDK is registered, so these cost nothing when tracing is off. |
+| SDK bootstrap | `apps/web/src/instrumentation.ts` → `apps/web/src/lib/observability/tracing-node.ts` | Next.js calls `register()` once per server process; we start the OpenTelemetry **Node SDK** there, but only in the Node.js runtime and only when configured. |
+| API-only helpers | `apps/web/src/lib/observability/tracing.ts` | `withSpan` / `startChildSpan` / `setSpanAttributes`. Safe to import anywhere — the OTel API is a **no-op** until an SDK is registered, so these cost nothing when tracing is off. |
 
 Spans are created around the major flows:
 
-- **API requests** — `src/lib/api-handler.ts` wraps every handler in a
+- **API requests** — `apps/web/src/lib/api/handler.ts` wraps every handler in a
   `"<METHOD> <routeGroup>"` span and records unhandled errors on it.
-- **AI provider calls** — `src/lib/ai/facade.ts` adds a child
+- **AI provider calls** — `apps/web/src/lib/ai/facade.ts` adds a child
   `ai.chat_completion` span around the Azure OpenAI request.
-- **Worker jobs** — `src/lib/worker/` wraps article processing
+- **Worker jobs** — `apps/web/src/lib/worker/` wraps article processing
   (`worker.process_article`) and queue jobs (`worker.job`).
-- **Scraper fetches** — `src/lib/scraper/extract.ts` wraps the provider fetch
+- **Scraper fetches** — `apps/web/src/lib/scraper/extract.ts` wraps the provider fetch
   (`scraper.fetch`) with the **hostname only**.
 
-The ambient **request id** (from `src/lib/observability/logger.ts`’s `AsyncLocalStorage`) is
+The ambient **request id** (from `apps/web/src/lib/observability/logger.ts`’s `AsyncLocalStorage`) is
 set as the `readwise.request_id` span attribute so a trace lines up with the
 structured logs.
 
 ### Privacy
 
 Span attributes go through an **allow-list** (`sanitizeAttributes` in
-`src/lib/observability/tracing.ts`). Only low-cardinality, content-free keys
+`apps/web/src/lib/observability/tracing.ts`). Only low-cardinality, content-free keys
 (`readwise.feature`, `readwise.route`, `readwise.host`, status, ids, …) survive;
 any other key — or any object/array value — is dropped. **Article text,
 selected text, and prompts can never reach a span.**
@@ -164,7 +161,7 @@ search for traces. AI and scraper calls appear as child spans.
 
 ### How it works
 
-`src/lib/observability/errors.ts` exposes a single seam — `captureError(error,
+`apps/web/src/lib/observability/errors.ts` exposes a single seam — `captureError(error,
 context)` — that every error path funnels through:
 
 - **Server errors** — the api-handler’s unhandled-error path calls it.
@@ -221,9 +218,9 @@ bootstrap — **no provider dependency is hard-added**. Select a provider name v
 
 ## 3. SLIs & SLOs (RW-034)
 
-`src/lib/observability/slo.ts` is the single source of truth: an SLI **catalog**
+`apps/web/src/lib/observability/slo.ts` is the single source of truth: an SLI **catalog**
 (`SLI_CATALOG`) plus an evaluator (`evaluateSlos`) that computes the current
-status from the in-process metrics snapshot (`src/lib/metrics/`). It is
+status from the in-process metrics snapshot (`apps/web/src/lib/metrics/`). It is
 surfaced at **`GET /api/v1/admin/slo`** (admin-gated) alongside the existing
 Prometheus endpoint at `GET /api/v1/admin/metrics`.
 

@@ -4,7 +4,7 @@
  * copies, reading time, difficulty votes, classroom context, and writing.
  */
 import { z } from "zod";
-import { AiFallbackFields, IsoDateTime, LocalTimeFields, ReadingLevelKey } from "./common";
+import { AiFallbackFields, IsoDateTime, LocalTimeFields, ReadingLevelKey } from "./common.ts";
 
 // ---- highlights -------------------------------------------------------------
 

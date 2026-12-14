@@ -24,12 +24,12 @@ flowchart TD
 
 | Area | Code | Purpose |
 | --- | --- | --- |
-| Educators | `src/lib/classroom/educator.ts` | `isEducator` (also gates #1306 answer keys), managed classrooms. |
-| Reader context | `src/lib/lesson/reader-context.ts`, page loader `educator` | Tools vs. preview, preview level lock, quick-assign classrooms. |
-| Scaffolds | `src/lib/lesson/scaffold.ts`, `scaffold-fallback.ts`, `lesson-scaffold` prompt | Cached AI scaffolds; deterministic fallback. |
-| Fluency | `src/lib/lesson/fluency.ts` | 100/150/200-word passages, WCPM/accuracy helpers, rubric. |
-| Activities | `src/lib/classroom/activities.ts`, `activities-http.ts` | Polls, checks, votes, answers, teacher results. |
-| Assignment access | `src/lib/classroom/assignment-access.ts` | Shared by activities, annotations, and Write Prompts: managed access (404 → 403 → 409 archived for writes), student-only live assignments, id-only teacher audit rows. |
+| Educators | `apps/web/src/lib/classroom/educator.ts` | `isEducator` (also gates #1306 answer keys), managed classrooms. |
+| Reader context | `apps/web/src/lib/lesson/reader-context.ts`, page loader `educator` | Tools vs. preview, preview level lock, quick-assign classrooms. |
+| Scaffolds | `apps/web/src/lib/lesson/scaffold.ts`, `scaffold-fallback.ts`, `lesson-scaffold` prompt | Cached AI scaffolds; deterministic fallback. |
+| Fluency | `apps/web/src/lib/lesson/fluency.ts` | 100/150/200-word passages, WCPM/accuracy helpers, rubric. |
+| Activities | `apps/web/src/lib/classroom/activities.ts`, `activities-http.ts` | Polls, checks, votes, answers, teacher results. |
+| Assignment access | `apps/web/src/lib/classroom/assignment-access.ts` | Shared by activities, annotations, and Write Prompts: managed access (404 → 403 → 409 archived for writes), student-only live assignments, id-only teacher audit rows. |
 | Data | `ArticleLessonScaffold`, `AssignmentPoll`, `AssignmentPollVote`, `AssignmentCheck`, `AssignmentCheckAnswer` | |
 | UI | `EducatorTools` (bar, preview banner, quick assign), `LessonSheet`, `ReaderActivities` (poll cards, checkpoints) | |
 
@@ -99,7 +99,7 @@ flowchart TD
 
 | Test | Coverage |
 | --- | --- |
-| `tests/db/activities.test.ts` | PostgreSQL: management RBAC/validation/audit, voting and answering, aggregate results, audience isolation, preview, educator detection and reader context, scaffold fallback and cache, cascades. |
-| `tests/activity-routes.test.ts` | Route auth, educator gating, validation, status mapping, audit wiring. |
-| `tests/lesson-helpers.test.ts`, `tests/lesson-scaffold.test.ts` | Fluency passages and scoring, fallback scaffolds, scaffold parsing and caching. |
-| `e2e/educator-tools.spec.ts` | Teacher tools → preview → print; student vote and check; non-educators get nothing. |
+| `apps/web/tests/db/activities.test.ts` | PostgreSQL: management RBAC/validation/audit, voting and answering, aggregate results, audience isolation, preview, educator detection and reader context, scaffold fallback and cache, cascades. |
+| `apps/web/tests/activity-routes.test.ts` | Route auth, educator gating, validation, status mapping, audit wiring. |
+| `apps/web/tests/lesson-helpers.test.ts`, `apps/web/tests/lesson-scaffold.test.ts` | Fluency passages and scoring, fallback scaffolds, scaffold parsing and caching. |
+| `apps/web/e2e/educator-tools.spec.ts` | Teacher tools → preview → print; student vote and check; non-educators get nothing. |

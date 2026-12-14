@@ -7,8 +7,8 @@ description: "Documents data classification, retention, export, cascade, and pri
 
 # Data classification and retention matrix
 
-**Scope:** All Prisma models in `prisma/schema.prisma` (SQLite dev) /
-`prisma/postgresql/schema.prisma` (production), plus client-side ephemeral
+**Scope:** All Prisma models in `apps/web/prisma/schema.prisma` (SQLite dev) /
+`apps/web/prisma/postgresql/schema.prisma` (production), plus client-side ephemeral
 stores (IndexedDB, security-event ring buffer). Based on actual code; no
 behavior is invented. Gaps are called out as follow-up items.
 
@@ -39,11 +39,11 @@ flowchart TD
 | Column | Meaning |
 |---|---|
 | **Classification** | `public` — no user identity attached; `personal` — identifies or belongs to a specific user; `sensitive` — secrets, credentials, or PII requiring extra protection; `derived` — computed/cached from source-of-truth tables; `operational` — internal system records not user-content |
-| **Exported** | Whether the data appears in the `exportUserData` bundle (`src/lib/account-lifecycle/account-commands.ts`) |
+| **Exported** | Whether the data appears in the `exportUserData` bundle (`apps/web/src/lib/account-lifecycle/account-commands.ts`) |
 | **User deletion** | Behaviour when the owning `User` row is deleted |
 | **Tenant deletion** | Behaviour when the owning `Organization` row is deleted |
 | **Retention** | Explicit time-based window or expiry; blank = indefinite unless deleted by cascade or explicit erasure |
-| **Log/metadata safe** | Whether the data may appear in logs, analytics metadata, audit records, or error context (governed by `src/lib/security/redaction.ts`) |
+| **Log/metadata safe** | Whether the data may appear in logs, analytics metadata, audit records, or error context (governed by `apps/web/src/lib/security/redaction.ts`) |
 
 ---
 
@@ -83,7 +83,7 @@ flowchart TD
 | `ReminderPreference` (enabled, preferredHour, quietHoursStart, quietHoursEnd, timezone) | Push notifications | **personal** | ✅ enabled, preferredHour, quietHoursStart, quietHoursEnd, timezone, timestamps | Cascade via `ReminderPreference.userId` | Not affected | Indefinite | No |
 
 > **Gap #711-A — RESOLVED (#711):** `ReminderPreference` is now included in the
-> `exportUserData` bundle. See `src/lib/account-lifecycle/account-commands.ts`.
+> `exportUserData` bundle. See `apps/web/src/lib/account-lifecycle/account-commands.ts`.
 
 ---
 
@@ -119,7 +119,7 @@ flowchart TD
 
 > `Highlight.quote` (selected text) and `TutorMessage.content` (chat content)
 > are explicitly listed as sensitive keys in the redaction policy
-> (`src/lib/security/redaction.ts`). The sanitizer drops them from analytics
+> (`apps/web/src/lib/security/redaction.ts`). The sanitizer drops them from analytics
 > properties and audit metadata automatically; call sites must not pass them in
 > error context either.
 
@@ -165,7 +165,7 @@ flowchart TD
 > **Gap #711-C — RESOLVED (#711):** `LevelHistory`, `WordMastery`,
 > `ArticleMastery`, `SkillMastery`, and `ArticleDifficultyFeedback` are now
 > included in the `exportUserData` bundle. See
-> `src/lib/account-lifecycle/account-commands.ts`.
+> `apps/web/src/lib/account-lifecycle/account-commands.ts`.
 
 ---
 
@@ -173,7 +173,7 @@ flowchart TD
 
 | Model | Owning subsystem | Classification | Exported | User deletion | Tenant deletion | Retention | Log/metadata safe |
 |---|---|---|---|---|---|---|---|
-| `AnalyticsEvent` (type, userId?, anonymousId?, articleId?, sessionId?, properties Json) | Analytics | **operational** (metadata only — never content) | ⛔ | **Not cascading** — `userId` is a plain string (non-FK). Call `deleteEventsForUser(userId)` or run `npm run privacy:erase-ledgers -- --user-id <id> --execute` explicitly for GDPR/privacy erasure | Not applicable | **400 days** default (`ANALYTICS_RETENTION_DAYS` env var); pruned via `pruneOldEvents()` / `npm run maintenance:retention -- --execute` | `properties` is sanitized by `sanitizeEventProperties` before write, dropping any sensitive key (content, text, token, email, url, …). Safe if sanitizer ran correctly |
+| `AnalyticsEvent` (type, userId?, anonymousId?, articleId?, sessionId?, properties Json) | Analytics | **operational** (metadata only — never content) | ⛔ | **Not cascading** — `userId` is a plain string (non-FK). Call `deleteEventsForUser(userId)` or run `npm run privacy:erase-ledgers -w @readwise/web -- --user-id <id> --execute` explicitly for GDPR/privacy erasure | Not applicable | **400 days** default (`ANALYTICS_RETENTION_DAYS` env var); pruned via `pruneOldEvents()` / `npm run maintenance:retention -w @readwise/web -- --execute` | `properties` is sanitized by `sanitizeEventProperties` before write, dropping any sensitive key (content, text, token, email, url, …). Safe if sanitizer ran correctly |
 
 > The `deleteEventsForUser` call is **not** part of `deleteOwnAccount`
 > or `deleteMember` by default. If policy requires removing analytics rows on
@@ -187,11 +187,11 @@ flowchart TD
 
 | Model | Owning subsystem | Classification | Exported | User deletion | Tenant deletion | Retention | Log/metadata safe |
 |---|---|---|---|---|---|---|---|
-| `AiInvocation` (feature, model, promptVersion, status, fallbackReason, latencyMs, token counts, estimatedCostUsd, userId?, articleId?) | AI | **operational** (metadata only — prompts/responses never stored) | ⛔ | **Not cascading** — `userId`/`articleId` are plain string refs. Call `deleteAiInvocationsForUser` or run `privacy:erase-ledgers` explicitly when erasing a user's data | Not applicable | Configurable via `AI_LEDGER_RETENTION_DAYS` (default 365 days). Prune with `pruneOldAiInvocations` or `npm run maintenance:retention -- --execute` | Provider/exception prose is not persisted. `fallbackReason` is normalized to a controlled enum; other fields (feature, status, counts) are metadata only |
+| `AiInvocation` (feature, model, promptVersion, status, fallbackReason, latencyMs, token counts, estimatedCostUsd, userId?, articleId?) | AI | **operational** (metadata only — prompts/responses never stored) | ⛔ | **Not cascading** — `userId`/`articleId` are plain string refs. Call `deleteAiInvocationsForUser` or run `privacy:erase-ledgers` explicitly when erasing a user's data | Not applicable | Configurable via `AI_LEDGER_RETENTION_DAYS` (default 365 days). Prune with `pruneOldAiInvocations` or `npm run maintenance:retention -w @readwise/web -- --execute` | Provider/exception prose is not persisted. `fallbackReason` is normalized to a controlled enum; other fields (feature, status, counts) are metadata only |
 
 > **#712-A resolved:** `pruneOldAiInvocations` (time-based retention, env:
 > `AI_LEDGER_RETENTION_DAYS`, default 365 days) and `deleteAiInvocationsForUser`
-> (GDPR Article 17 per-user erasure) added in `src/lib/ai/retention.ts`.
+> (GDPR Article 17 per-user erasure) added in `apps/web/src/lib/ai/retention.ts`.
 > Neither runs automatically — wire to a scheduled job or CLI script.
 
 ---
@@ -200,9 +200,9 @@ flowchart TD
 
 | Model | Owning subsystem | Classification | Exported | User deletion | Tenant deletion | Retention | Log/metadata safe |
 |---|---|---|---|---|---|---|---|
-| `AuditLog` (action, actorId?, actorRole?, targetType, targetId?, metadata, requestId, ipAddress, userAgent) | Security | **operational** | ⛔ | **Not cascading** — actor/target ids are plain string refs; the investigation trail is intentionally preserved after entity deletion | Not applicable | Configurable via `AUDIT_LOG_RETENTION_DAYS` (default 730 days / 2 years for regulatory compliance). Prune with `pruneOldAuditLogs` (`src/lib/security/audit.ts`) | `metadata` is sanitized via `sanitizeAuditMetadata` (uses `isSensitiveMetadataKey` + `redactSensitiveValue`); `ipAddress` and `userAgent` are retained for forensics |
+| `AuditLog` (action, actorId?, actorRole?, targetType, targetId?, metadata, requestId, ipAddress, userAgent) | Security | **operational** | ⛔ | **Not cascading** — actor/target ids are plain string refs; the investigation trail is intentionally preserved after entity deletion | Not applicable | Configurable via `AUDIT_LOG_RETENTION_DAYS` (default 730 days / 2 years for regulatory compliance). Prune with `pruneOldAuditLogs` (`apps/web/src/lib/security/audit.ts`) | `metadata` is sanitized via `sanitizeAuditMetadata` (uses `isSensitiveMetadataKey` + `redactSensitiveValue`); `ipAddress` and `userAgent` are retained for forensics |
 
-> **#712-B resolved:** `pruneOldAuditLogs` added to `src/lib/security/audit.ts`.
+> **#712-B resolved:** `pruneOldAuditLogs` added to `apps/web/src/lib/security/audit.ts`.
 > Default retention is **730 days (2 years)** to cover common regulatory
 > frameworks (PCI-DSS, SOC 2, GDPR legitimate-interest). Override via
 > `AUDIT_LOG_RETENTION_DAYS`. Do NOT reduce below 90 days without a
@@ -214,7 +214,7 @@ flowchart TD
 
 | Store | Owning subsystem | Classification | Exported | User deletion | Tenant deletion | Retention | Log/metadata safe |
 |---|---|---|---|---|---|---|---|
-| In-memory ring buffer (`src/lib/security/events.ts`) | Security | **operational** | ⛔ | Not applicable (in-memory) | Not applicable | **Ephemeral** — bounded ring buffer (default 200 events, max 2 000, `SECURITY_EVENT_BUFFER_SIZE`). Lost on process restart | `meta` is scrubbed via `scrubContext` before the event is stored; article text, tokens, cookies cannot reach the buffer |
+| In-memory ring buffer (`apps/web/src/lib/security/events.ts`) | Security | **operational** | ⛔ | Not applicable (in-memory) | Not applicable | **Ephemeral** — bounded ring buffer (default 200 events, max 2 000, `SECURITY_EVENT_BUFFER_SIZE`). Lost on process restart | `meta` is scrubbed via `scrubContext` before the event is stored; article text, tokens, cookies cannot reach the buffer |
 
 > For durable security history, forward the structured `security.event` log
 > lines to a SIEM/log pipeline. See [`overview.md`](./overview.md) §3.
@@ -233,8 +233,8 @@ flowchart TD
 > cascade, then call `storage.delete()` on each key after a successful
 > transaction (best-effort via `Promise.allSettled` — storage failure does not
 > abort the deletion). Implemented in
-> `src/lib/account-lifecycle/account-commands.ts` and
-> `src/lib/account-lifecycle/member-commands.ts`.
+> `apps/web/src/lib/account-lifecycle/account-commands.ts` and
+> `apps/web/src/lib/account-lifecycle/member-commands.ts`.
 
 ---
 
@@ -242,10 +242,10 @@ flowchart TD
 
 | Model | Owning subsystem | Classification | Exported | User deletion | Tenant deletion | Retention | Log/metadata safe |
 |---|---|---|---|---|---|---|---|
-| `Job` (type, status, payload, attempts, errors, lockedBy, timestamps) | Operations | **operational** | ⛔ | **Not cascading** — `payload` ids are plain string refs; jobs survive entity deletion | Not applicable | Terminal rows (`COMPLETED`, `DEAD_LETTER`) prunable via `pruneTerminalJobs` (`src/lib/jobs/retention.ts`, env: `JOB_TERMINAL_RETENTION_DAYS`, default 90 days) | `lastError` and every `errorHistory` message are controlled, content-free reason codes; exception/provider prose is not persisted |
+| `Job` (type, status, payload, attempts, errors, lockedBy, timestamps) | Operations | **operational** | ⛔ | **Not cascading** — `payload` ids are plain string refs; jobs survive entity deletion | Not applicable | Terminal rows (`COMPLETED`, `DEAD_LETTER`) prunable via `pruneTerminalJobs` (`apps/web/src/lib/jobs/retention.ts`, env: `JOB_TERMINAL_RETENTION_DAYS`, default 90 days) | `lastError` and every `errorHistory` message are controlled, content-free reason codes; exception/provider prose is not persisted |
 | `ArticleProcessingStep` (step, status, modelName, promptVersion, lastError) | Operations / AI | **operational** | ⛔ | Cascade via article (`ArticleProcessingStep.articleId`) | Cascade via article | Deleted with article | `lastError` is the controlled `processing_step_failed` reason only; prompt, response, provider, and exception prose is not persisted |
 
-> **#712-C resolved:** `pruneTerminalJobs` added in `src/lib/jobs/retention.ts`.
+> **#712-C resolved:** `pruneTerminalJobs` added in `apps/web/src/lib/jobs/retention.ts`.
 > Deletes `COMPLETED` and `DEAD_LETTER` rows where `updatedAt < cutoff`. Default
 > window is 90 days (env: `JOB_TERMINAL_RETENTION_DAYS`). The `statuses`
 > parameter lets operators prune a subset (e.g. `DEAD_LETTER` only). Does not
@@ -271,7 +271,7 @@ flowchart TD
 
 > **Gap #711-E — RESOLVED (#711):** Membership, classroom enrollment, and
 > assignment completion records are now included in the `exportUserData` bundle.
-> See `src/lib/account-lifecycle/account-commands.ts`.
+> See `apps/web/src/lib/account-lifecycle/account-commands.ts`.
 
 ---
 
@@ -279,7 +279,7 @@ flowchart TD
 
 | Model | Owning subsystem | Classification | Exported | User deletion | Tenant deletion | Retention | Log/metadata safe |
 |---|---|---|---|---|---|---|---|
-| `PushSubscription` (endpoint, p256dh, auth, failureCount, lastSuccessAt, lastFailureAt) | Push notifications | **sensitive** | ⛔ | Cascade via `PushSubscription.userId` | Not affected | Pruned on 404/410 response from push endpoint; additional pruning via `failureCount` tracking (`src/lib/push/subscription-health.ts`) | No — `p256dh` and `auth` are cryptographic keys; `endpoint` contains a provider-specific URL; must never appear in logs |
+| `PushSubscription` (endpoint, p256dh, auth, failureCount, lastSuccessAt, lastFailureAt) | Push notifications | **sensitive** | ⛔ | Cascade via `PushSubscription.userId` | Not affected | Pruned on 404/410 response from push endpoint; additional pruning via `failureCount` tracking (`apps/web/src/lib/push/subscription-health.ts`) | No — `p256dh` and `auth` are cryptographic keys; `endpoint` contains a provider-specific URL; must never appear in logs |
 
 ---
 
@@ -318,9 +318,9 @@ flowchart TD
 | 711-E | Membership, classroom, assignment completion not in export | Low | ✅ Resolved (#711) — added to export |
 | 1013 | `StudyPlanSnapshot` not in export bundle | Low | ✅ Resolved (#1013) — added to export with ordered metadata-only fields |
 | 711-F | Client-side IndexedDB not cleared on sign-out/account deletion | Medium | ✅ Resolved — all shell sign-out and account-deletion flows call `purgeOfflineUserData()` before ending the client session |
-| 712-A | `AiInvocation` has no retention window or per-user erasure helper | High | ✅ Resolved (#712) — `pruneOldAiInvocations` + `deleteAiInvocationsForUser` in `src/lib/ai/retention.ts` |
-| 712-B | `AuditLog` has no retention window | Medium | ✅ Resolved (#712) — `pruneOldAuditLogs` in `src/lib/security/audit.ts` (default 730 d, configurable via `AUDIT_LOG_RETENTION_DAYS`) |
-| 712-C | `Job` dead-letter rows not automatically pruned | Low | ✅ Resolved (#712) — `pruneTerminalJobs` in `src/lib/jobs/retention.ts` (default 90 d, configurable via `JOB_TERMINAL_RETENTION_DAYS`) |
+| 712-A | `AiInvocation` has no retention window or per-user erasure helper | High | ✅ Resolved (#712) — `pruneOldAiInvocations` + `deleteAiInvocationsForUser` in `apps/web/src/lib/ai/retention.ts` |
+| 712-B | `AuditLog` has no retention window | Medium | ✅ Resolved (#712) — `pruneOldAuditLogs` in `apps/web/src/lib/security/audit.ts` (default 730 d, configurable via `AUDIT_LOG_RETENTION_DAYS`) |
+| 712-C | `Job` dead-letter rows not automatically pruned | Low | ✅ Resolved (#712) — `pruneTerminalJobs` in `apps/web/src/lib/jobs/retention.ts` (default 90 d, configurable via `JOB_TERMINAL_RETENTION_DAYS`) |
 
 ---
 
@@ -328,7 +328,7 @@ flowchart TD
 
 The following data categories **must never** appear in structured logs, audit
 metadata, analytics event properties, AI ledger records, or error context.
-This is enforced at write time by `src/lib/security/redaction.ts` but **all
+This is enforced at write time by `apps/web/src/lib/security/redaction.ts` but **all
 callers bear responsibility** for not passing raw values in the first place:
 
 | Category | Examples | Redaction mechanism |
