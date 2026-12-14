@@ -83,6 +83,7 @@ COPY --from=build --chown=nextjs:nodejs /app/node_modules/.prisma ./node_modules
 COPY --from=build --chown=nextjs:nodejs /app/node_modules/@prisma/client ./node_modules/@prisma/client
 COPY --from=build --chown=nextjs:nodejs /app/package.json /app/package-lock.json /app/tsconfig.json ./
 COPY --from=build --chown=nextjs:nodejs /app/src ./src
+COPY --from=build --chown=nextjs:nodejs /app/packages ./packages
 COPY --from=build --chown=nextjs:nodejs /app/scripts ./scripts
 COPY --from=build --chown=nextjs:nodejs /app/prisma ./prisma
 COPY --from=build --chown=nextjs:nodejs /app/prisma.config.ts ./prisma.config.ts

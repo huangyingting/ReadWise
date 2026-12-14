@@ -121,6 +121,7 @@
   "overrides": {
     "browserslist": "^4.28.9",
     "deepmerge-ts": "^8.0.2",
+    "effect": "^3.22.6",
     "fast-xml-parser": "^5.10.1",
     "fast-uri": "^3.1.6",
     "js-yaml": "^4.3.2",

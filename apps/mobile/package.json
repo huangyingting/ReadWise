@@ -53,6 +53,9 @@
   "private": true,
   "jest": {
     "preset": "jest-expo",
+    "modulePaths": [
+      "<rootDir>/node_modules"
+    ],
     "moduleNameMapper": {
       "^@/(.*)$": "<rootDir>/src/$1",
       "^@readwise/contracts$": "<rootDir>/../../packages/contracts/src/index.ts",
