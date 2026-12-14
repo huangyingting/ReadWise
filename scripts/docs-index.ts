@@ -19,6 +19,7 @@
  *   npm run docs:check   # fail on stale tables or structure problems
  */
 
+import { spawnSync } from "node:child_process";
 import { existsSync, globSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, normalize, posix, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -270,6 +271,7 @@ export function validateDocs(
   exists: (repoPath: string) => boolean,
   endpoints: readonly KnownEndpoint[] = [],
   matchesAny: (pattern: string) => boolean = () => true,
+  isIgnored: (repoPath: string) => boolean = () => false,
 ): string[] {
   const problems: string[] = [];
 
@@ -301,11 +303,15 @@ export function validateDocs(
       const resolved = normalize(join(posix.dirname(path), target));
       if (!exists(resolved)) problems.push(`${path}: broken link to ${target}`);
     }
+    // Git-ignored paths are documented local state (.env files, SQLite databases)
+    // that a clean checkout does not contain, so they are valid citations.
     for (const cited of codePathMentions(content)) {
-      if (!exists(cited)) problems.push(`${path}: cites missing path ${cited}`);
+      if (!exists(cited) && !isIgnored(cited)) problems.push(`${path}: cites missing path ${cited}`);
     }
     for (const pattern of codeGlobMentions(content)) {
-      if (!matchesAny(pattern)) problems.push(`${path}: cites ${pattern}, which matches no file`);
+      if (!matchesAny(pattern) && !isIgnored(pattern.replaceAll("*", "example"))) {
+        problems.push(`${path}: cites ${pattern}, which matches no file`);
+      }
     }
     if (endpoints.length > 0 && !path.endsWith("/api-catalog.md")) {
       for (const operation of unknownEndpointMentions(content, endpoints)) {
@@ -373,6 +379,7 @@ export function loadDocsTree(root: string = ROOT, fs: FsDeps = defaultFsDeps): D
 type MainDeps = {
   endpoints: readonly KnownEndpoint[];
   matchesAny: (pattern: string) => boolean;
+  isIgnored: (repoPath: string) => boolean;
   root: string;
   fs: FsDeps;
   exists: (absolutePath: string) => boolean;
@@ -381,9 +388,14 @@ type MainDeps = {
   error: (message: string) => void;
 };
 
-const defaultMainDeps: MainDeps = {
+export const defaultMainDeps: MainDeps = {
   endpoints: endpointList,
   matchesAny: (pattern) => globSync(pattern, { cwd: ROOT }).length > 0,
+  // Directory-only rules (`provider-dbs/`) match a missing path only with a trailing slash.
+  isIgnored: (repoPath) =>
+    [repoPath, `${repoPath}/`].some(
+      (candidate) => spawnSync("git", ["check-ignore", "--no-index", "-q", candidate], { cwd: ROOT }).status === 0,
+    ),
   root: ROOT,
   fs: defaultFsDeps,
   exists: existsSync,
@@ -412,6 +424,7 @@ export function main(argv: string[] = process.argv.slice(2), deps: MainDeps = de
     (repoPath) => deps.exists(join(deps.root, repoPath)),
     deps.endpoints,
     deps.matchesAny,
+    deps.isIgnored,
   );
   for (const problem of problems) deps.error(`✗ ${problem}`);
   if (problems.length > 0) return 1;
