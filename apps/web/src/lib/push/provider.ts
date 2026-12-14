@@ -7,7 +7,7 @@
  *
  * Server-only — never import from a Client Component or the SW script.
  */
-import webpush from "web-push";
+import { sendNotification, setVapidDetails } from "web-push";
 import { createLogger } from "@/lib/observability/logger";
 import { pushConfig } from "@/lib/runtime-config/push";
 import { isPushFeatureEnabled } from "@/lib/runtime-config/feature-flags";
@@ -50,7 +50,7 @@ export function ensurePushInit(): boolean {
   if (pushInitialised && pushInitKey === key) return true;
 
   try {
-    webpush.setVapidDetails(cfg.subject, cfg.publicKey, cfg.privateKey);
+    setVapidDetails(cfg.subject, cfg.publicKey, cfg.privateKey);
     rememberPushInit(key);
   } catch {
     resetPushInit();
@@ -81,5 +81,5 @@ export async function sendWebPushNotification(
   subscription: { endpoint: string; keys: { p256dh: string; auth: string } },
   payload: string,
 ): Promise<void> {
-  await webpush.sendNotification(subscription, payload);
+  await sendNotification(subscription, payload);
 }
