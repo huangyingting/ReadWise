@@ -1,9 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
-import { join } from "node:path";
 import {
   codeGlobMentions,
+  defaultMainDeps,
   codePathMentions,
   unknownEndpointMentions,
   documentTitle,
@@ -59,9 +58,9 @@ function fixture(): DocsTree {
 const allExist = () => true;
 
 test("the repository docs tree satisfies the documentation contract", () => {
-  const root = join(import.meta.dirname, "..");
-  const problems = validateDocs(loadDocsTree(root), (repoPath) => existsSync(join(root, repoPath)));
-  assert.deepEqual(problems, [], `Run npm run docs:index / docs:check:\n${problems.join("\n")}`);
+  const problems: string[] = [];
+  const status = main(["--check"], { ...defaultMainDeps, log: () => {}, error: (message) => problems.push(message) });
+  assert.equal(status, 0, `Run npm run docs:index / docs:check:\n${problems.join("\n")}`);
 });
 
 test("parseFrontmatter reads quoted and bare values and returns null without frontmatter", () => {
@@ -160,12 +159,15 @@ test("validateDocs reports layout, frontmatter, title, link, artifact, and fresh
     "docs/reader/bad.md",
     doc(
       { type: "memo", status: "draft", last_updated: "19-11-2026", description: "x".repeat(301), extra: "y" },
-      "no title [gone](./gone.md) and `apps/web/src/lib/gone.ts:12` and `apps/web/tests/gone-*.test.ts`",
+      "no title [gone](./gone.md) and `apps/web/src/lib/gone.ts:12` and `apps/web/tests/gone-*.test.ts`, but `apps/web/.env` and `apps/web/prisma/*.db` are ignored local state",
     ),
   );
   tree.markdown.set("docs/reader/partial.md", '---\ntype: "reference"\n---\n# Partial\n');
 
-  const problems = validateDocs(tree, (path) => !/gone\.(md|ts)$/.test(path), [], (pattern) => !pattern.includes("gone")).join("\n");
+  const ignored = (path: string) => path === "apps/web/.env" || path === "apps/web/prisma/example.db";
+  const exists = (path: string) => !/gone\.(md|ts)$/.test(path) && !ignored(path) && !path.endsWith(".env");
+  const problems = validateDocs(tree, exists, [], (pattern) => !/gone|\.db$/.test(pattern), ignored).join("\n");
+  assert.doesNotMatch(problems, /apps\/web\/\.env|prisma\/\*\.db/);
   for (const expected of [
     "docs/loose.md: only README.md may live at the docs root",
     "docs/loose.md: missing YAML frontmatter",
@@ -235,6 +237,7 @@ function mainDeps(files: Record<string, string>) {
     deps: {
       endpoints: [],
       matchesAny: () => true,
+      isIgnored: () => false,
       root: "/repo",
       fs,
       exists: (path: string) => contents.has(path) || path === "/repo/docs/reader/README.md",
