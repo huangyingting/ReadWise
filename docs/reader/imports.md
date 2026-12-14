@@ -30,7 +30,7 @@ flowchart TD
 | Quota | `src/lib/import/quota.ts` | Per-user daily import cap. |
 | Schemas | `src/lib/import/schemas.ts` | Route payload validation. |
 | Article access | `src/lib/article-library/policy.ts` | Private imported article create fields and owner visibility. |
-| Route | `src/app/api/articles/import/route.ts` | Auth, validation, request id, audit context, response shape. |
+| Route | `src/app/api/v1/imports/route.ts` | Auth, validation, request id, audit context, response shape. |
 
 ## URL import flow
 

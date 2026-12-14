@@ -19,6 +19,8 @@ import { readFileSync } from "node:fs";
 
 import { getReq, jsonPost, readJson, type RouteHandler, withParams } from "./support/route";
 import { type AuthState, fullAuthExports } from "./support/auth-mock";
+import { deletedCandidate, type V1ErrorBody } from "./support/admin-fixtures";
+import { endpoints } from "@readwise/contracts";
 
 type AuditCall = { action: string; metadata?: Record<string, unknown>; targetId?: string; targetType?: string };
 
@@ -28,7 +30,7 @@ let auditCalls: AuditCall[] = [];
 let listCalls: unknown[] = [];
 let recoverCalls: string[] = [];
 
-let listResult: unknown = { candidates: [{ id: "cand-1", providerKey: "undark" }], total: 1, offset: 0, limit: 50 };
+let listResult: unknown = { candidates: [deletedCandidate()], total: 1, offset: 0, limit: 50 };
 let recoverResult: Record<string, unknown> = {
   ok: true,
   kind: "recovered",
@@ -82,7 +84,7 @@ beforeEach(() => {
   auditCalls = [];
   listCalls = [];
   recoverCalls = [];
-  listResult = { candidates: [{ id: "cand-1", providerKey: "undark" }], total: 1, offset: 0, limit: 50 };
+  listResult = { candidates: [deletedCandidate()], total: 1, offset: 0, limit: 50 };
   recoverResult = {
     ok: true,
     kind: "recovered",
@@ -94,21 +96,21 @@ beforeEach(() => {
 });
 
 const importList = async () =>
-  ((await import("@/app/api/admin/deleted-articles/route")) as { GET: RouteHandler }).GET;
+  ((await import("@/app/api/v1/admin/deleted-articles/route")) as { GET: RouteHandler }).GET;
 const importRecover = async () =>
-  ((await import("@/app/api/admin/deleted-articles/[id]/recover/route")) as { POST: RouteHandler }).POST;
+  ((await import("@/app/api/v1/admin/deleted-articles/[id]/recover/route")) as { POST: RouteHandler }).POST;
 
 const recoverSource = readFileSync(
-  new URL("../src/app/api/admin/deleted-articles/[id]/recover/route.ts", import.meta.url),
+  new URL("../src/app/api/v1/admin/deleted-articles/[id]/recover/route.ts", import.meta.url),
   "utf8",
 );
 
-// ---- GET /api/admin/deleted-articles (list) ------------------------------
+// ---- GET /api/v1/admin/deleted-articles (list) ------------------------------
 
 test("GET list requires the capability (401 unauth, never queries)", async () => {
   authState = "unauth";
   const GET = await importList();
-  const res = await GET(getReq("http://test/api/admin/deleted-articles"));
+  const res = await GET(getReq("http://test/api/v1/admin/deleted-articles"));
   assert.equal(res.status, 401);
   assert.equal(listCalls.length, 0);
 });
@@ -116,24 +118,25 @@ test("GET list requires the capability (401 unauth, never queries)", async () =>
 test("GET list denies a caller missing the capability (403)", async () => {
   authState = "forbidden";
   const GET = await importList();
-  const res = await GET(getReq("http://test/api/admin/deleted-articles"));
+  const res = await GET(getReq("http://test/api/v1/admin/deleted-articles"));
   assert.equal(res.status, 403);
   assert.equal(listCalls.length, 0);
 });
 
 test("GET list returns the page and forwards sanitized filters", async () => {
   const GET = await importList();
-  const res = await GET(getReq("http://test/api/admin/deleted-articles?providerKey=undark&offset=5&limit=20"));
+  const res = await GET(getReq("http://test/api/v1/admin/deleted-articles?providerKey=undark&offset=5&limit=20"));
   assert.equal(res.status, 200);
   const data = await readJson<{ total: number }>(res);
   assert.equal(data.total, 1);
   assert.deepEqual(listCalls[0], { providerKey: "undark", offset: 5, limit: 20 });
 });
 
-// ---- POST /api/admin/deleted-articles/[id]/recover -----------------------
+// ---- POST /api/v1/admin/deleted-articles/[id]/recover -----------------------
 
 test("recover route is gated on the sources.manage capability (source check)", () => {
-  assert.match(recoverSource, /CAPABILITIES\.sourcesManage/);
+  assert.equal(endpoints.adminRecoverDeletedArticle.capability, "sources.manage");
+  assert.match(recoverSource, /endpoints\.adminRecoverDeletedArticle/);
   assert.match(recoverSource, /adminArticleRecover/);
 });
 
@@ -141,7 +144,7 @@ test("POST recover requires the capability (401 unauth) and never runs the commi
   authState = "unauth";
   const POST = await importRecover();
   const res = await POST(
-    jsonPost("http://test/api/admin/deleted-articles/cand-1/recover", { reason: "r", confirm: true }),
+    jsonPost("http://test/api/v1/admin/deleted-articles/cand-1/recover", { reason: "r", confirm: true }),
     withParams({ id: "cand-1" }),
   );
   assert.equal(res.status, 401);
@@ -152,7 +155,7 @@ test("POST recover denies a caller missing the capability (403)", async () => {
   authState = "forbidden";
   const POST = await importRecover();
   const res = await POST(
-    jsonPost("http://test/api/admin/deleted-articles/cand-1/recover", { reason: "r", confirm: true }),
+    jsonPost("http://test/api/v1/admin/deleted-articles/cand-1/recover", { reason: "r", confirm: true }),
     withParams({ id: "cand-1" }),
   );
   assert.equal(res.status, 403);
@@ -162,7 +165,7 @@ test("POST recover denies a caller missing the capability (403)", async () => {
 test("POST recover requires a reason (400) without running the commit", async () => {
   const POST = await importRecover();
   const res = await POST(
-    jsonPost("http://test/api/admin/deleted-articles/cand-1/recover", { confirm: true }),
+    jsonPost("http://test/api/v1/admin/deleted-articles/cand-1/recover", { confirm: true }),
     withParams({ id: "cand-1" }),
   );
   assert.equal(res.status, 400);
@@ -172,7 +175,7 @@ test("POST recover requires a reason (400) without running the commit", async ()
 test("POST recover requires explicit confirmation (400) without running the commit", async () => {
   const POST = await importRecover();
   const res = await POST(
-    jsonPost("http://test/api/admin/deleted-articles/cand-1/recover", { reason: "r", confirm: false }),
+    jsonPost("http://test/api/v1/admin/deleted-articles/cand-1/recover", { reason: "r", confirm: false }),
     withParams({ id: "cand-1" }),
   );
   assert.equal(res.status, 400);
@@ -182,7 +185,7 @@ test("POST recover requires explicit confirmation (400) without running the comm
 test("POST recover succeeds, returns 200, and audits sanitized metadata (no URL/content)", async () => {
   const POST = await importRecover();
   const res = await POST(
-    jsonPost("http://test/api/admin/deleted-articles/cand-1/recover", { reason: "re-admit after correction", confirm: true }),
+    jsonPost("http://test/api/v1/admin/deleted-articles/cand-1/recover", { reason: "re-admit after correction", confirm: true }),
     withParams({ id: "cand-1" }),
   );
   assert.equal(res.status, 200);
@@ -206,7 +209,7 @@ test("POST recover not-found maps to 404 (no audit)", async () => {
   recoverResult = { ok: false, reason: "not-found", candidateId: "cand-1" };
   const POST = await importRecover();
   const res = await POST(
-    jsonPost("http://test/api/admin/deleted-articles/cand-1/recover", { reason: "r", confirm: true }),
+    jsonPost("http://test/api/v1/admin/deleted-articles/cand-1/recover", { reason: "r", confirm: true }),
     withParams({ id: "cand-1" }),
   );
   assert.equal(res.status, 404);
@@ -217,12 +220,12 @@ test("POST recover ineligible (live candidate) maps to 409 (no audit)", async ()
   recoverResult = { ok: false, reason: "ineligible", candidateId: "cand-1", status: "INGESTED" };
   const POST = await importRecover();
   const res = await POST(
-    jsonPost("http://test/api/admin/deleted-articles/cand-1/recover", { reason: "r", confirm: true }),
+    jsonPost("http://test/api/v1/admin/deleted-articles/cand-1/recover", { reason: "r", confirm: true }),
     withParams({ id: "cand-1" }),
   );
   assert.equal(res.status, 409);
-  const data = await readJson<{ reason: string }>(res);
-  assert.equal(data.reason, "ineligible");
+  const data = await readJson<V1ErrorBody>(res);
+  assert.equal(data.code, "ineligible");
   assert.equal(auditCalls.length, 0);
 });
 
@@ -230,11 +233,11 @@ test("POST recover concurrent conflict maps to 409 with stale:true (no audit)", 
   recoverResult = { ok: false, reason: "conflict", candidateId: "cand-1" };
   const POST = await importRecover();
   const res = await POST(
-    jsonPost("http://test/api/admin/deleted-articles/cand-1/recover", { reason: "r", confirm: true }),
+    jsonPost("http://test/api/v1/admin/deleted-articles/cand-1/recover", { reason: "r", confirm: true }),
     withParams({ id: "cand-1" }),
   );
   assert.equal(res.status, 409);
-  const data = await readJson<{ stale: boolean }>(res);
-  assert.equal(data.stale, true);
+  const data = await readJson<V1ErrorBody>(res);
+  assert.equal(data.code, "conflict");
   assert.equal(auditCalls.length, 0);
 });

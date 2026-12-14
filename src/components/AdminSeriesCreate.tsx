@@ -1,8 +1,9 @@
 "use client";
 
+import { endpoints } from "@readwise/contracts";
+import { api } from "@/lib/api-v1/web-client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { postJson } from "@/lib/client-fetch";
 import { useMutation } from "@/hooks/useMutation";
 import { Button } from "@/components/ui/Button";
 import {
@@ -26,17 +27,18 @@ export default function AdminSeriesCreate() {
     e.preventDefault();
     const result = await run(
       async () => {
-        const body: Record<string, unknown> = {
-          slug: form.slug.trim(),
-          title: form.title.trim(),
-          public: form.public,
-          status: form.status,
-        };
-        if (form.description.trim()) body.description = form.description.trim();
-        if (form.topic.trim()) body.topic = form.topic.trim();
-        if (form.targetLevelMin.trim()) body.targetLevelMin = form.targetLevelMin.trim();
-        if (form.targetLevelMax.trim()) body.targetLevelMax = form.targetLevelMax.trim();
-        return postJson("/api/admin/series", body);
+        return api.call(endpoints.adminCreateSeries, {
+          body: {
+            slug: form.slug.trim(),
+            title: form.title.trim(),
+            public: form.public,
+            status: form.status,
+            description: form.description.trim() || undefined,
+            topic: form.topic.trim() || undefined,
+            targetLevelMin: form.targetLevelMin.trim() || undefined,
+            targetLevelMax: form.targetLevelMax.trim() || undefined,
+          },
+        });
       },
       {
         fallbackMessage: "Failed to create series",

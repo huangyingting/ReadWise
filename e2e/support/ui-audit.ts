@@ -825,10 +825,10 @@ async function prewarmAuditDependencies(page: Page, profile: RouteProfile): Prom
 
   switch (profile.id) {
     case "admin-canonical-conflicts":
-      endpoint = "/api/admin/canonical-conflicts?status=OPEN&offset=0&limit=50";
+      endpoint = "/api/v1/admin/canonical-conflicts?status=OPEN&offset=0&limit=50";
       break;
     case "admin-organizations":
-      endpoint = "/api/admin/organizations";
+      endpoint = "/api/v1/admin/organizations";
       break;
     default:
       return;
@@ -1069,7 +1069,7 @@ async function assertRouteBehavior(page: Page, profile: RouteProfile): Promise<v
       await expect(async () => {
         const delivered = page
           .waitForResponse(
-            (response) => response.url().includes("/api/today/skip") && response.status() < 500,
+            (response) => response.url().includes("/api/v1/today/skip") && response.status() < 500,
             { timeout: 10_000 },
           )
           .then(() => "delivered" as const, () => null);
@@ -1210,7 +1210,7 @@ async function assertRouteBehavior(page: Page, profile: RouteProfile): Promise<v
       const created = page.waitForResponse(
         (response) =>
           response.request().method() === "POST" &&
-          new URL(response.url()).pathname === "/api/admin/organizations",
+          new URL(response.url()).pathname === "/api/v1/admin/organizations",
         { timeout: UI_AUDIT_MUTATION_TIMEOUT_MS },
       );
       await createButton.click();

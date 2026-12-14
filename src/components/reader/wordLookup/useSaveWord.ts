@@ -2,12 +2,19 @@
 
 import { useCallback, useRef, useState } from "react";
 import type { RefObject } from "react";
-import type { DictionaryResult } from "@/lib/lexical/provider";
-import { clientErrorMessage, postJson } from "@/lib/client-fetch";
+import { endpoints, type DictionaryEntry } from "@readwise/contracts";
+import { clientErrorMessage } from "@/lib/client-fetch";
+import { api } from "@/lib/api-v1/web-client";
 import { extractContextSentence } from "./selectionHelpers";
 
-const SAVE_ENDPOINT = "/api/vocabulary/save";
-const UNSAVE_ENDPOINT = "/api/vocabulary/unsave";
+type SaveWordBody = {
+  word: string;
+  explanation?: string;
+  example?: string;
+  contextSentence?: string;
+  articleId?: string;
+};
+
 const DEFAULT_SAVE_ERROR = "Could not update study list";
 
 function cacheKey(word: string) {
@@ -15,8 +22,8 @@ function cacheKey(word: string) {
 }
 
 function applyDefinitionDetails(
-  body: Record<string, unknown>,
-  result: DictionaryResult | null,
+  body: SaveWordBody,
+  result: DictionaryEntry | null,
 ) {
   const firstMeaning = result?.found ? result.meanings[0] : null;
   const firstDefinition = firstMeaning?.definitions[0];
@@ -37,7 +44,7 @@ function applyDefinitionDetails(
  */
 export function useSaveWord(
   word: string,
-  result: DictionaryResult | null,
+  result: DictionaryEntry | null,
   articleId: string,
   proseRef: RefObject<HTMLElement | null>,
 ) {
@@ -78,10 +85,10 @@ export function useSaveWord(
     savedCacheRef.current.set(cacheKey(word), !isSaved);
 
     try {
-      const endpoint = isSaved ? UNSAVE_ENDPOINT : SAVE_ENDPOINT;
-      const body: Record<string, unknown> = { word };
-
-      if (!isSaved) {
+      if (isSaved) {
+        await api.call(endpoints.unsaveWord, { body: { word } });
+      } else {
+        const body: SaveWordBody = { word };
         applyDefinitionDetails(body, result);
         const prose = proseRef.current;
         if (prose) {
@@ -89,9 +96,8 @@ export function useSaveWord(
           if (ctx) body.contextSentence = ctx;
         }
         body.articleId = articleId;
+        await api.call(endpoints.saveWord, { body });
       }
-
-      await postJson(endpoint, body);
     } catch (err) {
       // Revert on error
       setWordSaved(isSaved);

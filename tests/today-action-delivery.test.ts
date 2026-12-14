@@ -120,7 +120,7 @@ test("Today action delivery selects HTTP or queue without leaking adapter choice
     result: { limitReached: true },
   });
   assert.equal(requestCalls.length, 1);
-  assert.equal(requestCalls[0].url, "/api/today/skip");
+  assert.equal(requestCalls[0].url, "/api/v1/today/skip");
   assert.deepEqual(JSON.parse(String(requestCalls[0].init.body)), {
     localDate: "2026-07-18",
     skipReason: "too_busy",
@@ -149,7 +149,7 @@ test("Today action delivery selects HTTP or queue without leaking adapter choice
   assert.deepEqual(queuedSpecs, [
     {
       type: "today.comprehension",
-      endpoint: "/api/today/comprehension",
+      endpoint: "/api/v1/today/comprehension",
       method: "POST",
       body: {
         localDate: "2026-07-18",
@@ -186,7 +186,7 @@ test("Today action delivery queues transient failures once and preserves permane
   assert.deepEqual(queuedSpecs, [
     {
       type: "today.read-complete",
-      endpoint: "/api/today/read-complete",
+      endpoint: "/api/v1/today/read-complete",
       method: "POST",
       body: {
         localDate: "2026-07-18",

@@ -12,7 +12,6 @@ export const JOIN_CODE_LENGTH = 8;
 /** Longest raw input accepted before normalization (room for separators/spaces). */
 export const JOIN_CODE_INPUT_MAX_LENGTH = 16;
 export const JOIN_CODE_MAX_USES_LIMIT = 1000;
-export const JOIN_CODE_MAX_EXPIRY_DAYS = 365;
 
 const JOIN_CODE_PATTERN = new RegExp(`^[${JOIN_CODE_ALPHABET}]{${JOIN_CODE_LENGTH}}$`);
 

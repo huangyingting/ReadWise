@@ -1,7 +1,8 @@
 "use client";
 
+import { endpoints } from "@readwise/contracts";
+import { api } from "@/lib/api-v1/web-client";
 import { useState, type FormEvent } from "react";
-import { patchJson } from "@/lib/client-fetch";
 import { Textarea } from "@/components/ui/Textarea";
 import { Input } from "@/components/ui/Input";
 import { Field } from "@/components/ui/Field";
@@ -21,7 +22,7 @@ const FEEDBACK_MAX_LENGTH = 2000;
 
 /**
  * Lets a teacher write or update feedback on a student's assignment completion.
- * PATCHes `/api/assignments/[id]/completions/[studentId]` with `{ feedback }`.
+ * PATCHes `/api/v1/assignments/[id]/completions/[studentId]` with `{ feedback }`.
  * An empty string clears existing feedback.
  */
 export default function AssignmentFeedbackForm({
@@ -46,13 +47,13 @@ export default function AssignmentFeedbackForm({
     setSaved(false);
     await run(
       async () => {
-        await patchJson(
-          `/api/assignments/${encodeURIComponent(assignmentId)}/completions/${encodeURIComponent(studentId)}`,
-          {
+        await api.call(endpoints.reviewCompletion, {
+          params: { id: assignmentId, studentId },
+          body: {
             feedback: feedback.trim(),
             pointsAwarded: score.trim() === "" ? null : Number(score),
           },
-        );
+        });
         setSaved(true);
       },
       { refreshOnSuccess: true },

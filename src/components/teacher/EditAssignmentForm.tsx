@@ -1,7 +1,8 @@
 "use client";
 
+import { endpoints } from "@readwise/contracts";
+import { api } from "@/lib/api-v1/web-client";
 import { useState, type FormEvent } from "react";
-import { patchJson } from "@/lib/client-fetch";
 import { Input } from "@/components/ui/Input";
 import { Textarea } from "@/components/ui/Textarea";
 import { Field } from "@/components/ui/Field";
@@ -44,7 +45,7 @@ function toDateInputValue(iso: string | null): string {
 
 /**
  * Lets a teacher edit an assignment's due date and instructions (RW-061).
- * PATCHes `/api/assignments/[id]`; the server re-checks classroom-manage
+ * PATCHes `/api/v1/assignments/[id]`; the server re-checks classroom-manage
  * capability. Kept read-first: collapsed behind an "Edit" toggle.
  */
 export default function EditAssignmentForm({
@@ -105,9 +106,9 @@ export default function EditAssignmentForm({
     e.preventDefault();
     if (audienceDirty && audience === "students" && targetIds.length === 0) return;
     await run(async () => {
-      await patchJson(
-        `/api/assignments/${encodeURIComponent(assignmentId)}`,
-        buildUpdatePayload({
+      await api.call(endpoints.updateAssignment, {
+        params: { id: assignmentId },
+        body: buildUpdatePayload({
           dueDate,
           instructions,
           writePrompt,
@@ -118,7 +119,7 @@ export default function EditAssignmentForm({
           targetIds,
           ...(levelOptions.length > 0 ? { lockedLevelKey } : {}),
         }),
-      );
+      });
       setOpen(false);
     }, { refreshOnSuccess: true });
   }

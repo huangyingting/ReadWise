@@ -1,10 +1,12 @@
 "use client";
 
+import { endpoints } from "@readwise/contracts";
+import { api } from "@/lib/api-v1/web-client";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Spinner } from "@/components/ui";
 import { buttonVariants } from "@/components/ui/Button";
-import { clientErrorMessage, postJson } from "@/lib/client-fetch";
+import { clientErrorMessage } from "@/lib/client-fetch";
 import { Notice } from "@/components/ui/Notice";
 
 export default function VerifyEmailState({ token }: { token: string }) {
@@ -15,7 +17,8 @@ export default function VerifyEmailState({ token }: { token: string }) {
 
   useEffect(() => {
     let active = true;
-    postJson("/api/auth/verify-email", { token })
+    api
+      .call(endpoints.verifyEmail, { body: { token } })
       .then(() => {
         if (active) setState("complete");
       })

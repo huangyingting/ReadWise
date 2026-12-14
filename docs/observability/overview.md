@@ -1,7 +1,7 @@
 ---
 type: "reference"
 status: "current"
-last_updated: "2026-07-19"
+last_updated: "2026-12-13"
 description: "Documents tracing, logging, error aggregation, metrics, SLOs, and investigation workflow boundaries. Captures current instrumentation, request IDs, provider fallbacks, alerting seams, dashboards, and triage guidance."
 ---
 
@@ -170,7 +170,7 @@ context)` — that every error path funnels through:
 - **Server errors** — the api-handler’s unhandled-error path calls it.
 - **Worker failures** — `runWorker` / `runJobWorker` call it (dead-lettered
   jobs are reported as `fatal` so they always alert).
-- **Client errors** — `POST /api/client-errors` (fed by
+- **Client errors** — `POST /api/v1/client-errors` (fed by
   `ClientErrorReporter.tsx` + `global-error.tsx`, with their existing
   throttle/dedup) calls it.
 
@@ -224,8 +224,8 @@ bootstrap — **no provider dependency is hard-added**. Select a provider name v
 `src/lib/observability/slo.ts` is the single source of truth: an SLI **catalog**
 (`SLI_CATALOG`) plus an evaluator (`evaluateSlos`) that computes the current
 status from the in-process metrics snapshot (`src/lib/metrics/`). It is
-surfaced at **`GET /api/admin/slo`** (admin-gated) alongside the existing
-Prometheus endpoint at `GET /api/admin/metrics`.
+surfaced at **`GET /api/v1/admin/slo`** (admin-gated) alongside the existing
+Prometheus endpoint at `GET /api/v1/admin/metrics`.
 
 SLIs are split into **interactive** (user-facing) and **background**
 (enrichment) classes, per the acceptance criteria.
@@ -235,13 +235,13 @@ SLIs are split into **interactive** (user-facing) and **background**
 | Flow | SLI | Class | Source metric | Initial target |
 | --- | --- | --- | --- | --- |
 | Sign-in | Availability (non-5xx) | interactive | `readwise_api_requests_total` `/api/auth/*` | 99.5% |
-| Dashboard load | Latency < 1000ms | interactive | `readwise_api_request_duration_ms` `/api/feed` | 95% |
-| Article reader load | Latency < 2500ms | interactive | `readwise_api_request_duration_ms` `/api/reader/*` | 90% |
-| Reading progress save | Latency < 500ms | interactive | `readwise_api_request_duration_ms` `/api/reader/[id]/progress` | 95% |
-| Dictionary lookup | Latency < 2500ms | interactive | `readwise_api_request_duration_ms` `/api/dictionary` | 90% |
+| Dashboard load | Latency < 1000ms | interactive | `readwise_api_request_duration_ms` `/api/v1/feed` | 95% |
+| Article reader load | Latency < 2500ms | interactive | `readwise_api_request_duration_ms` `/api/v1/articles/*` | 90% |
+| Reading progress save | Latency < 500ms | interactive | `readwise_api_request_duration_ms` `/api/v1/articles/[id]/progress` | 95% |
+| Dictionary lookup | Latency < 2500ms | interactive | `readwise_api_request_duration_ms` `/api/v1/dictionary` | 90% |
 | AI feature response | Availability (success/total) | interactive | `readwise_ai_calls_total` | 95% |
 | AI feature response | Latency < 10s | interactive | `readwise_ai_call_duration_ms` | 90% |
-| Article import | Availability (non-5xx) | interactive | `readwise_api_requests_total` `/api/articles/import` | 95% |
+| Article import | Availability (non-5xx) | interactive | `readwise_api_requests_total` `/api/v1/imports` | 95% |
 | Background processing | Job success (success/total) | background | `readwise_worker_jobs_total` | 90% |
 | Background processing | Latency < 30s | background | `readwise_worker_job_duration_ms` | 90% |
 
@@ -261,7 +261,7 @@ production data.**
 
 ### Breach review & alerting procedure
 
-1. **Detect.** Poll `GET /api/admin/slo` (or wire it into a scheduled check /
+1. **Detect.** Poll `GET /api/v1/admin/slo` (or wire it into a scheduled check /
    dashboard). Each SLI reports `status` (`ok` / `breaching` / `no_data`),
    `value`, `objective`, and `sampleCount`.
 2. **Triage.** For a breaching interactive SLI, pull the matching route group’s

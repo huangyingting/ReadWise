@@ -7,7 +7,7 @@
  * `IconButton` ("×"), and a text input + "Add" button (or Enter) appends a new
  * tag — trimmed, empty-ignored, and deduped case-insensitively. The BACKEND
  * CONTRACT IS UNCHANGED: the review POST still sends `tags` as a `string[]`
- * (replace-all) to the same `/review` endpoint.
+ * (replace-all) to the same review endpoint.
  *
  * Source-string conventions mirror tests/admin-article-visibility-ui.test.ts
  * (readFileSync of the .tsx source — no jsdom).
@@ -75,7 +75,7 @@ test("addTagTo trims, ignores empties, and dedupes case-insensitively", () => {
 
 test("AdminArticleReview still POSTs tags as a string[] to the same /review endpoint (contract unchanged)", () => {
   const src = readSrc(FORM);
-  assert.ok(src.includes("/api/admin/articles/${articleId}/review`"), "same review endpoint");
+  assert.ok(src.includes("endpoints.adminReviewArticle"), "same review endpoint");
   // The array state is sent directly — no comma re-parse at submit.
   assert.ok(src.includes("tags,"), "sends the tags array in the POST body");
   assert.ok(!src.includes("tags: parseTagList(tags)"), "no longer parses a comma string at submit");

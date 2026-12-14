@@ -4,7 +4,7 @@
  * SetTodayArticleButton — learner affordance to set a readable article as their
  * Today primary (v1.1, #805).
  *
- * Calls `POST /api/today/set-article` with the article id ONLY (never content),
+ * Calls `PUT /api/v1/today/article` with the article id ONLY (never content),
  * always scoped server-side to the authenticated user. Renders in two shapes:
  *
  *   - `variant="inline"` — a labelled {@link Button} for the Reader header and
@@ -17,9 +17,11 @@
  * `isTodaySessionFeatureEnabled()`, so it is hidden whenever the flag is off.
  */
 
+import { endpoints } from "@readwise/contracts";
+import { api } from "@/lib/api-v1/web-client";
 import { useState } from "react";
 import { CalendarCheck, CalendarPlus, Check } from "lucide-react";
-import { clientErrorMessage, postJson } from "@/lib/client-fetch";
+import { clientErrorMessage } from "@/lib/client-fetch";
 import { Button, IconButton, Tooltip } from "@/components/ui";
 import { cn } from "@/lib/cn";
 
@@ -66,7 +68,7 @@ export default function SetTodayArticleButton({
     setStatus("pending");
     setMessage(null);
     try {
-      await postJson("/api/today/set-article", { articleId });
+      await api.call(endpoints.setTodayArticle, { body: { articleId } });
       setStatus("success");
       setMessage(SUCCESS_MESSAGE);
     } catch (err) {

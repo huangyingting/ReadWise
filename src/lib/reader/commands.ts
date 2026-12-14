@@ -5,7 +5,9 @@
  * handlers remain thin protocol adapters.
  */
 import { prisma } from "@/lib/prisma";
-import type { VoteValue } from "@/lib/reader/schemas";
+
+/** A learner's difficulty vote on an article. */
+export type VoteValue = "too_easy" | "just_right" | "too_hard";
 
 export type DifficultyVoteCounts = {
   vote: VoteValue;

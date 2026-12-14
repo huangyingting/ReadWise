@@ -29,7 +29,18 @@ let picksCalls: Array<{
     skill?: string | null;
   };
 }> = [];
-let buildResponseCalls: Array<{ userId: string; articles: unknown[]; page: { offset: number; hasMore: boolean } }> = [];
+/** A listing article as the library returns it. */
+const listing = (id: string) => ({
+  id,
+  title: `Title ${id}`,
+  author: null,
+  source: null,
+  category: "science",
+  difficulty: "B1",
+  readingMinutes: 3,
+  publishedAt: null,
+  heroImage: null,
+});
 let profile: { englishLevel?: string | null; topics?: string | null } | null = null;
 
 before(() => {
@@ -47,15 +58,7 @@ before(() => {
         browseCalls.push({ category, options });
         return { articles: [{ id: "browse-1" }], hasMore: true };
       },
-      toListingArticle: (article: { id: string }) => ({ ...article, transformed: true }),
-      buildArticleListResponse: async (
-        userId: string,
-        articles: unknown[],
-        page: { offset: number; hasMore: boolean },
-      ) => {
-        buildResponseCalls.push({ userId, articles, page });
-        return { articles, progress: {}, hasMore: page.hasMore, offset: page.offset + articles.length };
-      },
+      toListingArticle: (article: { id: string }) => listing(article.id),
     },
   });
 
@@ -66,9 +69,13 @@ before(() => {
         options: { maxLevel: string | null; topics: string[]; query: string | null; offset: number; limit: number },
       ) => {
         picksCalls.push({ userId, options });
-        return { articles: [{ id: "pick-1" }], hasMore: false };
+        return { articles: [listing("pick-1")], hasMore: false };
       },
     },
+  });
+
+  mock.module("@/lib/engagement/progress", {
+    namedExports: { getProgressSummaries: async () => ({}) },
   });
 
   mock.module("@/features/profile-preferences/repository", {
@@ -111,12 +118,11 @@ beforeEach(() => {
   authState = "ok";
   browseCalls = [];
   picksCalls = [];
-  buildResponseCalls = [];
   profile = null;
 });
 
-async function getArticles(url = "http://test/api/articles"): Promise<Response> {
-  const { GET } = (await import("@/app/api/articles/route")) as { GET: RouteHandler };
+async function getArticles(url = "http://test/api/v1/articles"): Promise<Response> {
+  const { GET } = (await import("@/app/api/v1/articles/route")) as { GET: RouteHandler };
   return GET(new Request(url));
 }
 
@@ -126,62 +132,56 @@ test("articles route returns 401 when unauthenticated", async () => {
   assert.equal(response.status, 401);
 });
 
-test("articles route lists browse results with query normalization and clamped limits", async () => {
-  const response = await getArticles(
-    "http://test/api/articles?category=unknown&level=Z9&q=%20climate%20&offset=5&limit=999",
-  );
+type Page = { items: Array<{ id: string }>; nextCursor: string | null };
+
+test("articles route browses one category or all with normalized filters", async () => {
+  const response = await getArticles("http://test/api/v1/articles?category=unknown&q=%20climate%20&limit=24");
 
   assert.equal(response.status, 200);
-  assert.equal(browseCalls.length, 1);
   assert.deepEqual(browseCalls[0], {
     category: null,
-    options: {
-      offset: 5,
-      limit: 24,
-      maxLevel: null,
-      query: "climate",
-      maturityBand: null,
-      skill: null,
-    },
+    options: { offset: 0, limit: 24, maxLevel: null, query: "climate", maturityBand: null, skill: null },
   });
   assert.equal(picksCalls.length, 0);
 
-  const payload = (await response.json()) as { offset: number; hasMore: boolean; articles: Array<{ transformed: boolean }> };
-  assert.equal(payload.offset, 6);
-  assert.equal(payload.hasMore, true);
-  assert.equal(payload.articles[0]?.transformed, true);
+  const payload = (await response.json()) as Page;
+  assert.equal(payload.items[0]?.id, "browse-1");
+  assert.ok(payload.nextCursor, "the library reports more pages");
+
+  await getArticles(`http://test/api/v1/articles?category=science&level=B1&cursor=${payload.nextCursor}`);
+  assert.deepEqual(browseCalls[1], {
+    category: "science",
+    options: { offset: 1, limit: 6, maxLevel: "B1", query: null, maturityBand: null, skill: null },
+  });
+});
+
+test("articles route rejects out-of-range limits and unknown levels", async () => {
+  assert.equal((await getArticles("http://test/api/v1/articles?limit=999")).status, 400);
+  assert.equal((await getArticles("http://test/api/v1/articles?level=Z9")).status, 400);
+  assert.equal((await getArticles("http://test/api/v1/articles?cursor=12")).status, 400);
 });
 
 test("articles route uses picks view with profile fallback level and topics", async () => {
   profile = { englishLevel: "B2", topics: "science,tech" };
 
-  const response = await getArticles("http://test/api/articles?view=picks&level=&q=space&offset=2&limit=3");
+  const response = await getArticles("http://test/api/v1/articles?view=picks&q=space&limit=3");
 
   assert.equal(response.status, 200);
-  assert.equal(picksCalls.length, 1);
   assert.deepEqual(picksCalls[0], {
     userId: "user-1",
-    options: {
-      maxLevel: "B2",
-      topics: ["science", "tech"],
-      query: "space",
-      offset: 2,
-      limit: 3,
-      maturityBand: null,
-      skill: null,
-    },
+    options: { maxLevel: "B2", topics: ["science", "tech"], query: "space", offset: 0, limit: 3, maturityBand: null, skill: null },
   });
-  assert.equal(buildResponseCalls[0]?.userId, "user-1");
-  assert.equal(buildResponseCalls[0]?.page.offset, 2);
-  assert.equal(buildResponseCalls[0]?.page.hasMore, false);
+  const payload = (await response.json()) as Page;
+  assert.deepEqual(payload, { items: [{ ...payload.items[0], id: "pick-1" }], nextCursor: null });
 });
 
-test("articles route passes maturity and reading-skill facets and drops unknown values (#1302)", async () => {
-  await getArticles("http://test/api/articles?maturity=middle_school&skill=main_idea");
+test("articles route passes maturity and reading-skill facets (#1302)", async () => {
+  await getArticles("http://test/api/v1/articles?maturity=middle_school&skill=main_idea");
   assert.equal(browseCalls.at(-1)?.options.maturityBand, "middle_school");
   assert.equal(browseCalls.at(-1)?.options.skill, "main_idea");
 
-  await getArticles("http://test/api/articles?view=picks&maturity=general&skill=gossip");
-  assert.equal(picksCalls.at(-1)?.options.maturityBand, null, "general is implied, not a filter");
-  assert.equal(picksCalls.at(-1)?.options.skill, null);
+  await getArticles("http://test/api/v1/articles?view=picks&skill=cause_effect");
+  assert.equal(picksCalls.at(-1)?.options.maturityBand, null);
+  assert.equal(picksCalls.at(-1)?.options.skill, "cause_effect");
+  assert.equal((await getArticles("http://test/api/v1/articles?maturity=general")).status, 400);
 });

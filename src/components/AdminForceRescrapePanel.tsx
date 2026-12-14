@@ -36,7 +36,7 @@ function resultSummary(result: ForceRescrapeResponse): string {
 /**
  * Operator-facing force-rescrape trigger for ONE known public Article (#1142).
  *
- * Surfaces the audited `POST /api/admin/articles/{id}/force-rescrape` backend
+ * Surfaces the audited `POST /api/v1/admin/articles/{id}/force-rescrape` backend
  * (#1102/#1103/#1129), modelled on `AdminBackfillForm`: a MANDATORY reason, a
  * "Preview (dry run)" action (metadata-only, writes nothing), and a real
  * "Force re-scrape" action gated behind a `ConfirmAction` because it mutates

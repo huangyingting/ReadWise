@@ -2,42 +2,23 @@
  * Source-string tests for the teacher AssignArticleForm targeting UI (#1247 PR2).
  *
  * Mirrors the lightweight UI wiring convention used by admin-series UI tests:
- * no DOM renderer, source assertions for client-island branching, and a mocked
- * client-fetch module for exact payload shape checks.
+ * no DOM renderer, source assertions for client-island branching, and the
+ * request contract for exact payload shape checks.
  */
 process.env.LOG_LEVEL = "error";
 
-import { before, beforeEach, mock, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+
+import { CreateAssignmentBody } from "@readwise/contracts";
 
 const WORKTREE = resolve(import.meta.dirname, "..");
 
 function readSrc(relPath: string): string {
   return readFileSync(join(WORKTREE, relPath), "utf8");
 }
-
-type PostCall = { url: string; body: unknown };
-let postCalls: PostCall[] = [];
-let clientFetch: typeof import("@/lib/client-fetch");
-
-before(async () => {
-  mock.module("@/lib/client-fetch", {
-    namedExports: {
-      getJson: async () => ({ articles: [] }),
-      postJson: async (url: string, body: unknown) => {
-        postCalls.push({ url, body });
-        return { assignment: { id: "assignment-1" } };
-      },
-    },
-  });
-  clientFetch = await import("@/lib/client-fetch");
-});
-
-beforeEach(() => {
-  postCalls = [];
-});
 
 test("AssignArticleForm exposes targeting UI for any selected article count", () => {
   const src = readSrc("src/components/teacher/AssignArticleForm.tsx");
@@ -73,7 +54,7 @@ test("AssignArticleForm sends studentIds for single and bulk specific-students s
     "single assignment passes studentIds into the payload builder",
   );
   assert.ok(
-    normalized.includes('`/api/classrooms/${classroomId}/assignments/bulk`, { articleIds: selected.map((article) => article.id), points:') &&
+    normalized.includes("endpoints.bulkCreateAssignments, { params: { id: classroomId }, body: { articleIds: selected.map((article) => article.id), points:") &&
       normalized.includes('studentIds: audience === "students" && targetIds.length > 0 ? targetIds : undefined'),
     "bulk assignment payload includes specific-students targets when selected",
   );
@@ -99,7 +80,7 @@ test("AssignArticleForm renders visibility controls and sends publishState", () 
 test("PublishAssignmentButton PATCHes publishState=PUBLISHED", () => {
   const src = readSrc("src/components/teacher/PublishAssignmentButton.tsx");
 
-  assert.ok(src.includes("patchJson"), "uses PATCH helper");
+  assert.ok(src.includes("endpoints.updateAssignment"), "uses the assignment update endpoint");
   assert.ok(src.includes('publishState: "PUBLISHED"'), "publishes via publishState=PUBLISHED");
   assert.ok(src.includes("refreshOnSuccess: true"), "refreshes teacher view after publishing");
 });
@@ -128,19 +109,9 @@ test("AssignArticleForm guards zero-target specific-students submits", () => {
   assert.ok(src.includes('setTargetIds([])'), "resetForm clears target selections");
 });
 
-test("mocked postJson preserves the exact studentIds payload shape", async () => {
-  await clientFetch.postJson("/api/classrooms/c1/assignments", {
+test("the create contract preserves the exact studentIds payload shape", () => {
+  assert.deepEqual(CreateAssignmentBody.parse({ articleId: "article-1", studentIds: ["student-1", "student-2"] }), {
     articleId: "article-1",
     studentIds: ["student-1", "student-2"],
   });
-
-  assert.deepEqual(postCalls, [
-    {
-      url: "/api/classrooms/c1/assignments",
-      body: {
-        articleId: "article-1",
-        studentIds: ["student-1", "student-2"],
-      },
-    },
-  ]);
 });

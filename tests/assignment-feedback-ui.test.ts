@@ -34,11 +34,10 @@ test("AssignmentFeedbackForm is a client island", () => {
   assert.match(src, /^"use client";/);
 });
 
-test("AssignmentFeedbackForm calls patchJson with the completions endpoint", () => {
+test("AssignmentFeedbackForm calls the completion review endpoint", () => {
   const src = readSrc(FEEDBACK_FORM);
-  assert.match(src, /patchJson/);
-  assert.match(src, /\/api\/assignments\//);
-  assert.match(src, /completions\//);
+  assert.match(src, /endpoints\.reviewCompletion/);
+  assert.match(src, /params: \{ id: assignmentId, studentId \}/);
 });
 
 test("AssignmentFeedbackForm sends feedback in the PATCH body", () => {

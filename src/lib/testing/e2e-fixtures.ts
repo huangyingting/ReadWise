@@ -186,6 +186,8 @@ export async function resetE2eDatabase(): Promise<void> {
     prisma.profile.deleteMany(),
     prisma.account.deleteMany(),
     prisma.session.deleteMany(),
+    prisma.deviceSession.deleteMany(),
+    prisma.deviceAuthCode.deleteMany(),
     prisma.verificationToken.deleteMany(),
     prisma.pendingRegistration.deleteMany(),
     prisma.accountEmailOutbox.deleteMany(),

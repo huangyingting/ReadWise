@@ -24,7 +24,7 @@ test("account admission throttles by IP and a non-reversible email key", async (
   );
 
   await enforceAccountAdmissionRateLimit(
-    new Request("https://readwise.example/api/auth/register"),
+    new Request("https://readwise.example/api/v1/auth/register"),
     " Reader@Example.com ",
   );
 

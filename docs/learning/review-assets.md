@@ -44,7 +44,7 @@ review loop.
   returns `null`.
 - **Idempotent:** converting the same passage again returns the existing card and
   never resets its SRS schedule.
-- **Route:** `POST /api/highlights/{id}/review-card` → `{ cardId, dueAt, created }`.
+- **Route:** `POST /api/v1/highlights/{id}/review-card` → `{ cardId, dueAt, created }`.
 
 ### 2. Aggregate, content-free counts (Progress/Study)
 
@@ -68,8 +68,8 @@ one-sentence "after reading" reflection in the **existing note domain** — the
 - The Today view model exposes a purely additive `reflectionBonus`
   (`available` once reading is complete, plus display `label`) that never feeds
   steps, progress, the CTA, the completion tier, or the session status.
-- **Route:** `POST /api/today/reflection` → `{ ok, highlightId }` (gated by the
-  Today Session feature flag, mirroring the other `/api/today` routes).
+- **Route:** `POST /api/v1/today/reflection` → `{ ok, highlightId }` (gated by the
+  Today Session feature flag, mirroring the other `/api/v1/today` routes).
 
 ## Privacy / safety
 

@@ -1,7 +1,7 @@
 ---
 type: "runbook"
 status: "current"
-last_updated: "2026-11-17"
+last_updated: "2026-12-13"
 description: "Documents subsystem capacity assumptions, limits, observable signals, and scaling levers. Captures current throughput constraints, provider bottlenecks, cache/queue/storage limits, Redis adoption gate, and follow-up gaps."
 ---
 
@@ -86,9 +86,9 @@ Article difficulty is deterministic and does not consume AI quota.
 ### Signals to watch
 
 ```
-GET /api/admin/ai/usage      # ledger summary: count, tokens, cost, fallback rate, cache hits
-GET /api/admin/slo           # ai_availability SLI (objective: 0.90, measured via recordAiCall)
-GET /api/admin/metrics       # ai_call_total{feature, outcome} counter;
+GET /api/v1/admin/ai/usage      # ledger summary: count, tokens, cost, fallback rate, cache hits
+GET /api/v1/admin/slo           # ai_availability SLI (objective: 0.90, measured via recordAiCall)
+GET /api/v1/admin/metrics       # ai_call_total{feature, outcome} counter;
                              # ai_call_duration_ms histogram
 ```
 
@@ -158,13 +158,13 @@ recovery requires manual admin intervention (re-enqueue or delete via
 ### Signals to watch
 
 ```
-GET /api/admin/jobs/stats          # pending / claimed / running / failed / dead-letter counts
-GET /api/admin/metrics             # worker_job_total{outcome} counter;
+GET /api/v1/admin/jobs/stats          # pending / claimed / running / failed / dead-letter counts
+GET /api/v1/admin/metrics             # worker_job_total{outcome} counter;
                                    # worker_job_duration_ms histogram;
                                    # job_queue_event_total{event,type} counter;
                                    # job_lock_age_ms histogram (stale-lock detection);
                                    # job_queue_depth{type,status} gauge
-GET /api/admin/slo                 # worker_processing_latency SLI
+GET /api/v1/admin/slo                 # worker_processing_latency SLI
 ```
 
 Alert conditions:
@@ -217,7 +217,7 @@ one article is idempotent without coupling deletion across articles.
 
 | Limit | Value | Source |
 | --- | --- | --- |
-| Audio cache header | `private, max-age=3600` | `src/app/api/reader/[id]/speech/audio/route.ts` |
+| Audio cache header | `private, max-age=3600` | `src/app/api/v1/articles/[id]/speech/audio/route.ts` |
 | Storage key length | Bounded by SHA-256 + hint prefix | `src/lib/storage/key.ts` |
 | Scraper body cap | 5 MiB (default) | `src/lib/runtime-config/scraper.ts` |
 
@@ -239,7 +239,7 @@ storage growth is driven by TTS audio output.
 
 ```
 GET /api/ready                # checks.providers.storage (degraded = credentials missing)
-GET /api/admin/metrics        # No storage-specific counters today (follow-up § 9)
+GET /api/v1/admin/metrics        # No storage-specific counters today (follow-up § 9)
 ```
 
 Alert conditions:
@@ -283,7 +283,7 @@ providers fall back to generic HTML extraction.
 ### Signals to watch
 
 ```
-GET /api/admin/metrics    # content_ingestion_run_total{outcome} counter;
+GET /api/v1/admin/metrics    # content_ingestion_run_total{outcome} counter;
                           # content_processing_step_total{step, outcome} counter
 ```
 
@@ -335,7 +335,7 @@ quiet hours, timezone.
 ### Signals to watch
 
 ```
-GET /api/admin/metrics        # No dedicated push counter today (follow-up § 9)
+GET /api/v1/admin/metrics        # No dedicated push counter today (follow-up § 9)
 scripts/push-reminders.ts     # Returns { usersWithDue, sent, skipped, suppressed }
 GET /api/ready                # checks.providers.push: configured | unconfigured
 ```
@@ -410,8 +410,8 @@ migration and operational runbooks.
 ### Signals to watch
 
 ```
-GET /api/admin/slo     # All SLIs are ultimately backed by DB queries
-GET /api/admin/metrics # api_request_duration_ms and worker_job_duration_ms
+GET /api/v1/admin/slo     # All SLIs are ultimately backed by DB queries
+GET /api/v1/admin/metrics # api_request_duration_ms and worker_job_duration_ms
                        # histograms include DB time as part of total latency
 ```
 
@@ -472,9 +472,9 @@ state, candidate caps, and in-memory ranking:
 
 | User path | API / page entry | Core function |
 | --- | --- | --- |
-| For You feed | `GET /api/feed` and dashboard feed load | `getPersonalizedFeed` |
-| Browse picks | `GET /api/articles?view=picks` and `/browse?view=picks` | `listScoredPicksPage` |
-| Browse category/all | `GET /api/articles?category=...` and `/browse` | `listCategoryPage` |
+| For You feed | `GET /api/v1/feed` and dashboard feed load | `getPersonalizedFeed` |
+| Browse picks | `GET /api/v1/articles?view=picks` and `/browse?view=picks` | `listScoredPicksPage` |
+| Browse category/all | `GET /api/v1/articles?category=...` and `/browse` | `listCategoryPage` |
 
 Benchmark the core functions first to isolate database access, ranking, and
 cache behavior from HTTP/auth/browser noise. Add HTTP-level load testing only
@@ -549,8 +549,8 @@ Interpretation guide:
 
 Enter Redis design only when all of these are true:
 
-1. PostgreSQL benchmark or production-like traffic shows `GET /api/feed`,
-   `GET /api/articles`, dashboard feed load, or browse feed load with sustained
+1. PostgreSQL benchmark or production-like traffic shows `GET /api/v1/feed`,
+   `GET /api/v1/articles`, dashboard feed load, or browse feed load with sustained
    p95 latency above **800 ms** at the target scale.
 2. Function-level measurements show the listing/recommendation read path is a
    meaningful contributor, not just HTTP/auth/rendering overhead. As a rule of
@@ -669,7 +669,7 @@ beyond a single-tenant pilot.
 | F-7 | Database | AI/job retention helpers are opt-in and not scheduled by the app | Run `pruneOldAiInvocations` and `pruneTerminalJobs` from an approved maintenance job or cron |
 | F-8 | AI | Token-per-feature averages not measured over time | Export `ai_prompt_tokens_total` and `ai_completion_tokens_total` counters per feature |
 | F-9 | Jobs | No queue-depth metric (pending job count) | Add `job_queue_depth{type,status}` gauge to the worker poll cycle |
-| F-10 | Offline | No server-side limit on articles downloadable per user | Consider a per-user cap enforced at `GET /api/reader/[id]/offline` |
+| F-10 | Offline | No server-side limit on articles downloadable per user | Consider a per-user cap enforced at `GET /api/v1/articles/[id]/offline` |
 | F-11 | Listing/feed capacity | No repeatable synthetic benchmark for feed/listing paths | Add a benchmark script guarded by `READWISE_BENCHMARK_DB=1`, measuring `getPersonalizedFeed`, `listScoredPicksPage`, and `listCategoryPage` on SQLite and PostgreSQL |
 
 ---
@@ -677,10 +677,10 @@ beyond a single-tenant pilot.
 ## How to refresh these baselines
 
 1. **Enable the AI ledger**: set `AI_LEDGER_ENABLED=1` in production. Query
-   `GET /api/admin/ai/usage` after 7 days to obtain real token and cost
+   `GET /api/v1/admin/ai/usage` after 7 days to obtain real token and cost
    averages per feature.
 2. **Query job latency**: read `worker_job_duration_ms` histogram buckets from
-   `GET /api/admin/metrics` after the queue has processed ≥ 100 jobs of each
+   `GET /api/v1/admin/metrics` after the queue has processed ≥ 100 jobs of each
    type.
 3. **Measure audio storage**: capture total object bytes for the `speech/` prefix
    from the configured local filesystem or Azure Blob Storage metrics.

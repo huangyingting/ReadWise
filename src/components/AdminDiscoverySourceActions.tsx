@@ -1,6 +1,7 @@
 "use client";
 
-import { postJson } from "@/lib/client-fetch";
+import { endpoints } from "@readwise/contracts";
+import { api } from "@/lib/api-v1/web-client";
 import ConfirmAction from "@/components/ConfirmAction";
 import { Button, type ButtonProps } from "@/components/ui/Button";
 import { useAdminAction } from "@/hooks/useAdminAction";
@@ -38,14 +39,8 @@ const CONFIRM_MESSAGE: Partial<Record<LifecycleActionName, string>> = {
     "Permanently retire this source? RETIRED is terminal — the source can no longer transition.",
 };
 
-function postLifecycleAction(
-  sourceId: string,
-  action: LifecycleActionName,
-): Promise<void> {
-  return postJson<void>(
-    `/api/admin/discovery-sources/${encodeURIComponent(sourceId)}/lifecycle`,
-    { action },
-  );
+async function postLifecycleAction(sourceId: string, action: LifecycleActionName): Promise<void> {
+  await api.call(endpoints.adminApplySourceLifecycle, { params: { id: sourceId }, body: { action } });
 }
 
 /**
@@ -54,7 +49,7 @@ function postLifecycleAction(
  * disable | retire); each is DISABLED when it is not valid from the source's
  * current lifecycle mode. Destructive/unwind actions (rollback/disable/retire)
  * use the shared inline-confirm. Each action POSTs to
- * `/api/admin/discovery-sources/[id]/lifecycle` with `{ action }`, then refreshes
+ * `/api/v1/admin/discovery-sources/[id]/lifecycle` with `{ action }`, then refreshes
  * the page on success. The backend is the source of truth: an illegal transition
  * or a busy source returns 409 and its message is surfaced below the controls.
  */

@@ -1,7 +1,9 @@
 "use client";
 
+import { endpoints } from "@readwise/contracts";
+import { api } from "@/lib/api-v1/web-client";
 import { useState } from "react";
-import { clientErrorMessage, deleteJson } from "@/lib/client-fetch";
+import { clientErrorMessage } from "@/lib/client-fetch";
 import ConfirmAction from "@/components/ConfirmAction";
 
 const CLEAR_MEMORY_ERROR = "Could not clear learning memory";
@@ -10,7 +12,7 @@ const CLEAR_MEMORY_ERROR = "Could not clear learning memory";
  * "Clear learning memory" control (#810).
  *
  * Hard-deletes the user's privacy-safe `LearnerCoachMemory` rows via
- * `DELETE /api/coach-memory`. Underlying `SkillMastery` is untouched, so memory
+ * `DELETE /api/v1/me/coach-memory`. Underlying `SkillMastery` is untouched, so memory
  * simply rebuilds from future activity. Provides confirm, loading, and
  * success/error states via design-system primitives.
  */
@@ -24,7 +26,7 @@ export default function ClearLearningMemory() {
     setError(null);
     setDone(false);
     try {
-      await deleteJson("/api/coach-memory");
+      await api.call(endpoints.clearCoachMemory, {});
       setDone(true);
     } catch (err) {
       setError(clientErrorMessage(err, CLEAR_MEMORY_ERROR));

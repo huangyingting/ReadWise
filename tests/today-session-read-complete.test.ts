@@ -1,5 +1,5 @@
 /**
- * Route tests for POST /api/today/read-complete (#793).
+ * Route tests for POST /api/v1/today/read-complete (#793).
  *
  * The manual Today-only reading fallback updates Today step state ONLY and must
  * never read or mutate ReadingProgress (the mock prisma has no readingProgress
@@ -108,9 +108,9 @@ beforeEach(() => {
 
 async function POST(body: unknown = {}) {
   const { POST: handler } = (await import(
-    "@/app/api/today/read-complete/route"
+    "@/app/api/v1/today/read-complete/route"
   )) as { POST: RouteHandler };
-  return handler(jsonPost("http://localhost/api/today/read-complete", body));
+  return handler(jsonPost("http://localhost/api/v1/today/read-complete", body));
 }
 
 test("returns 401 when unauthenticated", async () => {

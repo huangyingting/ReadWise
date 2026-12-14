@@ -37,8 +37,8 @@ const NO_INLINE_FONT_SIZE = /fontSize|style=\{\{/;
 test("EditAssignmentForm is a client island that PATCHes the assignment endpoint", () => {
   const src = readSrc(EDIT_FORM);
   assert.match(src, /^"use client";/);
-  assert.match(src, /patchJson/);
-  assert.match(src, /`\/api\/assignments\/\$\{encodeURIComponent\(assignmentId\)\}`/);
+  assert.match(src, /endpoints\.updateAssignment/);
+  assert.match(src, /params: \{ id: assignmentId \}/);
 });
 
 test("EditAssignmentForm sends assignment metadata in the PATCH body", () => {

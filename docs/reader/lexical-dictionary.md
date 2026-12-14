@@ -1,7 +1,7 @@
 ---
 type: "design"
 status: "current"
-last_updated: "2026-07-19"
+last_updated: "2026-12-13"
 description: "Documents lexical provider seam, word normalization, dictionary lookup, saved-word persistence, and AI vocabulary panel relationship. Captures current normalization rules, local/free/hybrid providers, lookup route behavior, saved-word SRS integration, and privacy constraints."
 ---
 
@@ -31,7 +31,8 @@ flowchart TD
 | Provider seam | `src/lib/lexical/provider.ts` | `DictionaryProvider` interface, bundled local dictionary adapter, Free Dictionary API adapter, and fallback composition. |
 | Lookup service | `src/lib/lexical/lookup.ts` | Try normalized candidates against the provider; never throw on misses/provider failure. |
 | Saved words | `src/lib/lexical/saved-words.ts` | User-owned study list persistence and read models. |
-| Route | `src/app/api/dictionary/route.ts` | Auth, lookup rate limit, mastery exposure, analytics metadata, frequency tier. |
+| Route | `src/app/api/v1/dictionary/route.ts` | Auth and lookup rate limit; maps the result to the `/api/v1` `DictionaryEntry` contract. |
+| Use cases | `src/lib/vocabulary/learner-words.ts` | `lookupWordForLearner` (mastery exposure, analytics metadata, frequency tier) and `saveWordForLearner`, shared by web and mobile. |
 | Reader UI | `src/components/reader/wordLookup/WordLookup.tsx`, `src/components/reader/wordLookup/*` | Selection controller, dictionary popover, save/unsave state. |
 
 ## Normalization and lemma rules
@@ -98,15 +99,17 @@ Providers log provider/status metadata only, not definitions or selected text.
 
 ## Lookup route behavior
 
-`POST /api/dictionary`:
+`POST /api/v1/dictionary` (the word is sent in the body, never the URL, so it
+stays out of access logs):
 
-1. validates `{ word }`,
+1. validates `{ word }` (trimmed, 1–200 characters),
 2. applies the authenticated user's lookup rate limit,
 3. runs `lookupWord(word)`,
 4. records a best-effort `WordMastery` exposure,
 5. records product analytics metadata `{ found }`, never the word/definition,
 6. adds a frequency tier for the submitted word,
-7. returns the dictionary result JSON.
+7. returns a `DictionaryEntry`: `word`, `found`, `lookedUp`, `phonetic`,
+   `audioUrl`, `meanings`, and `frequencyTier`, with absent values as `null`.
 
 The lookup endpoint is authenticated because it updates learner mastery and
 emits user-scoped analytics.
@@ -132,7 +135,7 @@ SRS scheduling and flashcard grading are documented in
 ## AI vocabulary panel UX and integration
 
 The Reader Words tab (`ArticleVocabulary`) is distinct from selection-based
-dictionary lookup. It calls `POST /api/reader/[id]/vocabulary` lazily on first
+dictionary lookup. It calls `POST /api/v1/articles/[id]/vocabulary` lazily on first
 open and displays AI-generated article vocabulary cards with `word`,
 `explanation`, `example`, saved state, and frequency tier. Save/unsave actions
 reuse the same `SavedWord` persistence routes as dictionary lookup, so Study

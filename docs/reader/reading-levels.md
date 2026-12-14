@@ -54,7 +54,7 @@ flowchart TD
 
 | Data | Scoping |
 | --- | --- |
-| Quiz | Each level has its own question set, generated from that level's text (`POST /api/reader/[id]/quiz?level=`). Attempts record `levelKey` (`/quiz/attempt?level=`). Editing a level's text clears its quiz. |
+| Quiz | Each level has its own question set, generated from that level's text (`POST /api/v1/articles/[id]/quiz?level=`). Attempts record `levelKey` (`/quiz/attempt?level=`). Editing a level's text clears its quiz. |
 | Highlights | Offsets index the level's text; the unique key includes `levelKey`. Reader highlight APIs take `?level=` (GET/POST/PATCH/DELETE); `/notes` links each level highlight back to its level. Rescrapes only re-anchor original-level highlights. |
 | Class prompts and evidence | Prompts and shared evidence store the level they anchor to; the reader paints only the current level's prompts and lists the rest in Notes; replies inherit their prompt's level. |
 | Checks for Understanding | Each check stores the level it was placed in; it pops up only on that level and is listed after the article on others. |
@@ -78,11 +78,11 @@ level unless regenerating. Audits record ids, level, and metrics — never text.
 
 | Method + path | Who |
 | --- | --- |
-| `GET /api/reader/[id]/levels` | Readers of the article (assignment form) |
-| `PUT /api/admin/articles/[id]/levels/[level]` `{ title, text }` | `content.moderate` |
-| `DELETE /api/admin/articles/[id]/levels/[level]` | `content.moderate` |
-| `POST /api/admin/articles/[id]/levels/[level]/generate` `{ replace? }` | `content.moderate` (202, or 503 without AI) |
-| `POST /api/classrooms/[id]/assignments`, `PATCH /api/assignments/[id]` | `lockedLevelKey` (classroom managers) |
+| `GET /api/v1/articles/[id]/levels` | Readers of the article (assignment form) |
+| `PUT /api/v1/admin/articles/[id]/levels/[level]` `{ title, text }` | `content.moderate` |
+| `DELETE /api/v1/admin/articles/[id]/levels/[level]` | `content.moderate` |
+| `POST /api/v1/admin/articles/[id]/levels/[level]/generate` `{ replace? }` | `content.moderate` (202, or 503 without AI) |
+| `POST /api/v1/classrooms/[id]/assignments`, `PATCH /api/v1/assignments/[id]` | `lockedLevelKey` (classroom managers) |
 
 ## Tests
 

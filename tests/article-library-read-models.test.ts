@@ -471,17 +471,10 @@ test("browse facets filter listings by maturity band and reading skill (#1302)",
   assert.match(where, /"skillTag":"cause_effect"/);
 });
 
-test("collection schemas, read models, membership, and commands enforce ownership", async () => {
-  const schemas = await import("@/lib/article-library/collections/schemas");
+test("collection read models, membership, and commands enforce ownership", async () => {
   const readModels = await import("@/lib/article-library/collections/read-models");
   const membership = await import("@/lib/article-library/collections/membership");
   const commands = await import("@/lib/article-library/collections/commands");
-
-  assert.equal(schemas.parseMembershipQuery(new URLSearchParams()).ok, false);
-  assert.deepEqual(schemas.parseMembershipQuery(new URLSearchParams("articleId=a1")), {
-    ok: true,
-    value: { articleId: "a1" },
-  });
 
   assert.deepEqual(await readModels.getUserLists("user-1"), [
     { id: "default-list", name: "Saved", isDefault: true, count: 1 },

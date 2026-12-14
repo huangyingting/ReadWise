@@ -1,4 +1,5 @@
 import { notFound, redirect } from "next/navigation";
+import { buildUrl, endpoints } from "@readwise/contracts";
 import { isReadingLevelKey, readingLevelLabel } from "@/lib/article-levels/levels";
 import Link from "next/link";
 import type { AssignmentCompletionSource } from "@prisma/client";
@@ -355,10 +356,10 @@ function StudentProgressCard({
     format: "csv" | "json",
     filters: SearchParams,
   ): string {
-    const params = new URLSearchParams({ format });
-    if (filters.assignmentId) params.set("assignmentId", filters.assignmentId);
-    if (filters.studentId) params.set("studentId", filters.studentId);
-    return `/api/classrooms/${classroomId}/analytics/export?${params.toString()}`;
+    return buildUrl(endpoints.exportClassroomAnalytics, {
+      params: { id: classroomId },
+      query: { format, assignmentId: filters.assignmentId, studentId: filters.studentId },
+    });
   }
 
   function AnalyticsFilters({

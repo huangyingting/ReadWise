@@ -192,12 +192,12 @@ test("@high-risk admin candidate review: queue, filters, actions, batch + states
   await test.step("stale (409) single review prompts a refetch", async () => {
     await page.goto(listUrl);
     await page.route(
-      "**/api/admin/candidates/*/review",
+      "**/api/v1/admin/candidates/*/review",
       async (route) => {
         await route.fulfill({
           status: 409,
           contentType: "application/json",
-          body: JSON.stringify({ error: "Candidate changed concurrently", reason: "stale", stale: true, status: "QUEUED" }),
+          body: JSON.stringify({ error: "Candidate changed concurrently", code: "stale", details: { status: "QUEUED" } }),
         });
       },
       { times: 1 },
@@ -212,7 +212,7 @@ test("@high-risk admin candidate review: queue, filters, actions, batch + states
   await test.step("partial-batch outcome (mocked 200) surfaces applied/blocked/stale items", async () => {
     await page.goto(listUrl);
     await page.route(
-      "**/api/admin/candidates/review",
+      "**/api/v1/admin/candidates/review",
       async (route) => {
         await route.fulfill({
           status: 200,

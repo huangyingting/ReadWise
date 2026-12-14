@@ -13,10 +13,12 @@
  * `StudentPreviewBanner` replaces the bar while previewing.
  */
 
+import { endpoints } from "@readwise/contracts";
+import { api } from "@/lib/api-v1/web-client";
 import { useState, type SubmitEvent } from "react";
 import Link from "next/link";
 import { Eye, GraduationCap, Plus, X } from "lucide-react";
-import { clientErrorMessage, postJson } from "@/lib/client-fetch";
+import { clientErrorMessage } from "@/lib/client-fetch";
 import { Button, Card, CardBody, Field, IconButton, Input, PanelError, Select, Sheet, buttonVariants } from "@/components/ui";
 import LessonSheet from "./LessonSheet";
 
@@ -42,9 +44,9 @@ function QuickAssignSheet({
     setPending(true);
     setError(null);
     try {
-      await postJson(`/api/classrooms/${encodeURIComponent(classroomId)}/assignments`, {
-        articleId,
-        ...(dueDate ? { dueDate } : {}),
+      await api.call(endpoints.createAssignment, {
+        params: { id: classroomId },
+        body: { articleId, ...(dueDate ? { dueDate } : {}) },
       });
       setAssignedTo(classrooms.find((classroom) => classroom.id === classroomId) ?? null);
     } catch (err) {

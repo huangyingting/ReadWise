@@ -97,7 +97,7 @@ test.describe("visual regression baseline", () => {
 
   test("teacher surface", async ({ readerPage: page }) => {
     const archivedClassroomsWarmup = await page.request.get(
-      "/api/classrooms?archived=true",
+      "/api/v1/classrooms?archived=true",
       { timeout: 120_000 },
     );
     expect(archivedClassroomsWarmup.status()).toBeLessThan(500);

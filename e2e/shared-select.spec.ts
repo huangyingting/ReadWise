@@ -76,7 +76,7 @@ test("reader audio controls support seeking on mobile dark mode", async ({
       status: 200,
       contentType: "application/json",
       body: JSON.stringify({
-        audioUrl: `/api/reader/${TEST_ARTICLE_ID}/speech/audio`,
+        audioUrl: `/api/v1/articles/${TEST_ARTICLE_ID}/speech/audio`,
         mimeType: "audio/mpeg",
         plainText: "Test narration.",
         words: [],

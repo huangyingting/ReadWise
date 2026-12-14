@@ -10,6 +10,7 @@ import {
   sessionHasCapability,
   type AuthResult,
 } from "@/lib/auth/session-core";
+import { bearerToken, resolveDeviceToken } from "@/lib/auth/device-sessions";
 import { NextResponse } from "next/server";
 
 export type { AuthResult };
@@ -21,8 +22,14 @@ function apiError(message: string, status: number): NextResponse {
   return NextResponse.json({ error: message }, { status });
 }
 
-export async function requireSessionApi(): Promise<AuthResult> {
-  const session = await loadSession();
+/**
+ * Requires a signed-in caller. A request carrying `Authorization: Bearer` is
+ * authenticated by its device token only (native clients, ADR-0011); otherwise
+ * the NextAuth session cookie is used.
+ */
+export async function requireSessionApi(req?: Request): Promise<AuthResult> {
+  const token = req ? bearerToken(req) : null;
+  const session = token ? await resolveDeviceToken(token) : await loadSession();
   if (!session) {
     return { error: apiError(UNAUTHORIZED_ERROR, 401) };
   }
@@ -36,8 +43,9 @@ export async function requireSessionApi(): Promise<AuthResult> {
  */
 export async function requireCapabilityApi(
   capability: Capability,
+  req?: Request,
 ): Promise<AuthResult> {
-  const result = await requireSessionApi();
+  const result = await requireSessionApi(req);
   if (result.error) {
     return result;
   }

@@ -24,7 +24,7 @@ test("Account Admission links prefer the configured public application URL", () 
     accountAdmissionSecretLink(
       "/invite",
       "secret/token",
-      "http://readwise:3000/api/admin/invitations",
+      "http://readwise:3000/api/v1/admin/invitations",
     ),
     "https://readwise.example.test/invite/secret%2Ftoken",
   );
@@ -46,7 +46,7 @@ test("Account Admission links use the request origin only when no public URL is 
     accountAdmissionSecretLink(
       "/invite",
       "token",
-      "http://internal:3000/api/admin/invitations",
+      "http://internal:3000/api/v1/admin/invitations",
     ),
     "http://internal:3000/invite/token",
   );

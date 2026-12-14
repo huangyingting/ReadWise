@@ -1,5 +1,7 @@
 "use client";
 
+import { endpoints } from "@readwise/contracts";
+import { api } from "@/lib/api-v1/web-client";
 import { useCallback, useState } from "react";
 
 import { PanelRetryError, PanelSkeleton } from "@/components/admin/panel-states";
@@ -7,19 +9,17 @@ import { Badge, EmptyState, Select } from "@/components/ui";
 import { Button } from "@/components/ui/Button";
 import { Sheet } from "@/components/ui/Sheet";
 import { AdminTableWrap } from "@/components/admin";
-import { getJson } from "@/lib/client-fetch";
 import { formatDateTime } from "@/lib/display-format";
 import {
   classifyAdminFetchError,
   type AdminFetchErrorState,
 } from "@/lib/admin/admin-fetch-state";
 import {
-  crawlRunsEndpoint,
+  CRAWL_HISTORY_UI_LIMIT,
   distinctOutcomes,
   filterByOutcome,
   formatCrawlDuration,
   type CrawlRunHistoryRowView,
-  type CrawlRunsResponse,
 } from "@/lib/admin/sources/crawl-history-ui";
 
 const DASH = "—";
@@ -58,8 +58,8 @@ function loadErrorMessage(error: AdminFetchErrorState): string {
 /**
  * Crawl-run history island (#1153). Renders a "View history" trigger that opens
  * a Sheet and fetches fuller crawl-run history for a provider from
- * `GET /api/admin/sources/[key]/crawl-runs` (the Sources page keeps its inline
- * 3-run summary). Read-only — a plain `getJson` + local state, no mutation.
+ * `GET /api/v1/admin/sources/[key]/crawl-runs` (the Sources page keeps its inline
+ * 3-run summary). Read-only — one `/api/v1` call + local state, no mutation.
  *
  * Every column is privacy-safe (outcome / timestamp / source+mode / duration /
  * counts / controlled error string) — the endpoint returns no URLs, article
@@ -80,7 +80,10 @@ export default function AdminSourceCrawlHistory({
   const loadRuns = useCallback(async () => {
     setLoad({ status: "loading" });
     try {
-      const res = await getJson<CrawlRunsResponse>(crawlRunsEndpoint(providerKey));
+      const res = await api.call(endpoints.adminListCrawlRuns, {
+        params: { key: providerKey },
+        query: { limit: CRAWL_HISTORY_UI_LIMIT },
+      });
       setLoad({ status: "ready", runs: res.runs });
     } catch (err) {
       setLoad({ status: "error", error: classifyAdminFetchError(err) });

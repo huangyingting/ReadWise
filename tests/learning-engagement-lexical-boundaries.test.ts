@@ -280,28 +280,9 @@ test("lexical barrel remains lexical-only and excludes learning/provider interna
   }
 });
 
-test("study schemas module exposes only route validation contracts", async () => {
-  const schemas = await import("@/lib/study/schemas");
-  assert.deepEqual(Object.keys(schemas).sort(), [
-    "GRADES",
-    "flashcardGradeBody",
-    "parseClozeQuery",
-    "parseWordsQuery",
-  ]);
-});
-
-test("vocabulary service/schema modules stay explicit and no bare alias imports remain", async () => {
+test("vocabulary service module stays explicit and no bare alias imports remain", async () => {
   const service = await import("@/lib/vocabulary/service");
   assert.deepEqual(Object.keys(service).sort(), ["getOrCreateArticleVocabulary", "readCachedVocabulary"]);
-
-  const schemas = await import("@/lib/vocabulary/schemas");
-  assert.deepEqual(Object.keys(schemas).sort(), [
-    "eraseSavedWordContextBody",
-    "parseExportQuery",
-    "saveWordBody",
-    "unsaveBatchBody",
-    "unsaveWordBody",
-  ]);
 
   const violations: string[] = [];
   for (const file of [...walkFiles(resolve(ROOT_DIR, "src")), ...walkFiles(resolve(ROOT_DIR, "tests"))]) {

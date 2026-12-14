@@ -1,42 +1,31 @@
 /**
- * Route tests for GET /api/bookmarks/membership.
+ * Route tests for GET /api/v1/articles/{id}/lists (list-picker membership).
  *
  * Validates:
  * - Auth required (401 when unauthenticated)
- * - Requires articleId query param (validation error otherwise)
- * - Returns list membership on success
- * - Returns 404 when article not found
+ * - Returns every list annotated with membership on success
+ * - Returns 404 when the article is not readable
  */
 process.env.LOG_LEVEL = "error";
 
 import { test, before, beforeEach, mock } from "node:test";
 import assert from "node:assert/strict";
-import { getReq, readJson, type RouteHandler } from "./support/route";
+import { getReq, readJson, withParams, type RouteHandler } from "./support/route";
 import { type AuthState, sessionAuthExports } from "./support/auth-mock";
 
 let authState: AuthState = "ok";
-let membershipResult: unknown[] | null = [
-  { id: "list-1", name: "Favorites", isDefault: true, hasArticle: true },
-  { id: "list-2", name: "Read Later", isDefault: false, hasArticle: false },
-];
+let membershipResult: unknown[] | null = null;
+let lastArgs: unknown[] = [];
 
 before(() => {
   mock.module("@/lib/api-auth", {
     namedExports: sessionAuthExports(() => authState),
   });
-
   mock.module("@/lib/article-library", {
     namedExports: {
-      getArticleListMembership: async () => membershipResult,
-    },
-  });
-
-  mock.module("@/lib/article-library/collections/schemas", {
-    namedExports: {
-      parseMembershipQuery: (params: URLSearchParams) => {
-        const articleId = params.get("articleId");
-        if (!articleId) return { ok: false, error: "articleId is required" };
-        return { ok: true, value: { articleId } };
+      getArticleListMembership: async (...args: unknown[]) => {
+        lastArgs = args;
+        return membershipResult;
       },
     },
   });
@@ -52,31 +41,32 @@ beforeEach(() => {
 
 let GET: RouteHandler;
 before(async () => {
-  const mod = await import("@/app/api/bookmarks/membership/route");
+  const mod = await import("@/app/api/v1/articles/[id]/lists/route");
   GET = mod.GET as unknown as RouteHandler;
 });
 
-test("GET /api/bookmarks/membership returns 401 when unauthenticated", async () => {
+const request = () => getReq("http://test/api/v1/articles/a1/lists");
+
+test("GET membership returns 401 when unauthenticated", async () => {
   authState = "unauth";
-  const res = await GET(getReq("http://test/api/bookmarks/membership?articleId=a1"));
-  assert.equal(res.status, 401);
+  assert.equal((await GET(request(), withParams({ id: "a1" }))).status, 401);
 });
 
-test("GET /api/bookmarks/membership returns validation error without articleId", async () => {
-  const res = await GET(getReq("http://test/api/bookmarks/membership"));
-  assert.equal(res.status, 400);
-});
-
-test("GET /api/bookmarks/membership returns lists for valid request", async () => {
-  const res = await GET(getReq("http://test/api/bookmarks/membership?articleId=a1"));
+test("GET membership returns each list with whether it holds the article", async () => {
+  const res = await GET(request(), withParams({ id: "a1" }));
   assert.equal(res.status, 200);
-  const body = await readJson<{ lists: unknown[] }>(res);
-  assert.ok(Array.isArray(body.lists));
-  assert.equal(body.lists.length, 2);
+  const body = await readJson<{ lists: Array<{ id: string; hasArticle: boolean }> }>(res);
+  assert.deepEqual(
+    body.lists.map((list) => [list.id, list.hasArticle]),
+    [
+      ["list-1", true],
+      ["list-2", false],
+    ],
+  );
+  assert.equal(lastArgs[1], "a1");
 });
 
-test("GET /api/bookmarks/membership returns 404 when article not found", async () => {
+test("GET membership returns 404 when the article is not readable", async () => {
   membershipResult = null;
-  const res = await GET(getReq("http://test/api/bookmarks/membership?articleId=missing"));
-  assert.equal(res.status, 404);
+  assert.equal((await GET(request(), withParams({ id: "missing" }))).status, 404);
 });

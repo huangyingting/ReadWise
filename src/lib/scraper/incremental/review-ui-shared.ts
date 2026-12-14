@@ -4,6 +4,8 @@
  *
  * Kept free of the component graph so pure Node tests can import it.
  */
+import { ApiError } from "@readwise/contracts";
+import { clientErrorMessage } from "@/lib/client-fetch";
 
 /** The shared `Badge` tone union. Mirrors `BadgeProps["variant"]`. */
 export type BadgeVariant = "neutral" | "primary" | "success" | "warning" | "danger";
@@ -19,6 +21,20 @@ export function errorBodyReason(body: unknown): { reason?: string; detail?: stri
     };
   }
   return {};
+}
+
+/**
+ * A caught mutation error as `{ status, body, message }`, where `body` carries
+ * the machine-readable `reason` (the v1 error `code`) plus its `details`.
+ */
+export function mutationErrorParts(
+  err: unknown,
+  fallback: string,
+): { status: number | null; body: unknown; message: string } {
+  if (err instanceof ApiError) {
+    return { status: err.status, body: { reason: err.code, ...err.details }, message: err.message };
+  }
+  return { status: null, body: null, message: clientErrorMessage(err, fallback) };
 }
 
 /** Badge tone + label per canonical-conflict status. */

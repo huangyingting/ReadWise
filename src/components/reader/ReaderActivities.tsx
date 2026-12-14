@@ -6,7 +6,7 @@
  * an educator previews the student view — from their own assignment
  * (responses are then kept locally and never saved).
  *
- *  - ReaderActivitiesProvider loads `/api/reader/[id]/activities` once.
+ *  - ReaderActivitiesProvider loads `/api/v1/articles/{id}/activities` once.
  *  - ReaderPollCards renders "Before you read" polls above the prose.
  *  - ReaderCheckpoints unlocks each check when the reader passes its section,
  *    shows it as a dismissible checkpoint card, and lists every check after
@@ -15,9 +15,11 @@
  * Optional: a failed load renders nothing.
  */
 
+import { endpoints } from "@readwise/contracts";
+import { api } from "@/lib/api-v1/web-client";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { CheckCircle2, ListChecks, Vote, X, XCircle } from "lucide-react";
-import { clientErrorMessage, getJson, postJson } from "@/lib/client-fetch";
+import { clientErrorMessage } from "@/lib/client-fetch";
 import { Badge, Button, Card, CardBody, IconButton, PanelError } from "@/components/ui";
 import { getObservedBlocks } from "./useCurrentReadingBlock";
 import { useReaderLevel } from "./ReaderLevelContext";
@@ -72,8 +74,9 @@ export function ReaderActivitiesProvider({
 
   useEffect(() => {
     let active = true;
-    getJson<ActivitiesPayload>(`/api/reader/${encodeURIComponent(articleId)}/activities${preview ? "?preview=1" : ""}`)
-      .then((payload) => {
+    api
+      .call(endpoints.getArticleActivities, { params: { id: articleId }, query: { preview: preview ? "1" : undefined } })
+      .then((payload: ActivitiesPayload) => {
         if (active) setData(payload);
       })
       .catch(() => {
@@ -95,10 +98,7 @@ export function ReaderActivitiesProvider({
         }));
         return;
       }
-      const result = await postJson<{ myVote: number; distribution: number[] }>(
-        `/api/assignment-polls/${encodeURIComponent(pollId)}/vote`,
-        { optionIndex },
-      );
+      const result = await api.call(endpoints.votePoll, { params: { id: pollId }, body: { optionIndex } });
       setData((current) => ({
         ...current,
         polls: current.polls.map((poll) => (poll.id === pollId ? { ...poll, ...result } : poll)),
@@ -120,10 +120,10 @@ export function ReaderActivitiesProvider({
         }));
         return;
       }
-      const { result } = await postJson<{ result: CheckResult }>(
-        `/api/assignment-checks/${encodeURIComponent(checkId)}/answer`,
-        { selectedIndex },
-      );
+      const { result }: { result: CheckResult } = await api.call(endpoints.answerCheck, {
+        params: { id: checkId },
+        body: { selectedIndex },
+      });
       setData((current) => ({
         ...current,
         checks: current.checks.map((check) => (check.id === checkId ? { ...check, result } : check)),

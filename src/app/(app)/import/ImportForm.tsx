@@ -1,8 +1,10 @@
 "use client";
 
+import { endpoints } from "@readwise/contracts";
+import { api } from "@/lib/api-v1/web-client";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { clientErrorMessage, postJson } from "@/lib/client-fetch";
+import { clientErrorMessage } from "@/lib/client-fetch";
 import { Card, CardBody } from "@/components/ui";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
@@ -70,10 +72,9 @@ export default function ImportForm() {
     setLoading(true);
 
     try {
-      const data = await postJson<ImportResponse>(
-        "/api/articles/import",
-        createImportBody(mode, url, title, text),
-      );
+      const data: ImportResponse = await api.call(endpoints.importArticle, {
+        body: createImportBody(mode, url, title, text),
+      });
       const readerPath = `/reader/${data.id}`;
 
       if (data.duplicate) {

@@ -3,7 +3,7 @@
  *
  * Validates:
  * - Returns the VAPID public key when push is configured
- * - Returns 503 when push is not configured
+ * - Returns `configured: false` when push is not configured
  * - No auth required (public endpoint)
  */
 process.env.LOG_LEVEL = "error";
@@ -28,7 +28,7 @@ beforeEach(() => {
 
 let GET: RouteHandler;
 before(async () => {
-  const mod = await import("@/app/api/push/vapid-public-key/route");
+  const mod = await import("@/app/api/v1/push/vapid-public-key/route");
   GET = mod.GET as unknown as RouteHandler;
 });
 
@@ -40,10 +40,10 @@ test("GET /api/push/vapid-public-key returns key when configured", async () => {
   assert.equal(body.publicKey, "BNhUq3-dummy-vapid-public-key-for-testing");
 });
 
-test("GET /api/push/vapid-public-key returns 503 when not configured", async () => {
+test("GET /api/v1/push/vapid-public-key reports configured:false when push is off", async () => {
   vapidKey = null;
   const res = await GET(getReq("http://test/api/push/vapid-public-key"));
-  assert.equal(res.status, 503);
+  assert.equal(res.status, 200);
   const body = await readJson<{ configured: boolean }>(res);
   assert.equal(body.configured, false);
 });

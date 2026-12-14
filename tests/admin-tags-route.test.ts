@@ -1,5 +1,5 @@
 /**
- * Route tests for admin tag management: PATCH and DELETE /api/admin/tags/[id]
+ * Route tests for admin tag management: PATCH and DELETE /api/v1/admin/tags/[id]
  * (issue #1001 batch 1).
  *
  * Covers: auth/capability (tagsManage), rename success/conflict/not-found,
@@ -37,7 +37,7 @@ let deleteCallArgs: { id: string } | null = null;
 let auditCalls: Array<Record<string, unknown>> = [];
 let cacheRevalidated = false;
 
-const TAG_URL = "http://test/api/admin/tags/tag-1";
+const TAG_URL = "http://test/api/v1/admin/tags/tag-1";
 
 // ---------------------------------------------------------------------------
 // Module mocks
@@ -141,17 +141,17 @@ beforeEach(() => {
 // ---------------------------------------------------------------------------
 
 async function loadPatch(): Promise<RouteHandler> {
-  const { PATCH } = (await import("@/app/api/admin/tags/[id]/route")) as { PATCH: RouteHandler };
+  const { PATCH } = (await import("@/app/api/v1/admin/tags/[id]/route")) as { PATCH: RouteHandler };
   return PATCH;
 }
 
 async function loadDelete(): Promise<RouteHandler> {
-  const { DELETE } = (await import("@/app/api/admin/tags/[id]/route")) as { DELETE: RouteHandler };
+  const { DELETE } = (await import("@/app/api/v1/admin/tags/[id]/route")) as { DELETE: RouteHandler };
   return DELETE;
 }
 
 // ---------------------------------------------------------------------------
-// PATCH /api/admin/tags/[id] — rename
+// PATCH /api/v1/admin/tags/[id] — rename
 // ---------------------------------------------------------------------------
 
 test("PATCH /admin/tags/[id] returns 401 for unauthenticated", async () => {
@@ -211,7 +211,7 @@ test("PATCH /admin/tags/[id] returns 404 when tag not found", async () => {
 });
 
 // ---------------------------------------------------------------------------
-// DELETE /api/admin/tags/[id]
+// DELETE /api/v1/admin/tags/[id]
 // ---------------------------------------------------------------------------
 
 test("DELETE /admin/tags/[id] returns 401 for unauthenticated", async () => {

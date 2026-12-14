@@ -1,14 +1,12 @@
 "use client";
 
+import { endpoints } from "@readwise/contracts";
+import { api } from "@/lib/api-v1/web-client";
 import { useState } from "react";
-import { deleteJson, postJson } from "@/lib/client-fetch";
 import ConfirmAction from "@/components/ConfirmAction";
 import { useAdminAction } from "@/hooks/useAdminAction";
 
 type ArticleAction = "rebuild" | "delete";
-type RebuildResponse = {
-  cleared?: Record<string, number>;
-};
 
 const REBUILD_COMPLETE_MESSAGE =
   "Rebuild queued — cleared %d cached item(s); AI content will regenerate on next read.";
@@ -41,9 +39,7 @@ export default function AdminArticleActions({
   async function runRebuild() {
     setMessage(null);
     await run("rebuild", async () => {
-      const data = await postJson<RebuildResponse>(
-        `/api/admin/articles/${articleId}/rebuild`,
-      );
+      const data = await api.call(endpoints.adminRebuildArticle, { params: { id: articleId } });
       setMessage(rebuildCompleteMessage(countClearedItems(data.cleared)));
     });
   }
@@ -51,7 +47,7 @@ export default function AdminArticleActions({
   async function runDelete() {
     setMessage(null);
     await run("delete", async () => {
-      await deleteJson(`/api/admin/articles/${articleId}`);
+      await api.call(endpoints.adminDeleteArticle, { params: { id: articleId } });
       if (redirectOnDelete) {
         router.push(redirectOnDelete);
       }

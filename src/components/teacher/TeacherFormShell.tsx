@@ -6,7 +6,7 @@ import type { FormEvent, ReactNode } from "react";
  * Shared mutation hook and form shell for teacher action forms (RW-061).
  *
  * All four teacher *Form.tsx components share the same mutation + layout
- * pattern: `useMutation` for state, `postJson` for the API call,
+ * pattern: `useMutation` for state, `api.call` for the API call,
  * `Field/Input/Button` primitives, and a `<form>` wrapper with a submit
  * button row. This module extracts that repeated structure so each form
  * only needs to declare its own fields and submission logic.

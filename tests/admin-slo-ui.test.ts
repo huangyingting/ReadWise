@@ -1,13 +1,13 @@
 /**
  * Unit tests for the admin SLO dashboard UI wiring (#1187).
  *
- * `GET /api/admin/slo` already returned a catalog + evaluated report. These
- * tests lock the client-safe endpoint/helpers and source-level dashboard island
- * wiring without jsdom.
+ * `GET /api/v1/admin/slo` returns a catalog + evaluated report. These tests
+ * lock the client-safe helpers and source-level dashboard island wiring
+ * without jsdom.
  */
 process.env.LOG_LEVEL = "error";
 
-import { before, beforeEach, mock, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve, join } from "node:path";
@@ -18,8 +18,8 @@ import {
   formatSloPercent,
   sliCatalogByKey,
   sloStatusBadgeVariant,
-  sloStatusEndpoint,
 } from "@/lib/admin/security/slo-ui";
+import { buildUrl, endpoints } from "@readwise/contracts";
 
 const WORKTREE = resolve(import.meta.dirname, "..");
 
@@ -27,28 +27,9 @@ function readSrc(relPath: string): string {
   return readFileSync(join(WORKTREE, relPath), "utf8");
 }
 
-type GetCall = { url: string };
-let getCalls: GetCall[] = [];
-let clientFetch: typeof import("@/lib/client-fetch");
-
-before(async () => {
-  mock.module("@/lib/client-fetch", {
-    namedExports: {
-      getJson: async (url: string) => {
-        getCalls.push({ url });
-        return { catalog: [], report: { total: 0, ok: 0, breaching: 0, noData: 0, slis: [] } };
-      },
-    },
-  });
-  clientFetch = await import("@/lib/client-fetch");
-});
-
-beforeEach(() => {
-  getCalls = [];
-});
-
-test("sloStatusEndpoint targets the existing admin SLO route", () => {
-  assert.equal(sloStatusEndpoint(), "/api/admin/slo");
+test("the SLO endpoint is the security-gated admin SLO route", () => {
+  assert.equal(buildUrl(endpoints.adminGetSlo, {}), "/api/v1/admin/slo");
+  assert.equal(endpoints.adminGetSlo.capability, "security.view");
 });
 
 test("SLO display helpers map statuses, values, objectives, and thresholds", () => {
@@ -84,23 +65,16 @@ test("sliCatalogByKey indexes catalog entries by key", () => {
       description: "Auth endpoint availability",
       category: "interactive",
       objective: 0.995,
-      measurement: { metric: "api", kind: "availability", routePrefix: "/api/auth" },
+      measurement: { metric: "api", kind: "availability", routePrefix: "/api/v1/auth" },
     },
   ]);
   assert.equal(catalog.sign_in?.description, "Auth endpoint availability");
 });
 
-test("getJson fetches the SLO snapshot from the exact endpoint", async () => {
-  await clientFetch.getJson(sloStatusEndpoint());
-  assert.equal(getCalls.length, 1);
-  assert.equal(getCalls[0]?.url, "/api/admin/slo");
-});
-
 test("AdminSloDashboardPanel is a client island with loading/empty/error/table states", () => {
   const src = readSrc("src/components/admin/security/AdminSloDashboardPanel.tsx");
   assert.ok(src.includes('"use client"'), "must be a client component");
-  assert.ok(src.includes("getJson"), "loads via getJson");
-  assert.ok(src.includes("sloStatusEndpoint"), "builds URL from pure helper");
+  assert.ok(src.includes("api.call(endpoints.adminGetSlo"), "loads via the v1 client");
   assert.ok(src.includes("classifyAdminFetchError"), "classifies fetch errors");
   assert.ok(src.includes("PanelSkeleton"), "renders loading state");
   assert.ok(src.includes("PanelErrorState"), "renders error/denied state");

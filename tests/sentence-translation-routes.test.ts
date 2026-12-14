@@ -68,7 +68,7 @@ function ctx(id = "a1") {
 
 async function postTranslate(body: unknown, id?: string): Promise<Response> {
   const { POST } = (await import(
-    "@/app/api/reader/[id]/translate-sentence/route"
+    "@/app/api/v1/articles/[id]/sentence-translation/route"
   )) as { POST: RouteHandler };
   return POST(jsonReq(body), ctx(id));
 }

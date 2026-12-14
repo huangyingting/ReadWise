@@ -1,4 +1,5 @@
 import { requireSession } from "@/lib/session";
+import { nextCursor } from "@/lib/api-v1/cursor";
 import {
   BROWSE_PAGE_SIZE,
   listCategoryPage,
@@ -156,8 +157,7 @@ export default async function BrowsePage({
         activeView={activeView}
         initialArticles={listingArticles}
         initialProgress={progress}
-        initialHasMore={hasMore}
-        initialOffset={listingArticles.length}
+        initialCursor={nextCursor(hasMore, listingArticles.length)}
         heading={heading}
         initialSavedIds={[...bookmarkedIds]}
         initialLevel={urlLevel}

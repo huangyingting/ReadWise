@@ -1,8 +1,9 @@
 "use client";
 
+import { endpoints } from "@readwise/contracts";
+import { api } from "@/lib/api-v1/web-client";
 import { useState, useRef, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
-import { postJson } from "@/lib/client-fetch";
 import { ENGLISH_LEVELS, type EnglishLevel } from "@/lib/option-registries";
 import {
   getPlacementQuestions,
@@ -187,12 +188,8 @@ export function useOnboardingWizard(
 
   const handleFinish = useCallback(() => {
     run(async () => {
-      await postJson("/api/onboarding", {
-        ageRange,
-        gender,
-        englishLevel,
-        topics,
-      });
+      if (!isEnglishLevel(englishLevel)) throw new Error("Please choose your English level.");
+      await api.call(endpoints.completeOnboarding, { body: { ageRange, gender, englishLevel, topics } });
       router.push("/welcome");
       router.refresh();
     });

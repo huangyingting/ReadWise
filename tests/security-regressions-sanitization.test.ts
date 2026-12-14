@@ -117,12 +117,6 @@ before(() => {
       SYSTEM_ARTICLE_CONTEXT: { role: "System" },
       ARTICLE_STATUSES: [],
       PUBLIC_ARTICLE_CREATE_FIELDS: {},
-      buildArticleListResponse: async (_userId: string, articles: unknown[]) => ({
-        articles,
-        progress: {},
-        hasMore: false,
-        offset: articles.length,
-      }),
     },
   });
 
@@ -266,7 +260,7 @@ describe("offline article payload sanitization", () => {
         '<a href="javascript:alert(3)" onclick="alert(4)">bad</a><script>alert(5)</script>',
       publishedAt: new Date("2026-01-01T00:00:00.000Z"),
     });
-    const { GET } = (await import("@/app/api/reader/[id]/offline/route")) as { GET: RouteHandler };
+    const { GET } = (await import("@/app/api/v1/articles/[id]/offline/route")) as { GET: RouteHandler };
 
     const res = await GET(new Request("http://test/api/reader/private-article/offline"), ctx("private-article"));
 
@@ -274,6 +268,27 @@ describe("offline article payload sanitization", () => {
     const body = await res.json();
     assert.match(body.sanitizedHtml, /Safe text/);
     assert.doesNotMatch(body.sanitizedHtml, OFFLINE_XSS_PATTERN);
+  });
+
+  test("the version check matches the payload version and carries no content", async () => {
+    viewableArticle = buildArticle({
+      id: "private-article",
+      ownerId: "user-1",
+      title: "Private",
+      content: "<p>Private body text</p>",
+      publishedAt: new Date("2026-01-01T00:00:00.000Z"),
+    });
+    const offline = (await import("@/app/api/v1/articles/[id]/offline/route")) as { GET: RouteHandler };
+    const version = (await import("@/app/api/v1/articles/[id]/offline/version/route")) as { GET: RouteHandler };
+
+    const payload = await (await offline.GET(new Request("http://test/offline"), ctx("private-article"))).json();
+    const res = await version.GET(new Request("http://test/offline/version"), ctx("private-article"));
+
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.deepEqual(Object.keys(body).sort(), ["contentHash", "id", "updatedAt", "version"]);
+    assert.equal(body.version, payload.version);
+    assert.doesNotMatch(JSON.stringify(body), /Private body text/);
   });
 });
 
@@ -284,7 +299,7 @@ describe("offline article payload sanitization", () => {
 describe("URL import SSRF protection", () => {
   test("rejects unsafe URLs before scraping or creating rows", async () => {
     assertSafeThrows = true;
-    const { POST } = (await import("@/app/api/articles/import/route")) as { POST: RouteHandler };
+    const { POST } = (await import("@/app/api/v1/imports/route")) as { POST: RouteHandler };
 
     const res = await POST(jsonReq({ url: "http://169.254.169.254/latest/meta-data" }));
 
@@ -301,7 +316,7 @@ describe("URL import SSRF protection", () => {
 
 describe("text import content sanitization", () => {
   test("stores sanitized private content owned by the caller", async () => {
-    const { POST } = (await import("@/app/api/articles/import/route")) as { POST: RouteHandler };
+    const { POST } = (await import("@/app/api/v1/imports/route")) as { POST: RouteHandler };
 
     const res = await POST(
       jsonReq({

@@ -16,6 +16,11 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
+/** A `/api/v1/dictionary` contract entry. */
+function entry(word: string) {
+  return { word, found: true, lookedUp: null, phonetic: null, audioUrl: null, meanings: [], frequencyTier: null };
+}
+
 function jsonResponse(data: unknown, status = 200): Response {
   return new Response(JSON.stringify(data), {
     status,
@@ -67,7 +72,7 @@ describe("useDictionaryLookup race guards", () => {
     const p2 = hook.runLookup("banana");
 
     // Resolve second (newer) first
-    d2.resolve(jsonResponse({ word: "banana", found: true, meanings: [] }));
+    d2.resolve(jsonResponse(entry("banana")));
     await flushAsyncWork();
     await p2;
 
@@ -76,7 +81,7 @@ describe("useDictionaryLookup race guards", () => {
     assert.equal(hook.loading, false);
 
     // Now resolve first (stale) — must NOT overwrite
-    d1.resolve(jsonResponse({ word: "apple", found: true, meanings: [] }));
+    d1.resolve(jsonResponse(entry("apple")));
     await flushAsyncWork();
     await p1;
 
@@ -104,7 +109,7 @@ describe("useDictionaryLookup race guards", () => {
     const p2 = hook.runLookup("banana");
 
     // Resolve second successfully
-    d2.resolve(jsonResponse({ word: "banana", found: true, meanings: [] }));
+    d2.resolve(jsonResponse(entry("banana")));
     await flushAsyncWork();
     await p2;
 
@@ -144,7 +149,7 @@ describe("useDictionaryLookup race guards", () => {
     assert.equal(hook.loading, true);
 
     // Stale resolves while newer is still pending
-    d1.resolve(jsonResponse({ word: "apple", found: true, meanings: [] }));
+    d1.resolve(jsonResponse(entry("apple")));
     await flushAsyncWork();
     await p1;
 
@@ -152,7 +157,7 @@ describe("useDictionaryLookup race guards", () => {
     assert.equal(hook.loading, true, "loading must remain true while newer request is pending");
 
     // Now resolve newer
-    d2.resolve(jsonResponse({ word: "banana", found: true, meanings: [] }));
+    d2.resolve(jsonResponse(entry("banana")));
     await flushAsyncWork();
 
     hook = useRenderDictionaryHook(useDictionaryLookup);
@@ -178,7 +183,7 @@ describe("useDictionaryLookup race guards", () => {
     assert.equal(hook.result, null);
 
     // Late resolve must not repopulate state
-    d1.resolve(jsonResponse({ word: "apple", found: true, meanings: [] }));
+    d1.resolve(jsonResponse(entry("apple")));
     await flushAsyncWork();
     await p1;
 
@@ -188,13 +193,13 @@ describe("useDictionaryLookup race guards", () => {
     assert.equal(hook.dictError, null);
   });
 
-  test("request payload and endpoint remain unchanged", async () => {
+  test("lookups post the word to the v1 dictionary endpoint", async () => {
     let capturedUrl = "";
     let capturedBody = "";
     globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
       capturedUrl = String(url);
       capturedBody = init?.body as string;
-      return jsonResponse({ word: "test", found: true, meanings: [] });
+      return jsonResponse(entry("test"));
     }) as typeof fetch;
 
     const { useDictionaryLookup } = await import(
@@ -204,8 +209,24 @@ describe("useDictionaryLookup race guards", () => {
     const hook = useRenderDictionaryHook(useDictionaryLookup);
     await hook.runLookup("ephemeral");
 
-    assert.equal(capturedUrl, "/api/dictionary");
+    assert.equal(capturedUrl, "/api/v1/dictionary");
     assert.deepEqual(JSON.parse(capturedBody), { word: "ephemeral" });
+  });
+
+  test("a failed current lookup shows the error and clears loading", async () => {
+    globalThis.fetch = (async () => jsonResponse({ error: "Too many lookups" }, 429)) as typeof fetch;
+
+    const { useDictionaryLookup } = await import(
+      "@/components/reader/wordLookup/useDictionaryLookup"
+    );
+
+    let hook = useRenderDictionaryHook(useDictionaryLookup);
+    await hook.runLookup("ephemeral");
+
+    hook = useRenderDictionaryHook(useDictionaryLookup);
+    assert.equal(hook.dictError, "Could not look up this word. Please try again.");
+    assert.equal(hook.result, null);
+    assert.equal(hook.loading, false);
   });
 });
 
@@ -365,7 +386,7 @@ describe("useGrammarExplanation race guards", () => {
     const hook = useRenderGrammarHook(useGrammarExplanation, "article-42", (p) => `The ${p} is here.`);
     await hook.runGrammarExplain("paradigm");
 
-    assert.equal(capturedUrl, "/api/reader/article-42/grammar");
+    assert.equal(capturedUrl, "/api/v1/articles/article-42/grammar");
     assert.deepEqual(JSON.parse(capturedBody), {
       phrase: "paradigm",
       contextSentence: "The paradigm is here.",

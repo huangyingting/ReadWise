@@ -2,7 +2,7 @@
 type: "design"
 status: "current"
 last_updated: "2026-11-19"
-description: "Learning/Engagement gamification read model: GET /api/gamification/summary combines streaks, daily-goal progress, last-seven-day activity, shields, and due flashcards from DailyActivity and SRS without duplicating private content."
+description: "Learning/Engagement gamification read model: GET /api/v1/stats combines streaks, daily-goal progress, last-seven-day activity, shields, and due flashcards from DailyActivity and SRS without duplicating private content."
 ---
 
 # Gamification summary, streaks, and dashboard widgets
@@ -25,7 +25,7 @@ flowchart LR
 
 | Area | Code | Purpose |
 | --- | --- | --- |
-| Summary route | `src/app/api/gamification/summary/route.ts` | Single authenticated endpoint for dashboard gamification widgets. |
+| Summary route | `src/app/api/v1/stats/route.ts` | Single authenticated endpoint for dashboard gamification widgets. |
 | Streaks | `src/lib/engagement/streak.ts` | Current/longest streak, daily goal, last seven days, shield count. |
 | Daily activity | `src/lib/engagement/activity.ts` | Local-day distinct article counts and shield earn/spend side effects. |
 | Flashcard due count | `src/lib/learning/flashcards.ts` | SRS due-count summary for study prompt widgets. |
@@ -34,7 +34,7 @@ flowchart LR
 
 ## API contract
 
-`GET /api/gamification/summary` requires an authenticated session and returns:
+`GET /api/v1/stats` requires an authenticated session and returns:
 
 | Field | Meaning |
 | --- | --- |

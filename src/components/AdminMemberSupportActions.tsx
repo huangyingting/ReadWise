@@ -1,14 +1,19 @@
 "use client";
 
+import { endpoints } from "@readwise/contracts";
+import { api } from "@/lib/api-v1/web-client";
 import { useState } from "react";
-import { postJson } from "@/lib/client-fetch";
 import { Button } from "@/components/ui/Button";
 import ConfirmAction from "@/components/ConfirmAction";
 import { useAdminAction } from "@/hooks/useAdminAction";
 
 type BusyAction = "revoke" | "export" | "repair" | "resend";
 type SupportAction = "revoke_sessions" | "export" | "repair" | "resend_help";
-type SupportResponse = Record<string, unknown>;
+type SupportResponse = Awaited<ReturnType<typeof postSupport>>;
+
+function postSupport(memberId: string, action: SupportAction) {
+  return api.call(endpoints.adminMemberSupport, { params: { id: memberId }, body: { action } });
+}
 
 function downloadMemberExport(memberId: string, data: unknown): void {
   const blob = new Blob([JSON.stringify(data, null, 2)], {
@@ -25,7 +30,7 @@ function downloadMemberExport(memberId: string, data: unknown): void {
 /**
  * Client controls for the admin member-support actions (RW-053): revoke all
  * sessions, export the member's data, trigger an enrichment repair, and resend
- * sign-in help. Each POSTs to `/api/admin/members/[id]/support`; destructive
+ * sign-in help. Each POSTs to `/api/v1/admin/members/[id]/support`; destructive
  * actions use the inline confirm pattern. Disabled when acting on yourself
  * where it would be unsafe (session revoke).
  */
@@ -49,10 +54,7 @@ export default function AdminMemberSupportActions({
     await run(
       busyKey,
       async () => {
-        result = await postJson<SupportResponse>(
-          `/api/admin/members/${memberId}/support`,
-          { action },
-        );
+        result = await postSupport(memberId, action);
       },
       { skipRefresh, errorFallback: "Action failed" },
     );
@@ -61,14 +63,14 @@ export default function AdminMemberSupportActions({
 
   async function revoke() {
     const data = await postSupportAction("revoke_sessions", "revoke");
-    if (data) {
-      setMessage(`Revoked ${data.revoked ?? 0} session(s).`);
+    if (data?.action === "revoke_sessions") {
+      setMessage(`Revoked ${data.revoked} session(s).`);
     }
   }
 
   async function exportData() {
     const data = await postSupportAction("export", "export", true);
-    if (data?.data) {
+    if (data?.action === "export" && data.data) {
       downloadMemberExport(memberId, data.data);
       setMessage("Export downloaded.");
     }
@@ -76,16 +78,14 @@ export default function AdminMemberSupportActions({
 
   async function repair() {
     const data = await postSupportAction("repair", "repair");
-    if (data) {
-      setMessage(
-        `Repair queued: ${data.enqueued ?? 0} job(s) across ${data.articleCount ?? 0} article(s).`,
-      );
+    if (data?.action === "repair") {
+      setMessage(`Repair queued: ${data.enqueued} job(s) across ${data.articleCount} article(s).`);
     }
   }
 
   async function resend() {
     const data = await postSupportAction("resend_help", "resend", true);
-    if (data) {
+    if (data?.action === "resend_help") {
       setMessage(
         data.delivered
           ? "Sign-in help sent."

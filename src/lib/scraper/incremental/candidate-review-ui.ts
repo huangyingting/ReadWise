@@ -10,14 +10,13 @@
  * surface. Every value here is a sanitized id, status, count, timestamp, or reason
  * CATEGORY — never a URL, body, secret, or article content.
  */
-import { ApiResponseError, clientErrorMessage } from "@/lib/client-fetch";
 import type {
   CandidateReviewAction,
   CandidateReviewIllegalReason,
   CandidateReviewNoopReason,
 } from "@/lib/scraper/incremental/candidate-review-policy";
 import { REASON_REQUIRED_ACTIONS } from "@/lib/scraper/incremental/candidate-review-policy";
-import { errorBodyReason, type BadgeVariant } from "./review-ui-shared";
+import { errorBodyReason, mutationErrorParts, type BadgeVariant } from "./review-ui-shared";
 
 // Re-exported so the client components have a single import surface.
 export type { CandidateReviewAction } from "@/lib/scraper/incremental/candidate-review-policy";
@@ -242,11 +241,8 @@ export function reviewMutationErrorFrom(
 
 /** Classifies a caught single-action error into a {@link ReviewMutationError}. */
 export function classifyReviewMutationError(err: unknown): ReviewMutationError {
-  if (err instanceof ApiResponseError) {
-    return reviewMutationErrorFrom(err.status, err.cause, err.message);
-  }
-  const message = clientErrorMessage(err, "Review action failed.");
-  return reviewMutationErrorFrom(null, null, message);
+  const { status, body, message } = mutationErrorParts(err, "Review action failed.");
+  return reviewMutationErrorFrom(status, body, message);
 }
 
 // ---------------------------------------------------------------------------

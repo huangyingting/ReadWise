@@ -29,6 +29,19 @@ process.env.LOG_LEVEL = "error";
 import { test, before, beforeEach, mock } from "node:test";
 import assert from "node:assert/strict";
 import { type RouteHandler, readerSession, withParams, getReq, jsonPost, jsonPatch, deleteReq } from "./support/route";
+import {
+  assignmentDetail,
+  assignmentRow,
+  classroomAnalytics,
+  classroomRow,
+  completionRow,
+} from "./support/classroom-fixtures";
+
+// Mocked domain results are completed into contract-shaped rows at the mock
+// boundary, so each test only states the fields it cares about.
+const withClassroom = (row: Record<string, unknown> | null) => (row ? classroomRow(row) : null);
+const withAssignment = <T extends { ok: boolean; assignment?: Record<string, unknown> }>(result: T): T =>
+  result.ok && result.assignment ? { ...result, assignment: assignmentRow(result.assignment) } : result;
 
 // ---------------------------------------------------------------------------
 // Mutable stub state
@@ -252,11 +265,11 @@ before(() => {
         if (!classroom) return false;
         return viewer?.id === classroom.teacherId || isOrgAdminStub;
       },
-      getClassroom: async () => classroomStub,
-      listClassroomsForTeacher: async () => classroomListResult,
-      listArchivedClassroomsForTeacher: async () => archivedClassroomListResult,
-      createClassroom: async () => createClassroomResult,
-      addClassroomMember: async () => addMemberResult,
+      getClassroom: async () => withClassroom(classroomStub),
+      listClassroomsForTeacher: async () => classroomListResult.map(classroomRow),
+      listArchivedClassroomsForTeacher: async () => archivedClassroomListResult.map(classroomRow),
+      createClassroom: async () => classroomRow(createClassroomResult),
+      addClassroomMember: async () => ({ createdAt: new Date(0), ...addMemberResult }),
       removeClassroomMember: async (classroomId: string, userId: string) => {
         removeClassroomMemberCalls.push({ classroomId, userId });
       },
@@ -265,7 +278,9 @@ before(() => {
         input: { name?: string; archived?: boolean },
       ) => {
         updateClassroomLifecycleCalls.push({ classroomId, input });
-        return updateClassroomLifecycleResult;
+        return updateClassroomLifecycleResult.ok
+          ? { ...updateClassroomLifecycleResult, classroom: classroomRow(updateClassroomLifecycleResult.classroom) }
+          : updateClassroomLifecycleResult;
       },
       deleteClassroom: async (classroomId: string) => {
         deleteClassroomCalls.push(classroomId);
@@ -274,7 +289,7 @@ before(() => {
       getAssignmentClassroom: async () => assignmentClassroomResult,
       getAssignmentDetail: async (...args: unknown[]) => {
         assignmentDetailArgs = args;
-        return assignmentDetailResult;
+        return assignmentDetailResult ? assignmentDetail(assignmentDetailResult as Record<string, unknown>) : null;
       },
       deleteAssignment: async (assignmentId: string) => {
         deleteAssignmentCalls.push(assignmentId);
@@ -296,7 +311,7 @@ before(() => {
         },
       ) => {
         updateAssignmentCalls.push({ assignmentId, input });
-        return updateAssignmentResult;
+        return withAssignment(updateAssignmentResult);
       },
       getStudentAssignmentContext: async () => assignmentContext,
       recordAssignmentCompletion: async (
@@ -305,7 +320,7 @@ before(() => {
         input: { status?: string; quizScore?: number },
       ) => {
         recordAssignmentCompletionCalls.push({ assignmentId, studentId, input });
-        return completionResult;
+        return completionRow(completionResult);
       },
       reviewAssignmentCompletion: async (
         assignmentId: string,
@@ -313,7 +328,7 @@ before(() => {
         input: { feedback: string | null; pointsAwarded?: number | null; reviewedBy: string },
       ) => {
         reviewAssignmentCompletionCalls.push({ assignmentId, studentId, input });
-        return { ...completionResult, pointsAwarded: input.pointsAwarded ?? null };
+        return completionRow({ ...completionResult, pointsAwarded: input.pointsAwarded ?? null });
       },
     },
   });
@@ -331,7 +346,7 @@ before(() => {
   });
   mock.module("@/lib/classroom/queries", {
     namedExports: {
-      getClassroom: async () => classroomStub,
+      getClassroom: async () => withClassroom(classroomStub),
     },
   });
   mock.module("@/lib/classroom/article-assignments", {
@@ -362,7 +377,10 @@ before(() => {
         if (input.publishState === "SCHEDULED" && (!input.publishAt || Number.isNaN(new Date(input.publishAt).getTime()))) {
           return { ok: false, status: 400, reason: "invalid_publish_at" };
         }
-        return { ok: true, assignment: { ...assignArticleResult, title: input.title ?? null, points: input.points ?? null } };
+        return {
+          ok: true,
+          assignment: assignmentRow({ ...assignArticleResult, title: input.title ?? null, points: input.points ?? null }),
+        };
       },
       bulkCreateArticleAssignments: async (input: {
         articleIds: string[];
@@ -403,7 +421,7 @@ before(() => {
             failed.push({ articleId, reason: "invalid_due_date" });
             continue;
           }
-          created.push({ ...assignArticleResult, id: `asgn-${articleId}`, articleId, points: input.points ?? null });
+          created.push(assignmentRow({ ...assignArticleResult, id: `asgn-${articleId}`, articleId, points: input.points ?? null }));
         }
         return { created, failed };
       },
@@ -465,7 +483,7 @@ before(() => {
       analyticsAccessFor: (role: string) => ({
         individualData: role === "teacher" || role === "systemAdmin",
       }),
-      getClassroomAnalytics: async () => analyticsDataStub,
+      getClassroomAnalytics: async () => (analyticsDataStub ? classroomAnalytics(analyticsDataStub) : null),
     },
   });
 
@@ -570,130 +588,130 @@ beforeEach(() => {
 });
 
 async function postClassrooms(body: Record<string, unknown>) {
-  const { POST } = (await import("@/app/api/classrooms/route")) as { POST: RouteHandler };
-  return POST(jsonPost("http://test/api/classrooms", body));
+  const { POST } = (await import("@/app/api/v1/classrooms/route")) as { POST: RouteHandler };
+  return POST(jsonPost("http://test/api/v1/classrooms", body));
 }
 
 async function getClassrooms(query = "") {
-  const { GET } = (await import("@/app/api/classrooms/route")) as { GET: RouteHandler };
-  return GET(getReq(`http://test/api/classrooms${query}`));
+  const { GET } = (await import("@/app/api/v1/classrooms/route")) as { GET: RouteHandler };
+  return GET(getReq(`http://test/api/v1/classrooms${query}`));
 }
 
 async function getClassroom(id = "c1") {
-  const { GET } = (await import("@/app/api/classrooms/[id]/route")) as { GET: RouteHandler };
-  return GET(getReq(`http://test/api/classrooms/${id}`), withParams({ id }));
+  const { GET } = (await import("@/app/api/v1/classrooms/[id]/route")) as { GET: RouteHandler };
+  return GET(getReq(`http://test/api/v1/classrooms/${id}`), withParams({ id }));
 }
 
 async function patchClassroom(id: string, body: Record<string, unknown>) {
-  const { PATCH } = (await import("@/app/api/classrooms/[id]/route")) as { PATCH: RouteHandler };
-  return PATCH(jsonPatch(`http://test/api/classrooms/${id}`, body), withParams({ id }));
+  const { PATCH } = (await import("@/app/api/v1/classrooms/[id]/route")) as { PATCH: RouteHandler };
+  return PATCH(jsonPatch(`http://test/api/v1/classrooms/${id}`, body), withParams({ id }));
 }
 
 async function deleteClassroomRoute(id: string) {
-  const { DELETE } = (await import("@/app/api/classrooms/[id]/route")) as {
+  const { DELETE } = (await import("@/app/api/v1/classrooms/[id]/route")) as {
     DELETE: RouteHandler;
   };
-  return DELETE(deleteReq(`http://test/api/classrooms/${id}`), withParams({ id }));
+  return DELETE(deleteReq(`http://test/api/v1/classrooms/${id}`), withParams({ id }));
 }
 
 async function getClassroomAnalytics(id = "c1") {
-  const { GET } = (await import("@/app/api/classrooms/[id]/analytics/route")) as {
+  const { GET } = (await import("@/app/api/v1/classrooms/[id]/analytics/route")) as {
     GET: RouteHandler;
   };
-  return GET(new Request(`http://test/api/classrooms/${id}/analytics`), withParams({ id }));
+  return GET(new Request(`http://test/api/v1/classrooms/${id}/analytics`), withParams({ id }));
 }
 
 async function getClassroomAnalyticsExport(id = "c1", query = "?format=json") {
-  const { GET } = (await import("@/app/api/classrooms/[id]/analytics/export/route")) as {
+  const { GET } = (await import("@/app/api/v1/classrooms/[id]/analytics/export/route")) as {
     GET: RouteHandler;
   };
   return GET(
-    new Request(`http://test/api/classrooms/${id}/analytics/export${query}`),
+    new Request(`http://test/api/v1/classrooms/${id}/analytics/export${query}`),
     withParams({ id }),
   );
 }
 
 async function postClassroomMember(id: string, body: Record<string, unknown>) {
-  const { POST } = (await import("@/app/api/classrooms/[id]/members/route")) as {
+  const { POST } = (await import("@/app/api/v1/classrooms/[id]/members/route")) as {
     POST: RouteHandler;
   };
-  return POST(jsonPost(`http://test/api/classrooms/${id}/members`, body), withParams({ id }));
+  return POST(jsonPost(`http://test/api/v1/classrooms/${id}/members`, body), withParams({ id }));
 }
 
 async function deleteClassroomMember(id: string, userId: string) {
-  const { DELETE } = (await import("@/app/api/classrooms/[id]/members/[userid]/route")) as {
+  const { DELETE } = (await import("@/app/api/v1/classrooms/[id]/members/[userId]/route")) as {
     DELETE: RouteHandler;
   };
   return DELETE(
-    deleteReq(`http://test/api/classrooms/${id}/members/${userId}`),
-    withParams({ id, userid: userId }),
+    deleteReq(`http://test/api/v1/classrooms/${id}/members/${userId}`),
+    withParams({ id, userId }),
   );
 }
 
 async function postClassroomAssignment(id: string, body: Record<string, unknown>) {
-  const { POST } = (await import("@/app/api/classrooms/[id]/assignments/route")) as {
+  const { POST } = (await import("@/app/api/v1/classrooms/[id]/assignments/route")) as {
     POST: RouteHandler;
   };
-  return POST(jsonPost(`http://test/api/classrooms/${id}/assignments`, body), withParams({ id }));
+  return POST(jsonPost(`http://test/api/v1/classrooms/${id}/assignments`, body), withParams({ id }));
 }
 
 async function postBulkClassroomAssignments(id: string, body: Record<string, unknown>) {
-  const { POST } = (await import("@/app/api/classrooms/[id]/assignments/bulk/route")) as {
+  const { POST } = (await import("@/app/api/v1/classrooms/[id]/assignments/bulk/route")) as {
     POST: RouteHandler;
   };
-  return POST(jsonPost(`http://test/api/classrooms/${id}/assignments/bulk`, body), withParams({ id }));
+  return POST(jsonPost(`http://test/api/v1/classrooms/${id}/assignments/bulk`, body), withParams({ id }));
 }
 
 async function patchAssignmentCompletionReview(id: string, studentId: string, body: Record<string, unknown>) {
-  const { PATCH } = (await import("@/app/api/assignments/[id]/completions/[studentId]/route")) as {
+  const { PATCH } = (await import("@/app/api/v1/assignments/[id]/completions/[studentId]/route")) as {
     PATCH: RouteHandler;
   };
   return PATCH(
-    jsonPatch(`http://test/api/assignments/${id}/completions/${studentId}`, body),
+    jsonPatch(`http://test/api/v1/assignments/${id}/completions/${studentId}`, body),
     withParams({ id, studentId }),
   );
 }
 
 async function postAssignmentCompletion(id: string, body: Record<string, unknown>) {
-  const { POST } = (await import("@/app/api/assignments/[id]/completion/route")) as {
+  const { POST } = (await import("@/app/api/v1/assignments/[id]/completion/route")) as {
     POST: RouteHandler;
   };
-  return POST(jsonPost(`http://test/api/assignments/${id}/completion`, body), withParams({ id }));
+  return POST(jsonPost(`http://test/api/v1/assignments/${id}/completion`, body), withParams({ id }));
 }
 
 async function getAssignmentRoute(id: string) {
-  const { GET } = (await import("@/app/api/assignments/[id]/route")) as {
+  const { GET } = (await import("@/app/api/v1/assignments/[id]/route")) as {
     GET: RouteHandler;
   };
-  return GET(getReq(`http://test/api/assignments/${id}`), withParams({ id }));
+  return GET(getReq(`http://test/api/v1/assignments/${id}`), withParams({ id }));
 }
 
 async function deleteAssignmentRoute(id: string) {
-  const { DELETE } = (await import("@/app/api/assignments/[id]/route")) as {
+  const { DELETE } = (await import("@/app/api/v1/assignments/[id]/route")) as {
     DELETE: RouteHandler;
   };
-  return DELETE(deleteReq(`http://test/api/assignments/${id}`), withParams({ id }));
+  return DELETE(deleteReq(`http://test/api/v1/assignments/${id}`), withParams({ id }));
 }
 
 async function patchAssignmentRoute(id: string, body: Record<string, unknown>) {
-  const { PATCH } = (await import("@/app/api/assignments/[id]/route")) as {
+  const { PATCH } = (await import("@/app/api/v1/assignments/[id]/route")) as {
     PATCH: RouteHandler;
   };
-  return PATCH(jsonPatch(`http://test/api/assignments/${id}`, body), withParams({ id }));
+  return PATCH(jsonPatch(`http://test/api/v1/assignments/${id}`, body), withParams({ id }));
 }
 
 async function remindAssignmentRoute(id: string) {
-  const { POST } = (await import("@/app/api/assignments/[id]/remind/route")) as {
+  const { POST } = (await import("@/app/api/v1/assignments/[id]/remind/route")) as {
     POST: RouteHandler;
   };
-  return POST(jsonPost(`http://test/api/assignments/${id}/remind`, {}), withParams({ id }));
+  return POST(jsonPost(`http://test/api/v1/assignments/${id}/remind`, {}), withParams({ id }));
 }
 
 async function reopenAssignmentRoute(id: string) {
-  const { POST } = (await import("@/app/api/assignments/[id]/reopen/route")) as {
+  const { POST } = (await import("@/app/api/v1/assignments/[id]/reopen/route")) as {
     POST: RouteHandler;
   };
-  return POST(jsonPost(`http://test/api/assignments/${id}/reopen`, {}), withParams({ id }));
+  return POST(jsonPost(`http://test/api/v1/assignments/${id}/reopen`, {}), withParams({ id }));
 }
 
 // ===========================================================================
@@ -976,7 +994,7 @@ test("GET /api/classrooms/[id]/analytics returns aggregate data for an org admin
   assert.equal(body.role, "orgAdmin");
   assert.ok(body.analytics, "analytics payload present");
   // Individual member rows are absent in the aggregate view
-  assert.deepEqual((body.analytics as { members: unknown[] }).members, []);
+  assert.deepEqual((body.analytics as { perStudent: unknown[] }).perStudent, []);
 });
 
 test("GET /api/classrooms/[id]/analytics/export returns teacher-scoped JSON", async () => {
@@ -1159,12 +1177,12 @@ test("DELETE /api/classrooms/[id]/members/[userId] returns 401 when unauthentica
 
 test("DELETE /api/classrooms/[id]/members/[userId] validates route params", async () => {
   classroomStub = { id: "c1", orgId: "org-1", teacherId: "user-1" };
-  const { DELETE } = (await import("@/app/api/classrooms/[id]/members/[userid]/route")) as {
+  const { DELETE } = (await import("@/app/api/v1/classrooms/[id]/members/[userId]/route")) as {
     DELETE: RouteHandler;
   };
   const res = await DELETE(
-    deleteReq("http://test/api/classrooms/c1/members/"),
-    withParams({ id: "c1", userid: "" }),
+    deleteReq("http://test/api/v1/classrooms/c1/members/"),
+    withParams({ id: "c1", userId: "" }),
   );
   assert.equal(res.status, 400);
 });
@@ -1599,10 +1617,6 @@ test("PATCH /api/assignments/[id] updates dueDate + instructions for the classro
         title: "Unit 2",
         points: 30,
         studentIds: ["s1", "s2"],
-        publishState: undefined,
-        publishAt: undefined,
-        writePrompt: undefined,
-        lockedLevelKey: undefined,
       },
     },
   ]);
@@ -1647,10 +1661,6 @@ test("PATCH /api/assignments/[id] forwards clearable dueDate, points, and whole-
       title: "",
       points: null,
       studentIds: [],
-      publishState: undefined,
-      publishAt: undefined,
-      writePrompt: undefined,
-      lockedLevelKey: undefined,
     },
   });
   assert.deepEqual(auditCalls.at(-1)?.metadata, {
@@ -1685,15 +1695,8 @@ test("PATCH /api/assignments/[id] forwards publish lifecycle fields", async () =
   assert.deepEqual(updateAssignmentCalls.at(-1), {
     assignmentId: "asgn1",
     input: {
-      dueDate: undefined,
-      instructions: undefined,
-      title: undefined,
-      points: undefined,
-      studentIds: undefined,
       publishState: "SCHEDULED",
       publishAt,
-      writePrompt: undefined,
-      lockedLevelKey: undefined,
     },
   });
   assert.equal(auditCalls.at(-1)?.metadata?.publishState, "SCHEDULED");
@@ -1845,6 +1848,17 @@ test("PATCH assignment completion review awards a score", async () => {
     hasFeedback: true,
     scoreAction: "set",
   });
+});
+
+test("PATCH assignment completion review returns 404 for a student outside the assignment", async () => {
+  assignmentClassroomResult = { id: "asgn1", classroomId: "c1", points: 20 };
+  classroomStub = { id: "c1", orgId: "org-1", teacherId: "user-1" };
+  assignmentContext = null;
+
+  const res = await patchAssignmentCompletionReview("asgn1", "student-9", { feedback: "Nice work" });
+
+  assert.equal(res.status, 404);
+  assert.equal(reviewAssignmentCompletionCalls.length, 0);
 });
 
 test("PATCH assignment completion review rejects an awarded score over max points", async () => {

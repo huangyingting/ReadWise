@@ -11,10 +11,11 @@ const PASSWORD_RESET_TTL_MS = 60 * 60 * 1000;
 const DUMMY_PASSWORD_HASH =
   "scrypt$16384$8$1$AAAAAAAAAAAAAAAAAAAAAA$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 
-export async function authenticatePassword(input: {
-  email: string;
-  password: string;
-}) {
+/**
+ * The user whose password credential matches, or null. Runs the hash check
+ * against a dummy hash for unknown emails so timing does not reveal accounts.
+ */
+export async function verifyPasswordLogin(input: { email: string; password: string }) {
   const normalizedEmail = normalizeAccountEmail(input.email);
   const user = await prisma.user.findUnique({
     where: { email: normalizedEmail },
@@ -27,6 +28,16 @@ export async function authenticatePassword(input: {
     encoded,
   );
   if (!valid || !user?.passwordCredential) return null;
+  return user;
+}
+
+/** Password sign-in for the web: verifies the password and creates a database session. */
+export async function authenticatePassword(input: {
+  email: string;
+  password: string;
+}) {
+  const user = await verifyPasswordLogin(input);
+  if (!user) return null;
 
   const session = await createDatabaseSession(prisma, user.id);
   return { user, session };
@@ -104,6 +115,7 @@ export async function resetPassword(input: {
       },
     });
     await tx.session.deleteMany({ where: { userId: credential.userId } });
+    await tx.deviceSession.deleteMany({ where: { userId: credential.userId } });
     return { userId: credential.userId };
   });
 

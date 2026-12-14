@@ -16,10 +16,6 @@ export type SloDashboardResponse = {
 
 export type SliCatalogByKey = Record<string, SliDefinition | undefined>;
 
-export function sloStatusEndpoint(): string {
-  return "/api/admin/slo";
-}
-
 export function sloStatusBadgeVariant(status: SliStatus): BadgeProps["variant"] {
   if (status === "ok") return "success";
   if (status === "breaching") return "danger";

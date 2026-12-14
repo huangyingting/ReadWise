@@ -19,15 +19,6 @@ type Viewer = {
   role?: string | null;
 };
 
-export function parseClassroomAnalyticsFilters(
-  params: URLSearchParams,
-): ClassroomAnalyticsFilters {
-  return {
-    assignmentId: params.get("assignmentId")?.trim() || undefined,
-    studentId: params.get("studentId")?.trim() || undefined,
-  };
-}
-
 function canViewAnalytics(
   viewerRole: Parameters<typeof isSystemAdmin>[0],
   isTeacher: boolean,

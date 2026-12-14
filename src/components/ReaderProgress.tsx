@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { buildUrl, endpoints } from "@readwise/contracts";
 import { markArticleVisited } from "@/lib/visited";
 import {
   captureOfflineMutationGeneration,
@@ -15,11 +16,11 @@ import {
 } from "@/lib/browser-local-date";
 
 const THROTTLE_MS = 1000;
-const PROGRESS_METHOD = "POST";
+const PROGRESS_METHOD = endpoints.saveProgress.method;
 const JSON_HEADERS = { "Content-Type": "application/json" };
 
 function progressEndpoint(articleId: string): string {
-  return `/api/reader/${articleId}/progress`;
+  return buildUrl(endpoints.saveProgress, { params: { id: articleId } });
 }
 
 function progressBody(

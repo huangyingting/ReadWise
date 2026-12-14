@@ -22,7 +22,7 @@ function getErrorDetails(
 /**
  * Global client-side error capture (US-029). Registers `window.onerror` and
  * `unhandledrejection` listeners once and reports any uncaught runtime error or
- * rejected promise to `POST /api/client-errors` via the shared
+ * rejected promise to `POST /api/v1/client-errors` via the shared
  * `reportClientError` helper. Reports are best-effort: failures are swallowed,
  * and the helper's module-level throttle stops error storms. Renders nothing.
  */

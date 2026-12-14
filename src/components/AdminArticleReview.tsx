@@ -1,10 +1,11 @@
 "use client";
 
+import { endpoints, isOneOf, REVIEW_STATES } from "@readwise/contracts";
+import { api } from "@/lib/api-v1/web-client";
 import { useState, type KeyboardEvent } from "react";
 import { useRouter } from "next/navigation";
 import { X } from "lucide-react";
 import { useMutation } from "@/hooks/useMutation";
-import { postJson } from "@/lib/client-fetch";
 import { Button } from "@/components/ui/Button";
 import { IconButton } from "@/components/ui/IconButton";
 import { Badge } from "@/components/ui/Badge";
@@ -137,7 +138,7 @@ export default function AdminArticleReview({
 
   async function save() {
     await run(async () => {
-      await postJson(`/api/admin/articles/${articleId}/review`, {
+      await api.call(endpoints.adminReviewArticle, { params: { id: articleId }, body: {
         title,
         excerpt,
         category,
@@ -146,11 +147,11 @@ export default function AdminArticleReview({
         writePrompt,
         status,
         ...(visibilityEditable ? { visibility } : {}),
-        reviewState,
+        reviewState: isOneOf(REVIEW_STATES, reviewState) ? reviewState : undefined,
         qualityFlags: flags,
         tags,
         note: note.trim() || undefined,
-      });
+      } });
       setNote("");
       setSavedAt(Date.now());
       router.refresh();

@@ -1,0 +1,182 @@
+---
+type: "reference"
+status: "current"
+last_updated: "2026-12-13"
+description: "How the Expo iOS/Android app is built: code map, password and browser (PKCE) sign-in, keychain token storage, screens and reading tools, the reader web view and its message protocol, configuration, tests, and native Android/iOS builds."
+---
+
+# ReadWise mobile app
+
+`apps/mobile` is an Expo SDK 58 app (React Native 0.88, Expo Router, TanStack
+Query) for learners on iOS and Android. It talks to the server only through the
+typed `/api/v1` contract in `packages/contracts`; see the
+[API v1 reference](../platform/api-v1.md) and the
+[rewrite plan](../platform/rewrite-plan.md) for what is available.
+
+## Code map
+
+| Path | Responsibility |
+| --- | --- |
+| `src/app/` | Expo Router routes. `_layout.tsx` sets up providers, registers every screen, and guards routes with `Stack.Protected` (`redirectTo` sends signed-out users to `sign-in` and signed-in users to the tabs); `(tabs)/` holds Today, Library, Study, Words, and Account (and redirects new accounts to `onboarding.tsx`); `article/[id]/` holds the reader (`index.tsx`) and its tools (`quiz`, `vocabulary`, `listen`, `translation`, `tutor`, `lists`); `lists/[id].tsx`, `assignments.tsx`, `import.tsx`, `placement.tsx`, and `settings/` are stack screens; `sign-in.tsx` and `auth.tsx` handle sign-in. |
+| `src/api/client.ts` | Builds the contract client with the device bearer token and sign-out on 401. |
+| `src/api/queries.ts` | Core hooks (me, Today, stats, feed, search, articles, bookmarks, words, flashcards, import) and every query key; mutations invalidate exactly what they change. |
+| `src/api/reader-tools.ts`, `collections.ts`, `account.ts` | Hooks for the reading tools; lists, series, and highlights; and profile, placement, reminders, assignments, and account deletion. |
+| `src/auth/` | Token storage (`token-store.ts`), PKCE helpers (`pkce.ts`), the browser hand-off URL and redirect parsing (`browser-sign-in.ts`), framework-free sign-in/out flows (`session.ts`), and `AuthProvider.tsx`. |
+| `src/reader/` | The reader HTML document builder (interactive reader or static translation), the WebView message parser, the progress throttle, and the link guard that keeps navigation out of web views. |
+| `src/study/session.ts` | Flashcard review state (pure). |
+| `src/ui/` | Design tokens (`theme.ts`), shared primitives, and composed pieces (action sheet, choice chips, profile form, article, list, and series cards); screens use these instead of raw colours or sizes. |
+| `__tests__/` | Jest (jest-expo) unit and component tests. |
+| `metro.config.js`, `babel.config.js`, `tsconfig.json` | Resolve `@readwise/contracts` from `../../packages/contracts/src` and its `zod` from the app, so there is one copy. |
+
+The app is not an npm workspace of the repository: it has its own
+`package-lock.json`, and the root TypeScript, ESLint, and Docker contexts
+exclude `apps/`.
+
+## Sign-in and tokens
+
+| Method | Flow |
+| --- | --- |
+| Email and password | `POST /api/v1/auth/token` with `grantType: "password"` and a device name and platform. |
+| Continue in browser | The app creates a PKCE verifier (32 random bytes, `expo-crypto`) and a random `state`, opens `/mobile/authorize?redirect_uri=…&code_challenge=…&code_challenge_method=S256&state=…` with `WebBrowser.openAuthSessionAsync`, checks `state` on the redirect, and redeems the one-time code at `POST /api/v1/auth/token` with `grantType: "authorization_code"` and the verifier. Any web sign-in method works, including social providers. |
+
+- The redirect URI is `Linking.createURL("auth")`: `readwise://auth` in builds,
+  `exp://…/--/auth` in Expo Go (the server accepts the `exp://` form only outside
+  production).
+- The device token is stored only in `expo-secure-store` (Keychain on iOS,
+  Keystore-backed storage on Android) with `AFTER_FIRST_UNLOCK` accessibility.
+  It is never logged or placed in query keys.
+- Sign-out calls `DELETE /api/v1/auth/token` (best effort) and always deletes
+  the local token and the query cache. Any 401 response does the same.
+
+## Screens
+
+| Screen | Data |
+| --- | --- |
+| Onboarding | Shown until `GET /api/v1/me` reports an onboarded profile: level, topics, and daily goal, saved with `POST /api/v1/me/onboarding`. "Not sure?" opens Placement. |
+| Placement | `GET /api/v1/placement?seedLevel=B1`, then `POST /api/v1/placement` with the correct count; the recommended level pre-fills onboarding. |
+| Today | `GET /api/v1/today` (with the device timezone) and `GET /api/v1/stats`; open assignments from `GET /api/v1/me/assignments`. A 404 (Today disabled on the server) shows a library prompt. |
+| Library | For you (`GET /api/v1/feed`), Saved (`GET /api/v1/bookmarks`), Lists (`GET /api/v1/lists`), Series (`GET /api/v1/series`, start or leave with `PUT`/`DELETE …/enrollment`), and debounced search (`GET /api/v1/search`). "Import" opens URL import. |
+| List | `GET /api/v1/lists/{id}` (its articles); non-default lists can be deleted. |
+| Import | `POST /api/v1/imports` with a URL, then opens the new article. |
+| Reader | `GET /api/v1/articles/{id}`; bookmark toggle (`PUT`/`DELETE …/bookmark`); progress (`PUT …/progress`); tap a word for `POST /api/v1/dictionary` and save with `POST /api/v1/words`. The tools button opens the reading tools below. |
+| Check understanding | `POST …/quiz`, answers submitted with `POST …/quiz/attempts`; shows the score, the correct answers, explanations, and the best score from `GET …/quiz/attempts`. |
+| Key words | `POST …/vocabulary`; save any word to the learner's words. |
+| Listen | `POST …/speech` prepares narration; `expo-audio` streams the authenticated `audioUrl` with the device token and offers play / pause, back 10 s, and 0.75×–1.25× speed. When narration is unavailable the plain text is shown. |
+| Translate | `POST …/translation` for one of the shared `TRANSLATION_LANGUAGES`, rendered as a static (script-free) reader document. |
+| Tutor | `GET …/tutor`, `POST …/tutor` to ask, `DELETE …/tutor` to clear. |
+| Add to a list | `GET /api/v1/articles/{id}/lists`, toggled with `PUT`/`DELETE /api/v1/lists/{id}/items/{articleId}`; a new list can be created and the article added in one step. |
+| Study | `GET /api/v1/study/flashcards`, then Again / Hard / Good / Easy via `POST /api/v1/study/flashcards/{id}/grade`. Grading advances immediately; a failed sync is reported and the card comes back next session. |
+| Words | Words: `GET /api/v1/words` with All / Due / New filters and search; remove with `POST /api/v1/words/remove`. Highlights: `GET /api/v1/highlights`; delete with `DELETE /api/v1/highlights/{id}`. |
+| Assignments | `GET /api/v1/me/assignments`; open the article; mark done or not done with `POST /api/v1/assignments/{id}/completion` (quiz-scored completions are read-only). |
+| Account | `GET /api/v1/me`, streak summary, links to settings and assignments, sign-out, and account deletion (`DELETE /api/v1/account`, after a confirmation). |
+| Reading profile | Level, topics, and daily goal with `PUT /api/v1/me/profile`. |
+| Reminders | `GET`/`PUT /api/v1/push/preferences`: the daily reminder switch and time. Reminders are delivered as browser notifications; app notifications are deferred (see the [rewrite plan](../platform/rewrite-plan.md#deferred)). |
+
+## Reader web view
+
+The article body is the server-sanitized HTML from `GET /api/v1/articles/{id}`,
+wrapped by `buildReaderDocument` into a standalone page:
+
+- A Content-Security-Policy (`default-src 'none'`, HTTPS/data images and media,
+  inline styles, and `script-src 'nonce-…'` with a per-render random nonce)
+  means only the reader's own script can run.
+- Reading colours come from the reader palette in `src/ui/theme.ts`, which
+  mirrors the web `--reading-*` light and dark tokens.
+- Link taps never navigate the web view; `http(s)` links open in the system
+  browser.
+
+The script posts two message types back to the app. `parseReaderMessage`
+validates every message as untrusted input:
+
+| Message | Validation | Effect |
+| --- | --- | --- |
+| `{ type: "progress", percent }` | Finite number, clamped to 0–100 and rounded. | Forward-only progress, sent at most every 3 seconds and immediately at 100; flushed when the reader closes. |
+| `{ type: "word", word, sentence }` | Letters, marks, apostrophes, and hyphens only, at most 200 characters; sentence trimmed to 2000. | Opens the word sheet and looks the word up. Saving stores the first definition (as `(part of speech) definition`, like the web reader), the example, and the sentence as context. |
+
+## Configuration
+
+| Setting | Where | Notes |
+| --- | --- | --- |
+| Server origin | `EXPO_PUBLIC_API_URL` (inlined at build time) | Defaults to `http://localhost:3000` for local development. `eas.json` sets it per build profile (`development` is an internal APK pointed at an emulator's host, `preview` and `production` use placeholder hosts to replace before building). An Android emulator reaches the host machine at `http://10.0.2.2:3000`. |
+| App identity | `app.json` | Name `ReadWise`, scheme `readwise`, bundle ID / package `com.readwise.mobile`. |
+| Native modules | `app.json` plugins | `expo-router`, `expo-secure-store`, `expo-web-browser`, `expo-font`, `expo-status-bar`, `expo-asset`, and `expo-audio` (playback only: no microphone permission, no Android record-audio permission, no background playback service). Add libraries with `npx expo install`. |
+| Cleartext HTTP | `app.config.ts` | Adds `expo-build-properties` with `android.usesCleartextTraffic` set only when `EXPO_PUBLIC_API_URL` is `http://` (local builds). Preview and production builds use HTTPS and keep cleartext off. |
+
+## Development and checks
+
+Run these from `apps/mobile` (the CI `mobile` job runs the same set):
+
+```bash
+npm ci
+npm run typecheck
+npm run lint
+npm test
+npx expo-doctor
+npm run export:android   # full Metro bundle, no Android SDK needed
+npm run export:ios       # full Metro bundle, no Xcode needed
+npx expo start           # Expo Go or a development build
+```
+
+`expo export` proves the JavaScript bundles for both platforms.
+
+## Native builds
+
+The app uses continuous native generation: `android/` and `ios/` are generated
+by `expo prebuild` from `app.json` and `app.config.ts` and are not committed.
+
+Android (needs the Android SDK and JDK 17; tested with SDK platforms 35–37,
+build-tools 36, and NDK 27):
+
+```bash
+export ANDROID_HOME=$HOME/Android/Sdk
+export EXPO_PUBLIC_API_URL=http://10.0.2.2:3000   # emulator → host dev server
+npx expo prebuild --platform android --clean
+cd android && ./gradlew assembleRelease
+# APK: android/app/build/outputs/apk/release/app-release.apk
+adb install -r app/build/outputs/apk/release/app-release.apk
+```
+
+To try the build on an emulator, run the web app on the host (`npm run dev`),
+create and boot an AVD (for example `avdmanager create avd -n readwise-phone -k
+"system-images;android-35;google_apis;x86_64"`, then `emulator -avd
+readwise-phone`), install the APK, and sign in with a password account. The
+emulator reaches the host's port 3000 at `10.0.2.2`; `app.config.ts` allows
+cleartext traffic only when `EXPO_PUBLIC_API_URL` is an `http://` URL.
+
+The generated project signs release builds with the debug keystore, which is
+fine for emulators and internal testing only. Store builds are signed by EAS
+(`npx eas-cli@latest build --platform android --profile production`).
+
+`npx expo prebuild --platform ios --no-install` generates the Xcode project on
+any OS, but compiling it needs macOS with Xcode (`npx expo run:ios
+--configuration Release`), the `mobile-ios` CI job (an unsigned Simulator build
+on a macOS runner, uploaded as the `readwise-ios-simulator` artifact), or an
+EAS cloud build. An EAS iOS Simulator build needs
+only an Expo account; device, TestFlight, and App Store builds also need an
+Apple Developer account:
+
+```bash
+npx eas-cli@latest login
+npx eas-cli@latest build --platform ios --profile ios-simulator   # .app for the Simulator, API at http://localhost:3000
+npx eas-cli@latest build --platform ios --profile preview          # signed internal build
+```
+
+The app declares only the permissions it uses: `app.json` turns off the Face ID
+usage string from `expo-secure-store` and blocks the overlay, legacy storage,
+and biometric permissions that libraries and the Android template add by
+default.
+
+## Tests
+
+| Test file | Covers |
+| --- | --- |
+| `pkce.test.ts` | Base64/base64url encoding against Node, RFC 7636 S256 challenges, state format. |
+| `browser-sign-in.test.ts` | Authorize URL, redirect parsing, state mismatch, denial, malformed input. |
+| `session.test.ts` | Password and browser sign-in against the real contract client with a fake server; cancellation and forged-state handling; sign-out revokes with the bearer token and always clears it. |
+| `reader.test.ts` | Message validation, document escaping and CSP nonce, static (script-free) documents, progress throttling and flush. |
+| `study-session.test.ts` | Review state transitions and the saved-definition format. |
+| `sign-in-screen.test.tsx` | Sign-in form enablement, error display, silent browser cancellation. |
+| `root-layout.test.tsx` | The real root layout under `renderRouter`: a signed-out launch lands on sign-in, and a signed-in user is sent home. |
+| `profile-form.test.tsx` | Onboarding/profile form: level required, topic toggling, daily goal, error display, placement link. |
+| `count.test.ts` | Count labels pick the singular or plural noun. |
+| `quiz-screen.test.tsx` | Quiz answers are required before checking and are sent by index; results show the score and explanations. |

@@ -10,7 +10,7 @@
  *     request id, the actor, route, status, and normalized client IP),
  *   - increments a low-cardinality metric ({@link recordSecurityEventMetric}),
  *   - is appended to an in-memory ring buffer surfaced to the admin endpoint
- *     `GET /api/admin/security/events` (no new DB table — provider-agnostic),
+ *     `GET /api/v1/admin/security/events` (no new DB table — provider-agnostic),
  *   - and, for HIGH/CRITICAL severity OR a detected SPIKE (the same event type
  *     for the same actor/IP crossing a threshold within a rolling window), is
  *     routed through the existing {@link captureError} alert seam so deployments
@@ -22,7 +22,7 @@
  *
  * INSTANCE-LOCAL LIMITATION (R2CI-9):
  *   The in-memory ring buffer and the synchronous spike threshold check are
- *   per-process. In a multi-instance deployment, `GET /api/admin/security/events`
+ *   per-process. In a multi-instance deployment, `GET /api/v1/admin/security/events`
  *   only reflects the events seen by the responding instance, and a coordinated
  *   attack spread across N instances may not trip the threshold on any single
  *   node. Cross-instance spike counts ARE written to the shared DB store

@@ -36,7 +36,7 @@ test("narration API returns a controlled fallback when Speech is unconfigured", 
 }) => {
   await signIn();
 
-  const response = await page.request.post(`/api/reader/${TEST_ARTICLE_ID}/speech`);
+  const response = await page.request.post(`/api/v1/articles/${TEST_ARTICLE_ID}/speech`);
   expect(response.status()).toBe(200);
   await expect(response).toBeOK();
 
@@ -56,7 +56,7 @@ test("tutor API returns a controlled fallback when AI is unconfigured", async ({
 }) => {
   await signIn();
 
-  const response = await page.request.post(`/api/reader/${TEST_ARTICLE_ID}/tutor`, {
+  const response = await page.request.post(`/api/v1/articles/${TEST_ARTICLE_ID}/tutor`, {
     data: { question: "What is the main idea?" },
   });
   expect(response.status()).toBe(200);

@@ -1,5 +1,5 @@
 /**
- * Route tests for POST /api/today/skip (#797).
+ * Route tests for POST /api/v1/today/skip (#797).
  *
  * Validates auth, the feature-flag 404, controlled skip-reason validation,
  * cross-user isolation (the body can never choose another user's session), the
@@ -109,10 +109,10 @@ beforeEach(() => {
 });
 
 async function POST(body: unknown = {}) {
-  const { POST: handler } = (await import("@/app/api/today/skip/route")) as {
+  const { POST: handler } = (await import("@/app/api/v1/today/skip/route")) as {
     POST: RouteHandler;
   };
-  return handler(jsonPost("http://localhost/api/today/skip", body));
+  return handler(jsonPost("http://localhost/api/v1/today/skip", body));
 }
 
 test("returns 401 when unauthenticated", async () => {

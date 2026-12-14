@@ -58,7 +58,7 @@ test("a 403 event captures the expected fields and redacts sensitive metadata", 
     type: "auth.forbidden",
     severity: "medium",
     status: 403,
-    route: "/api/admin/test",
+    route: "/api/v1/admin/test",
     actorId: "user-9",
     ip: "203.0.113.7",
     meta: {
@@ -73,7 +73,7 @@ test("a 403 event captures the expected fields and redacts sensitive metadata", 
   assert.equal(event.type, "auth.forbidden");
   assert.equal(event.severity, "medium");
   assert.equal(event.status, 403);
-  assert.equal(event.route, "/api/admin/test");
+  assert.equal(event.route, "/api/v1/admin/test");
   assert.equal(event.actorId, "user-9");
   assert.equal(event.ip, "203.0.113.7");
   assert.equal(event.meta?.method, "DELETE");
@@ -136,7 +136,7 @@ test("a HIGH severity event is routed through the error-reporting seam", async (
   const record = recordSecurityEvent({
     type: "import.blocked",
     severity: "high",
-    route: "/api/articles/import",
+    route: "/api/v1/imports",
     actorId: "user-1",
   });
 
@@ -173,19 +173,19 @@ test("an unauthenticated request emits an auth.unauthorized event", async () => 
 
 // ---- admin endpoint gating -----------------------------------------------
 
-test("GET /api/admin/security/events requires an admin (403 for non-admin)", async () => {
+test("GET /api/v1/admin/security/events requires an admin (403 for non-admin)", async () => {
   authState = "forbidden";
-  const { GET } = (await import("@/app/api/admin/security/events/route")) as { GET: RouteHandler };
-  const res = await GET(new Request("http://app.example/api/admin/security/events"));
+  const { GET } = (await import("@/app/api/v1/admin/security/events/route")) as { GET: RouteHandler };
+  const res = await GET(new Request("http://app.example/api/v1/admin/security/events"));
   assert.equal(res.status, 403);
 });
 
-test("GET /api/admin/security/events returns buffered events for an admin", async () => {
+test("GET /api/v1/admin/security/events returns buffered events for an admin", async () => {
   const { recordSecurityEvent } = await import("@/lib/security/events");
   recordSecurityEvent({ type: "rate_limit.exceeded", severity: "medium", status: 429 });
 
-  const { GET } = (await import("@/app/api/admin/security/events/route")) as { GET: RouteHandler };
-  const res = await GET(new Request("http://app.example/api/admin/security/events?limit=10"));
+  const { GET } = (await import("@/app/api/v1/admin/security/events/route")) as { GET: RouteHandler };
+  const res = await GET(new Request("http://app.example/api/v1/admin/security/events?limit=10"));
   assert.equal(res.status, 200);
   const body = await res.json();
   assert.ok(Array.isArray(body.events));

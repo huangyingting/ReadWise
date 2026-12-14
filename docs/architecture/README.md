@@ -42,6 +42,7 @@ Each ADR's frontmatter `status` tracks the document; the decision status
 | [ADR-0008: Organization-ready tenant model](./0008-organization-ready-tenant-model.md) | architecture | accepted | Architecture decision record for organization-ready tenancy, memberships, classrooms, and assignments. Captures additive tenant model, role separation, soft references, and migration consequences. |
 | [ADR-0009: Capability-based authorization layer](./0009-capability-based-authorization.md) | architecture | accepted | Architecture decision record for capability-based authorization. Captures capability vocabulary, role mapping, route guard posture, and consequences. |
 | [ADR-0010: Subsystem boundaries and import contracts](./0010-subsystem-boundaries-and-import-contracts.md) | architecture | current | Architecture decision record for subsystem ownership, public APIs, private imports, and import-boundary enforcement. Captures current subsystem boundary contract, allowlist strategy, and phased enforcement expectations. |
+| [ADR-0011: API-first platform with React Native clients](./0011-api-first-platform-and-mobile-clients.md) | architecture | accepted | Architecture decision record for rebuilding ReadWise API-first: one typed, versioned /api/v1 contract shared by the server, the web app, and React Native (Expo) iOS and Android clients, with device token auth. |
 
 <!-- END GENERATED: docs-index -->
 

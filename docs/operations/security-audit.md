@@ -27,17 +27,17 @@ flowchart TD
 | Area | Code | Purpose |
 | --- | --- | --- |
 | Admin page | `src/app/admin/security/page.tsx` | Security events UI under `/admin/security`. |
-| Event API | `src/app/api/admin/security/events/route.ts` | Recent in-memory security events, filtered for admin inspection. |
-| Audit API | `src/app/api/admin/audit-logs/route.ts` | Durable `AuditLog` reads with filters and pagination. |
+| Event API | `src/app/api/v1/admin/security/events/route.ts` | Recent in-memory security events, filtered for admin inspection. |
+| Audit API | `src/app/api/v1/admin/audit-logs/route.ts` | Durable `AuditLog` reads with filters and pagination. |
 | Security events | `src/lib/security/events.ts` | Ring buffer, metrics, spike detection, alert escalation. |
 | Audit logs | `src/lib/security/audit.ts` | Append-only admin/account action history and request metadata. |
 | Redaction | `src/lib/security/redaction.ts` | Shared sensitive-key/value redaction policy. |
 | Runtime config | `src/lib/runtime-config/security.ts` | Trusted proxy, CSRF, security-event thresholds, audit retention. |
-| Metrics | `src/lib/metrics/*`, `/api/admin/metrics` | Security-event counters and Prometheus-style export. |
+| Metrics | `src/lib/metrics/*`, `/api/v1/admin/metrics` | Security-event counters and Prometheus-style export. |
 
 ## Recent security events
 
-`GET /api/admin/security/events` is admin-only and returns the in-memory ring
+`GET /api/v1/admin/security/events` is admin-only and returns the in-memory ring
 buffer, newest first. Query parameters:
 
 | Parameter | Meaning |
@@ -52,7 +52,7 @@ and metrics to the deployment log/SIEM pipeline for durable operational alerts.
 
 ## Durable audit logs
 
-`GET /api/admin/audit-logs` reads the `AuditLog` table with filters such as
+`GET /api/v1/admin/audit-logs` reads the `AuditLog` table with filters such as
 `page`, `pageSize`, `action`, `actorId`, and `targetType`. Reading audit logs is
 itself audited as `admin.audit_logs.read`.
 
@@ -72,7 +72,7 @@ Audit rows are append-only metadata:
 1. Open `/admin/security` and filter for `rate_limit.exceeded`.
 2. Group by actor/IP in the displayed metadata. If trusted proxy config is unset,
    treat IP attribution as best-effort and potentially spoofable.
-3. Check `/api/admin/metrics` for `readwise_security_events_total` and route
+3. Check `/api/v1/admin/metrics` for `readwise_security_events_total` and route
    request counters.
 4. Review audit logs for admin/account actions from the same actor.
 5. Mitigate at the edge or by tightening rate-limit scopes; do not copy request
@@ -91,7 +91,7 @@ Audit rows are append-only metadata:
 ### Admin denied or unexpected mutation
 
 1. Filter security events for `auth.admin_denied` or `admin.mutation`.
-2. Query `GET /api/admin/audit-logs?action=<action>` around the same time.
+2. Query `GET /api/v1/admin/audit-logs?action=<action>` around the same time.
 3. Use `requestId` to correlate structured logs and traces.
 4. For destructive actions, verify the admin UI confirmation and capability guard
    path in the route code.

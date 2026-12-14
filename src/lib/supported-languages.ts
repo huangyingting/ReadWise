@@ -14,24 +14,15 @@
  * instead breaks that chain.
  */
 
+import { TRANSLATION_LANGUAGES } from "@readwise/contracts";
+
 export type SupportedLanguage = {
   code: string;
   label: string;
 };
 
-/** Target languages a reader can translate an article into. */
-export const SUPPORTED_LANGUAGES: SupportedLanguage[] = [
-  { code: "zh-Hans", label: "Chinese (Simplified)" },
-  { code: "es", label: "Spanish" },
-  { code: "fr", label: "French" },
-  { code: "de", label: "German" },
-  { code: "ja", label: "Japanese" },
-  { code: "ko", label: "Korean" },
-  { code: "pt", label: "Portuguese" },
-  { code: "ar", label: "Arabic" },
-  { code: "hi", label: "Hindi" },
-  { code: "ru", label: "Russian" },
-];
+/** Target languages a reader can translate an article into (shared with native clients). */
+export const SUPPORTED_LANGUAGES: SupportedLanguage[] = TRANSLATION_LANGUAGES.map((language) => ({ ...language }));
 
 export function isSupportedLanguage(code: string): boolean {
   return findSupportedLanguage(code) !== undefined;

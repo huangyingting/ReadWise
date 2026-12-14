@@ -1,7 +1,8 @@
 "use client";
 
+import { endpoints } from "@readwise/contracts";
+import { api } from "@/lib/api-v1/web-client";
 import { useState } from "react";
-import { deleteJson } from "@/lib/client-fetch";
 import { useMutation } from "@/hooks/useMutation";
 import ConfirmAction from "@/components/ConfirmAction";
 
@@ -21,9 +22,7 @@ export default function RemoveStudentButton({
 
   async function removeStudent() {
     await run(async () => {
-      await deleteJson<{ ok: true }>(
-        `/api/classrooms/${encodeURIComponent(classroomId)}/members/${encodeURIComponent(studentId)}`,
-      );
+      await api.call(endpoints.removeClassroomMember, { params: { id: classroomId, userId: studentId } });
       setRemoved(true);
     }, { refreshOnSuccess: true });
   }

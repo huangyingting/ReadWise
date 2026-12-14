@@ -162,7 +162,7 @@ team operations log.
 
 ### 1.7 Worker status
 
-Check the admin job queue dashboard at `/admin/jobs` or `GET /api/admin/jobs`.
+Check the admin job queue dashboard at `/admin/jobs` or `GET /api/v1/admin/jobs`.
 Active or running jobs should be allowed to finish before a deployment that
 includes schema changes. For large migrations that may hold locks, pause
 scheduled workers first.
@@ -293,7 +293,7 @@ Manual spot checks:
 
 ### SLO monitoring
 
-After deployment, review SLO status at `GET /api/admin/slo`. Confirm that
+After deployment, review SLO status at `GET /api/v1/admin/slo`. Confirm that
 interactive SLIs (sign-in availability, dashboard latency, reader latency) are
 `ok` or `no_data` (no data is expected for fresh deployments). A `breaching`
 status immediately post-deploy warrants investigation before declaring the
@@ -395,8 +395,8 @@ For at least 30 minutes after a release (longer for migration-bearing releases):
 
 - Monitor logs for `error.captured` and `error.alert` events (see
   [`docs/observability/overview.md §Error aggregation`](../observability/overview.md#2-error-aggregation-rw-033)).
-- Check `GET /api/admin/slo` — interactive SLIs should be `ok`.
-- Check `GET /api/admin/metrics` — review `readwise_api_requests_total`,
+- Check `GET /api/v1/admin/slo` — interactive SLIs should be `ok`.
+- Check `GET /api/v1/admin/metrics` — review `readwise_api_requests_total`,
   `readwise_worker_jobs_total`, and `readwise_errors_captured_total` for
   unexpected spikes.
 - Confirm `/admin/jobs` shows no growing backlog or repeated `FAILED` jobs.
@@ -434,5 +434,5 @@ A release is declared healthy when:
 | API catalog (drift check) | `npm run api-catalog` |
 | Liveness probe | `curl --fail 'https://<host>/api/health'` |
 | Readiness probe | `curl --fail 'https://<host>/api/ready'` |
-| SLO status | `curl --fail 'https://<host>/api/admin/slo'` |
+| SLO status | `curl --fail 'https://<host>/api/v1/admin/slo'` |
 | Worker single-cycle run | `npm run worker -- --once` |

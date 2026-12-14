@@ -90,6 +90,8 @@ OpenTelemetry) degrades gracefully when it is not configured.
 | Background work | DB-backed jobs + worker CLI |
 | Observability | Structured JSON logs, AsyncLocalStorage request context, metrics, OpenTelemetry tracing |
 | Tests | Node built-in test runner with module mocks; Playwright smoke tests |
+| Client API | Versioned `/api/v1` defined once in `packages/contracts` (zod), with a typed client and generated OpenAPI |
+| Mobile | Expo (React Native) app for iOS and Android in `apps/mobile` |
 
 ## Prerequisites
 
@@ -269,6 +271,8 @@ documented by a runbook rather than calling them directly.
 | `npm run test:db` | Run PostgreSQL integration tests (`RUN_DB_INTEGRATION=1`). |
 | `npm run test:e2e:smoke` | Run Playwright smoke tests. |
 | `npm run eval` | Run the offline AI evaluation harness over `evals/*.json`. Use `-- --live` for a configured provider. |
+| `npm run openapi` | Regenerate `docs/platform/openapi-v1.json` from `packages/contracts` (`-- --check` fails on drift). |
+| `cd apps/mobile && npm ci && npx expo start` | Run the mobile app (Expo Go or a development build); set `EXPO_PUBLIC_API_URL` to your server. See [docs/mobile](docs/mobile/README.md). |
 
 ### Content pipeline and background jobs
 
@@ -320,11 +324,14 @@ src/
 │   │   └── teacher/ assignments/ # Classroom workflows
 │   ├── admin/                  # Admin shell + dashboard/articles/sources/tags/members/jobs/analytics/security
 │   ├── api/                    # Route handlers built with shared wrappers
+│   │   └── v1/                 # Versioned client API (web + mobile), see docs/platform/api-v1.md
+│   ├── mobile/authorize/       # Browser sign-in hand-off for the mobile app
 │   ├── signin/ onboarding/     # Auth and profile setup
 │   └── privacy/ terms/         # Public legal pages
 ├── components/                 # Reader, admin, shell, study, and UI components
 ├── lib/
 │   ├── api-handler.ts          # Auth, validation, CSRF, logging, tracing, errors
+│   ├── api-v1/                 # defineV1Route, DTO mappers, cursors, web client
 │   ├── auth/ session.ts        # NextAuth config and server page guards
 │   ├── prisma.ts               # Prisma singleton
 │   ├── article-library/        # Article access policy, queries, and listings
@@ -342,6 +349,9 @@ prisma/
 ├── schema.prisma               # SQLite/default schema
 ├── migrations/                 # SQLite migration history
 └── postgresql/                 # PostgreSQL schema + migrations
+
+packages/contracts/             # /api/v1 schemas, endpoint registry, typed client, OpenAPI builder
+apps/mobile/                    # Expo iOS + Android app (own lockfile), see docs/mobile/
 
 scripts/                        # CLI entry points
 tests/                          # Unit and integration tests

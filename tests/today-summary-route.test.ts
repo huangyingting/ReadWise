@@ -1,5 +1,5 @@
 /**
- * Route tests for GET /api/today (#797).
+ * Route tests for GET /api/v1/today (#797).
  *
  * The summary route returns the authenticated learner's privacy-safe Today view
  * model. Verifies auth, the feature-flag 404, user scoping (the session id is
@@ -120,8 +120,8 @@ afterEach(() => {
   process.env[FLAG] = "true";
 });
 
-async function GET(url = "http://localhost/api/today") {
-  const { GET: handler } = (await import("@/app/api/today/route")) as {
+async function GET(url = "http://localhost/api/v1/today") {
+  const { GET: handler } = (await import("@/app/api/v1/today/route")) as {
     GET: RouteHandler;
   };
   return handler(getReq(url));
@@ -147,7 +147,7 @@ test("returns the privacy-safe Today view model for the session user", async () 
   const body = (await res.json()) as Record<string, unknown>;
   assert.equal(body.localDate, LOCAL_DATE);
   assert.equal(body.status, "active");
-  assert.equal((body.cta as { kind: string }).kind, "start");
+  assert.equal(body.next, "start");
   assert.equal((body.primaryArticle as { id: string }).id, "a1");
   assert.deepEqual((body.backups as { id: string }[]).map((b) => b.id), ["b1"]);
   // No content-bearing fields leak.
@@ -169,11 +169,11 @@ test("scopes the session lookup to the authenticated session id (not a body id)"
 
 test("ignores an over-long timezone query with 400", async () => {
   const longTz = "x".repeat(101);
-  const res = await GET(`http://localhost/api/today?timezone=${longTz}`);
+  const res = await GET(`http://localhost/api/v1/today?timezone=${longTz}`);
   assert.equal(res.status, 400);
 });
 
 test("rejects an invalid IANA timezone query with 400", async () => {
-  const res = await GET("http://localhost/api/today?timezone=Bogus/Zone");
+  const res = await GET("http://localhost/api/v1/today?timezone=Bogus/Zone");
   assert.equal(res.status, 400);
 });

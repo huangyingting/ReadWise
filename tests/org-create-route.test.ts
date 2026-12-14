@@ -4,6 +4,7 @@ import { before, beforeEach, mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { type RouteHandler, jsonPost } from "./support/route";
 import { type AuthState, fullAuthExports } from "./support/auth-mock";
+import { orgMembershipRow, organizationRow } from "./support/classroom-fixtures";
 
 let authState: AuthState = "ok";
 let createOrgCalls: Array<{ input: { name: string; slug?: string }; userId: string }> = [];
@@ -19,8 +20,8 @@ before(() => {
       createOrganization: async (input: { name: string; slug?: string }, userId: string) => {
         createOrgCalls.push({ input, userId });
         return {
-          organization: { id: "org-1", ...input },
-          membership: { id: "membership-1", orgId: "org-1", userId, role: "OrgAdmin" },
+          organization: organizationRow({ ...input }),
+          membership: orgMembershipRow({ userId, role: "OrgAdmin" }),
         };
       },
     },
@@ -33,8 +34,8 @@ beforeEach(() => {
 });
 
 async function postOrg(body: unknown): Promise<Response> {
-  const { POST } = (await import("@/app/api/orgs/route")) as { POST: RouteHandler };
-  return POST(jsonPost("http://test/api/orgs", body));
+  const { POST } = (await import("@/app/api/v1/orgs/route")) as { POST: RouteHandler };
+  return POST(jsonPost("http://test/api/v1/orgs", body));
 }
 
 test("org create route requires authentication", async () => {

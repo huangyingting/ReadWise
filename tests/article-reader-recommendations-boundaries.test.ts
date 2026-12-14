@@ -161,13 +161,12 @@ function detectCycles(graph: Map<string, string[]>): string[][] {
 }
 
 test("article-library barrel preserves public identity for query/commands/collections seams", async () => {
-  const [articleLibrary, policy, listings, mapper, listingResponse, moderation, collections] =
+  const [articleLibrary, policy, listings, mapper, moderation, collections] =
     await Promise.all([
       import("@/lib/article-library"),
       import("@/lib/article-library/policy"),
       import("@/lib/article-library/listings"),
       import("@/lib/article-library/mapper"),
-      import("@/lib/article-library/listing-response"),
       import("@/lib/article-library/moderation"),
       import("@/lib/article-library/collections"),
     ]);
@@ -175,7 +174,6 @@ test("article-library barrel preserves public identity for query/commands/collec
   assert.equal(articleLibrary.publicListableArticleWhere, policy.publicListableArticleWhere);
   assert.equal(articleLibrary.listPublishedArticles, listings.listPublishedArticles);
   assert.equal(articleLibrary.toListingArticle, mapper.toListingArticle);
-  assert.equal(articleLibrary.buildArticleListResponse, listingResponse.buildArticleListResponse);
   assert.equal(articleLibrary.applyTakedown, moderation.applyTakedown);
   assert.equal(articleLibrary.getUserLists, collections.getUserLists);
 
@@ -307,7 +305,7 @@ test("difficulty and leveling stay one-way dependencies (no import from recommen
 });
 
 test("reader API routes use reader guard/schema/command seams; page-loader stays page-only", () => {
-  const routeFiles = walkFiles(resolve(ROOT_DIR, "src/app/api/reader")).filter((file) =>
+  const routeFiles = walkFiles(resolve(ROOT_DIR, "src/app/api/v1/articles")).filter((file) =>
     relPath(file).endsWith("/route.ts"),
   );
   const pageLoaderViolations: string[] = [];

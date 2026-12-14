@@ -4,11 +4,11 @@
  * useNarrationApi — narration API adapter (REF-030).
  *
  * Extracted from ReaderAudioProvider.  Handles:
- *  - On-device narration (default): GET /api/reader/[id]/speech/text, then
+ *  - On-device narration (default): GET /api/v1/articles/{id}/speech/text, then
  *    Paradee-8M synthesis in a Web Worker (WebGPU, WASM fallback). Playback
  *    starts from the first audio snapshot; longer snapshots follow via
  *    `onExtended` until the whole article is synthesized.
- *  - Cloud narration: POST /api/reader/[id]/speech → stored narration audio.
+ *  - Cloud narration: POST /api/v1/articles/{id}/speech → stored narration audio.
  *
  * The reader's preferred engine is tried first, then the other one
  * (`loadNarrationSource`): cloud preference falls back to on-device when no
@@ -21,7 +21,9 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { clientErrorMessage, getJson, postJson } from "@/lib/client-fetch";
+import { endpoints } from "@readwise/contracts";
+import { clientErrorMessage } from "@/lib/client-fetch";
+import { api } from "@/lib/api-v1/web-client";
 import { getReaderPrefs } from "@/lib/reader-prefs";
 import type { SpeechWord } from "@/lib/speech/timing";
 import { loadNarrationSource } from "./narrationSource";
@@ -64,14 +66,6 @@ interface SpeechResponse {
   fallback: boolean;
 }
 
-function speechEndpoint(articleId: string): string {
-  return `/api/reader/${articleId}/speech`;
-}
-
-function narrationTextEndpoint(articleId: string): string {
-  return `/api/reader/${articleId}/speech/text`;
-}
-
 function onDeviceVoiceLabel(voice: string, device: "webgpu" | "wasm"): string {
   return `${voice} · Paradee-8M (${device === "webgpu" ? "WebGPU" : "WASM"})`;
 }
@@ -108,8 +102,9 @@ export function useNarrationApi({
       abortRef.current = controller;
       let loaded = false;
       try {
-        const { plainText } = await getJson<{ plainText: string }>(
-          narrationTextEndpoint(articleId),
+        const { plainText } = await api.call(
+          endpoints.getNarrationText,
+          { params: { id: articleId } },
           { signal: controller.signal },
         );
         if (!plainText.trim()) return false;
@@ -147,7 +142,7 @@ export function useNarrationApi({
   /** Returns false when no stored cloud narration exists; throws on request errors. */
   const warmCloud = useCallback(
     async (articleId: string): Promise<boolean> => {
-      const body = await postJson<SpeechResponse>(speechEndpoint(articleId), {});
+      const body: SpeechResponse = await api.call(endpoints.prepareNarration, { params: { id: articleId } });
       if (body.fallback || !body.audioUrl) return false;
       onLoaded(body.audioUrl, body.words, body.voice, body.cached, body.plainText);
       return true;

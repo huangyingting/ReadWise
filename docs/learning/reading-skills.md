@@ -30,12 +30,12 @@ flowchart TD
 | Taxonomy | `src/lib/learning/reading-skills.ts` | Six skills, anchor codes, labels, ordered classification rules, `normalizeReadingSkill`. Client-safe. |
 | Maturity bands | `src/lib/article-library/maturity.ts` | Bands, labels, "suitable for" expansion. Client-safe. |
 | Quiz generation | `src/lib/ai/prompts/quiz.ts` (`quiz/v2`), `src/lib/ai/output/validators.ts`, `src/lib/quiz.ts` | Prompt asks for `skill` + `explanation`; validator normalizes/classifies; storage carries `skillTag`, `standardCode`, `explanation`, `id`. |
-| Grading + answers | `src/lib/quiz-grading.ts`, `src/lib/learning/quiz-mastery.ts`, `/api/reader/[id]/quiz/attempt` | Per-question outcomes graded server-side and stored with the attempt. |
+| Grading + answers | `src/lib/quiz-grading.ts`, `src/lib/learning/quiz-mastery.ts`, `/api/v1/articles/[id]/quiz/attempts` | Per-question outcomes graded server-side and stored with the attempt. |
 | Learner evidence | `src/lib/learning/reading-skill-evidence.ts`, `src/lib/learning/learner-evidence.ts` | Vocabulary-in-context → `vocabulary` mastery; main idea / inferential skills → coach-memory `main_idea` / `inference`. |
 | Quiz UI | `src/components/ArticleQuiz.tsx` | Skill badge + rationale per question after submission. |
-| Browse facets | `src/lib/browse-facets.ts`, `articleFacetFilters` in `src/lib/article-library/listings.ts`, `src/lib/recommendations/picks.ts`, `/api/articles`, `src/components/CategoryBrowser.tsx` | `?maturity=` and `?skill=` on category, search, and Picks views. |
-| Editorial | `src/components/AdminArticleReview.tsx`, `POST /api/admin/articles/[id]/review` | Editors set an article's maturity band. |
-| Classroom matrix | `src/lib/classroom/skills.ts`, `getScopedClassroomSkills` in `src/lib/analytics/classroom-access.ts`, `src/components/teacher/ReadingSkillsCard.tsx`, `GET /api/classrooms/[id]/skills` | Per-student × skill matrix with CSV export under analytics visibility rules. |
+| Browse facets | `src/lib/browse-facets.ts`, `articleFacetFilters` in `src/lib/article-library/listings.ts`, `src/lib/recommendations/picks.ts`, `/api/v1/articles`, `src/components/CategoryBrowser.tsx` | `?maturity=` and `?skill=` on category, search, and Picks views. |
+| Editorial | `src/components/AdminArticleReview.tsx`, `POST /api/v1/admin/articles/[id]/review` | Editors set an article's maturity band. |
+| Classroom matrix | `src/lib/classroom/skills.ts`, `getScopedClassroomSkills` in `src/lib/analytics/classroom-access.ts`, `src/components/teacher/ReadingSkillsCard.tsx`, `GET /api/v1/classrooms/[id]/skills` | Per-student × skill matrix with CSV export under analytics visibility rules. |
 | Answer-key preview | `src/components/teacher/AssignArticleForm.tsx`, print answer key | "Preview answer key & skills" link per selected article; printed answer keys show each question's skill and rationale. |
 
 ## Reading skills
@@ -66,7 +66,7 @@ flowchart TD
 
 ## Attempts and evidence
 
-`POST /api/reader/[id]/quiz/attempt` grades the submitted option indices
+`POST /api/v1/articles/[id]/quiz/attempts` grades the submitted option indices
 against the stored quiz and writes the attempt with one `QuizAttemptAnswer`
 per question (question index, skill, chosen index, correctness, and the
 question id — cleared if the quiz is regenerated) in the same write. No
@@ -92,7 +92,7 @@ shows that band, younger bands, and `general` content.
 
 ## Browse facets
 
-`/browse` and `/api/articles` accept `?maturity=` (elementary / middle_school /
+`/browse` and `/api/v1/articles` accept `?maturity=` (elementary / middle_school /
 high_school) and `?skill=` (a reading-skill key) alongside `level`, `q`, and the
 category/Picks view. The skill facet keeps articles whose stored quiz has at
 least one question for that skill (`quizQuestions.some`). Unknown values are
@@ -108,7 +108,7 @@ correct (badge: ≥ 80% success, ≥ 50% warning, otherwise danger; "—" withou
 data). Only class work counts — attempts completed after the article was
 assigned in that classroom and after the student joined it — and each
 student's **most recent** such attempt per article, so retakes replace earlier
-evidence. `GET /api/classrooms/[id]/skills` returns
+evidence. `GET /api/v1/classrooms/[id]/skills` returns
 the same matrix as JSON or CSV (`?format=csv`).
 
 Visibility follows classroom analytics: the classroom's teacher and system

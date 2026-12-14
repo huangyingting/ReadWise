@@ -41,7 +41,7 @@ test("OFFLINE_MUTATION_REGISTRY entries all have non-empty endpointPrefixes", ()
 });
 
 test("OFFLINE_MUTATION_REGISTRY entries all have a valid HTTP method", () => {
-  const allowed = new Set(["POST", "PATCH", "DELETE"]);
+  const allowed = new Set(["POST", "PUT", "PATCH", "DELETE"]);
   for (const entry of OFFLINE_MUTATION_REGISTRY) {
     assert.ok(
       allowed.has(entry.method),
@@ -78,8 +78,8 @@ test("getMutationRegistration returns the correct entry for known types", () => 
   const reg = getMutationRegistration("progress");
   assert.ok(reg !== undefined, "should find 'progress' entry");
   assert.equal(reg!.type, "progress");
-  assert.equal(reg!.method, "POST");
-  assert.ok(reg!.endpointPrefixes.includes("/api/progress"));
+  assert.equal(reg!.method, "PUT");
+  assert.ok(reg!.endpointPrefixes.includes("/api/v1/articles/"));
 });
 
 test("getMutationRegistration returns undefined for unknown types", () => {
@@ -124,8 +124,9 @@ test("registry entry for highlight.delete uses DELETE", () => {
   assert.equal(reg!.method, "DELETE");
 });
 
-test("registry entry for removeWord uses DELETE", () => {
+test("registry entry for removeWord posts to the v1 remove endpoint", () => {
   const reg = getMutationRegistration("removeWord");
   assert.ok(reg !== undefined);
-  assert.equal(reg!.method, "DELETE");
+  assert.equal(reg!.method, "POST");
+  assert.deepEqual(reg!.endpointPrefixes, ["/api/v1/words/remove"]);
 });

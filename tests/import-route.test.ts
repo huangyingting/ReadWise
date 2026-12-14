@@ -1,6 +1,6 @@
 process.env.LOG_LEVEL = "error";
 /**
- * Tests for POST /api/articles/import (Issue #116).
+ * Tests for POST /api/v1/imports (Issue #116).
  * Verifies: auth guard, rate-limit, URL/text validation, ownership.
  */
 import { test, before, beforeEach, mock } from "node:test";
@@ -22,6 +22,7 @@ let updateCalled = false;
 let createCalled = false;
 let findFirstResult: { id: string } | null = null;
 let auditCalls = 0;
+let listPageArgs: Array<{ offset: number; limit: number }> = [];
 let createArgs: { data?: { content?: string } } | null = null;
 let sanitizeCalls: string[] = [];
 let prismaStub: Record<string, unknown>;
@@ -125,7 +126,10 @@ before(() => {
     namedExports: {
       countWords: (text: string) => text.split(/\s+/).filter(Boolean).length,
       toListingArticle: (a: { id: string }) => a,
-      listPersonalArticlesPage: async () => ({ articles: [], hasMore: false }),
+      listPersonalArticlesPage: async (_userId: string, page: { offset: number; limit: number }) => {
+        listPageArgs.push(page);
+        return { articles: [], hasMore: false };
+      },
       IMPORTS_PAGE_SIZE: 20,
       IMPORTS_MAX_LIMIT: 50,
     },
@@ -181,6 +185,7 @@ before(() => {
 
 beforeEach(() => {
   authState = "ok";
+  listPageArgs = [];
   countResult = 0;
   scrapeThrows = false;
   ssrfThrows = false;
@@ -197,9 +202,9 @@ beforeEach(() => {
 type RouteHandler = (req: Request, ctx?: unknown) => Promise<Response>;
 
 async function makeReq(body: unknown): Promise<Response> {
-  const { POST } = await import("@/app/api/articles/import/route") as { POST: RouteHandler };
+  const { POST } = await import("@/app/api/v1/imports/route") as { POST: RouteHandler };
   return POST(
-    new Request("http://localhost/api/articles/import", {
+    new Request("http://localhost/api/v1/imports", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
@@ -208,6 +213,14 @@ async function makeReq(body: unknown): Promise<Response> {
 }
 
 // ---------------------------------------------------------------------------
+
+test("GET lists the caller's imports with the default page size", async () => {
+  const { GET } = await import("@/app/api/v1/imports/route") as { GET: RouteHandler };
+  const res = await GET(new Request("http://localhost/api/v1/imports"));
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), { items: [], nextCursor: null });
+  assert.deepEqual(listPageArgs, [{ offset: 0, limit: 20 }]);
+});
 
 test("401 when not authenticated", async () => {
   authState = "unauth";
@@ -323,12 +336,12 @@ test("422 when scraper returns null (extraction failed)", async () => {
   assert.ok(data.error.toLowerCase().includes("extract") || data.error.toLowerCase().includes("content"));
 });
 
-test("duplicate URL import returns 200 with duplicate flag and does not create or consume quota", async () => {
+test("duplicate URL import returns the existing article with a duplicate flag and does not create or consume quota", async () => {
   findFirstResult = { id: "existing-id" };
   // Even at the daily limit, a duplicate must NOT 429 (dedupe happens first).
   countResult = 5;
   const res = await makeReq({ url: VALID_IMPORT_URL });
-  assert.equal(res.status, 200);
+  assert.equal(res.status, 201);
   const data = await res.json();
   assert.equal(data.duplicate, true);
   assert.equal(data.id, "existing-id");

@@ -44,7 +44,21 @@ before(() => {
       listAuditLogs: async () => {
         listCalls++;
         return {
-          logs: [{ id: "audit-1", action: "admin.article.delete", metadata: {} }],
+          logs: [
+            {
+              id: "audit-1",
+              action: "admin.article.delete",
+              actorId: null,
+              actorRole: null,
+              targetType: "article",
+              targetId: null,
+              metadata: {},
+              requestId: null,
+              ipAddress: null,
+              userAgent: null,
+              createdAt: new Date("2026-01-01T00:00:00.000Z"),
+            },
+          ],
           total: 1,
           page: 1,
           pageSize: 50,
@@ -87,9 +101,9 @@ beforeEach(() => {
 
 test("admin audit log API requires admin", async () => {
   authState = "forbidden";
-  const { GET } = (await import("@/app/api/admin/audit-logs/route")) as { GET: RouteHandler };
+  const { GET } = (await import("@/app/api/v1/admin/audit-logs/route")) as { GET: RouteHandler };
 
-  const res = await GET(getReq("http://test/api/admin/audit-logs"), undefined);
+  const res = await GET(getReq("http://test/api/v1/admin/audit-logs"), undefined);
 
   assert.equal(res.status, 403);
   assert.equal(listCalls, 0);
@@ -100,9 +114,9 @@ test("admin audit log API requires admin", async () => {
 });
 
 test("admin audit log API returns audit entries for admins", async () => {
-  const { GET } = (await import("@/app/api/admin/audit-logs/route")) as { GET: RouteHandler };
+  const { GET } = (await import("@/app/api/v1/admin/audit-logs/route")) as { GET: RouteHandler };
 
-  const res = await GET(getReq("http://test/api/admin/audit-logs?pageSize=10"), undefined);
+  const res = await GET(getReq("http://test/api/v1/admin/audit-logs?pageSize=10"), undefined);
 
   assert.equal(res.status, 200);
   assert.equal((await readJson<{ total: number }>(res)).total, 1);
@@ -112,9 +126,9 @@ test("admin audit log API returns audit entries for admins", async () => {
 
 test("admin audit log API returns entries when self-audit write fails", async () => {
   auditWriteThrows = true;
-  const { GET } = (await import("@/app/api/admin/audit-logs/route")) as { GET: RouteHandler };
+  const { GET } = (await import("@/app/api/v1/admin/audit-logs/route")) as { GET: RouteHandler };
 
-  const res = await GET(getReq("http://test/api/admin/audit-logs?pageSize=10"), undefined);
+  const res = await GET(getReq("http://test/api/v1/admin/audit-logs?pageSize=10"), undefined);
 
   assert.equal(res.status, 200);
   assert.equal((await readJson<{ total: number }>(res)).total, 1);
@@ -123,10 +137,10 @@ test("admin audit log API returns entries when self-audit write fails", async ()
 });
 
 test("admin article deletion writes an audit record with request context", async () => {
-  const { DELETE } = (await import("@/app/api/admin/articles/[id]/route")) as { DELETE: RouteHandler };
+  const { DELETE } = (await import("@/app/api/v1/admin/articles/[id]/route")) as { DELETE: RouteHandler };
 
   const res = await DELETE(
-    new Request("http://test/api/admin/articles/article-1", {
+    new Request("http://test/api/v1/admin/articles/article-1", {
       method: "DELETE",
       headers: {
         "x-forwarded-for": "203.0.113.9",
@@ -155,10 +169,10 @@ test("admin article deletion writes an audit record with request context", async
 
 test("admin article deletion returns 500 and skips cache invalidation when atomic audit write fails", async () => {
   deleteArticleThrows = true;
-  const { DELETE } = (await import("@/app/api/admin/articles/[id]/route")) as { DELETE: RouteHandler };
+  const { DELETE } = (await import("@/app/api/v1/admin/articles/[id]/route")) as { DELETE: RouteHandler };
 
   const res = await DELETE(
-    deleteReq("http://test/api/admin/articles/article-1"),
+    deleteReq("http://test/api/v1/admin/articles/article-1"),
     withParams({ id: "article-1" }),
   );
 
@@ -168,9 +182,9 @@ test("admin article deletion returns 500 and skips cache invalidation when atomi
 
 test("admin article deletion does not audit failed not-found deletes", async () => {
   deleteArticleResult = false;
-  const { DELETE } = (await import("@/app/api/admin/articles/[id]/route")) as { DELETE: RouteHandler };
+  const { DELETE } = (await import("@/app/api/v1/admin/articles/[id]/route")) as { DELETE: RouteHandler };
 
-  const res = await DELETE(deleteReq("http://test/api/admin/articles/missing"), withParams({ id: "missing" }));
+  const res = await DELETE(deleteReq("http://test/api/v1/admin/articles/missing"), withParams({ id: "missing" }));
 
   assert.equal(res.status, 404);
   assert.equal(auditCalls.length, 0);

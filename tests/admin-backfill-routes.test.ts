@@ -19,6 +19,7 @@ import assert from "node:assert/strict";
 
 import { getReq, jsonPost, readJson, type RouteHandler, withParams } from "./support/route";
 import { type AuthState, fullAuthExports } from "./support/auth-mock";
+import { backfillPreview, backfillRun, type V1ErrorBody } from "./support/admin-fixtures";
 
 type AuditCall = { action: string; metadata?: Record<string, unknown>; targetId?: string; targetType?: string };
 
@@ -31,14 +32,14 @@ let listCalls: unknown[] = [];
 let getCalls: string[] = [];
 let controlCalls: { runId: string; action: string }[] = [];
 
-let previewResult: unknown = {
+let previewResult: unknown = backfillPreview({
   eligibleCount: 3,
   observedBaselineCount: 2,
   observedShadowCount: 1,
   knownWithArticleCount: 5,
   effectiveReactivationCount: 3,
-};
-let runDto: unknown = { id: "run-1", providerKey: "undark", status: "RUNNING", reason: "gap remediation" };
+});
+let runDto: unknown = backfillRun();
 let controlOutcome: Record<string, unknown> = {
   ok: true,
   kind: "applied",
@@ -112,36 +113,36 @@ beforeEach(() => {
   listCalls = [];
   getCalls = [];
   controlCalls = [];
-  previewResult = {
+  previewResult = backfillPreview({
     eligibleCount: 3,
     observedBaselineCount: 2,
     observedShadowCount: 1,
     knownWithArticleCount: 5,
     effectiveReactivationCount: 3,
-  };
-  runDto = { id: "run-1", providerKey: "undark", status: "RUNNING", reason: "gap remediation" };
+  });
+  runDto = backfillRun();
   controlOutcome = { ok: true, kind: "applied", action: "pause", fromStatus: "RUNNING", toStatus: "PAUSED" };
 });
 
 const importCreate = async () =>
-  ((await import("@/app/api/admin/backfill/route")) as { POST: RouteHandler }).POST;
+  ((await import("@/app/api/v1/admin/backfill/route")) as { POST: RouteHandler }).POST;
 const importListRoute = async () =>
-  ((await import("@/app/api/admin/backfill/route")) as { GET: RouteHandler }).GET;
+  ((await import("@/app/api/v1/admin/backfill/route")) as { GET: RouteHandler }).GET;
 const importDetail = async () =>
-  ((await import("@/app/api/admin/backfill/[id]/route")) as { GET: RouteHandler }).GET;
+  ((await import("@/app/api/v1/admin/backfill/[id]/route")) as { GET: RouteHandler }).GET;
 const importControl = async () =>
-  ((await import("@/app/api/admin/backfill/[id]/route")) as { POST: RouteHandler }).POST;
+  ((await import("@/app/api/v1/admin/backfill/[id]/route")) as { POST: RouteHandler }).POST;
 
 function createReqBody(over: Record<string, unknown> = {}) {
   return { providerKey: "undark", reason: "gap remediation", maxItems: 100, ...over };
 }
 
-// ---- POST /api/admin/backfill (create + dry-run) --------------------------
+// ---- POST /api/v1/admin/backfill (create + dry-run) --------------------------
 
 test("POST create requires the capability (401 unauth) and never runs the commit", async () => {
   authState = "unauth";
   const POST = await importCreate();
-  const res = await POST(jsonPost("http://test/api/admin/backfill", createReqBody()), undefined);
+  const res = await POST(jsonPost("http://test/api/v1/admin/backfill", createReqBody()), undefined);
   assert.equal(res.status, 401);
   assert.equal(createCalls.length, 0);
   assert.equal(previewCalls.length, 0);
@@ -150,7 +151,7 @@ test("POST create requires the capability (401 unauth) and never runs the commit
 test("POST create denies a caller missing the capability (403)", async () => {
   authState = "forbidden";
   const POST = await importCreate();
-  const res = await POST(jsonPost("http://test/api/admin/backfill", createReqBody()), undefined);
+  const res = await POST(jsonPost("http://test/api/v1/admin/backfill", createReqBody()), undefined);
   assert.equal(res.status, 403);
   assert.equal(createCalls.length, 0);
 });
@@ -158,7 +159,7 @@ test("POST create denies a caller missing the capability (403)", async () => {
 test("POST create requires a reason (400) without running the commit", async () => {
   const POST = await importCreate();
   const res = await POST(
-    jsonPost("http://test/api/admin/backfill", { providerKey: "undark", maxItems: 100 }),
+    jsonPost("http://test/api/v1/admin/backfill", { providerKey: "undark", maxItems: 100 }),
     undefined,
   );
   assert.equal(res.status, 400);
@@ -167,7 +168,7 @@ test("POST create requires a reason (400) without running the commit", async () 
 
 test("POST create rejects a non-positive maxItems (400)", async () => {
   const POST = await importCreate();
-  const res = await POST(jsonPost("http://test/api/admin/backfill", createReqBody({ maxItems: 0 })), undefined);
+  const res = await POST(jsonPost("http://test/api/v1/admin/backfill", createReqBody({ maxItems: 0 })), undefined);
   assert.equal(res.status, 400);
   assert.equal(createCalls.length, 0);
 });
@@ -175,7 +176,7 @@ test("POST create rejects a non-positive maxItems (400)", async () => {
 test("POST create rejects a malformed window date (400)", async () => {
   const POST = await importCreate();
   const res = await POST(
-    jsonPost("http://test/api/admin/backfill", createReqBody({ windowStart: "not-a-date" })),
+    jsonPost("http://test/api/v1/admin/backfill", createReqBody({ windowStart: "not-a-date" })),
     undefined,
   );
   assert.equal(res.status, 400);
@@ -186,21 +187,21 @@ test("POST create rejects an inverted window (start after end → 400, invalid-w
   const POST = await importCreate();
   const res = await POST(
     jsonPost(
-      "http://test/api/admin/backfill",
+      "http://test/api/v1/admin/backfill",
       createReqBody({ windowStart: "2026-07-02T00:00:00.000Z", windowEnd: "2026-07-01T00:00:00.000Z" }),
     ),
     undefined,
   );
   assert.equal(res.status, 400);
-  const data = await readJson<{ reason?: string }>(res);
-  assert.equal(data.reason, "invalid-window-order");
+  const data = await readJson<V1ErrorBody>(res);
+  assert.equal(data.code, "invalid-window-order");
   assert.equal(createCalls.length, 0);
 });
 
 test("POST dry-run returns counts, creates NO run, and writes NO audit (AC)", async () => {
   const POST = await importCreate();
   const res = await POST(
-    jsonPost("http://test/api/admin/backfill", createReqBody({ dryRun: true })),
+    jsonPost("http://test/api/v1/admin/backfill", createReqBody({ dryRun: true })),
     undefined,
   );
   assert.equal(res.status, 200);
@@ -212,16 +213,17 @@ test("POST dry-run returns counts, creates NO run, and writes NO audit (AC)", as
   assert.equal(auditCalls.length, 0);
 });
 
-test("POST create persists a run (201), returns the DTO, and audits sanitized metadata", async () => {
+test("POST create persists a run, returns the DTO, and audits sanitized metadata", async () => {
   const POST = await importCreate();
   const res = await POST(
     jsonPost(
-      "http://test/api/admin/backfill",
+      "http://test/api/v1/admin/backfill",
       createReqBody({ windowStart: "2026-01-01T00:00:00.000Z", windowEnd: "2026-02-01T00:00:00.000Z" }),
     ),
     undefined,
   );
-  assert.equal(res.status, 201);
+  // One endpoint previews or creates, so both succeed with 200.
+  assert.equal(res.status, 200);
   const data = await readJson<{ ok: boolean; dryRun: boolean; run: { id: string } }>(res);
   assert.equal(data.dryRun, false);
   assert.equal(data.run.id, "run-1");
@@ -235,12 +237,12 @@ test("POST create persists a run (201), returns the DTO, and audits sanitized me
   assert.match(meta, /"reason":"gap remediation"/);
 });
 
-// ---- GET /api/admin/backfill (list) --------------------------------------
+// ---- GET /api/v1/admin/backfill (list) --------------------------------------
 
 test("GET list requires the capability (401 unauth, never queries)", async () => {
   authState = "unauth";
   const GET = await importListRoute();
-  const res = await GET(getReq("http://test/api/admin/backfill"));
+  const res = await GET(getReq("http://test/api/v1/admin/backfill"));
   assert.equal(res.status, 401);
   assert.equal(listCalls.length, 0);
 });
@@ -248,7 +250,7 @@ test("GET list requires the capability (401 unauth, never queries)", async () =>
 test("GET list returns the page and forwards sanitized filters", async () => {
   const GET = await importListRoute();
   const res = await GET(
-    getReq("http://test/api/admin/backfill?status=PAUSED&providerKey=undark&offset=5&limit=10"),
+    getReq("http://test/api/v1/admin/backfill?status=PAUSED&providerKey=undark&offset=5&limit=10"),
   );
   assert.equal(res.status, 200);
   assert.deepEqual(listCalls[0], { status: "PAUSED", providerKey: "undark", offset: 5, limit: 10 });
@@ -256,24 +258,24 @@ test("GET list returns the page and forwards sanitized filters", async () => {
 
 test("GET list ignores an unknown status filter", async () => {
   const GET = await importListRoute();
-  const res = await GET(getReq("http://test/api/admin/backfill?status=BOGUS"));
+  const res = await GET(getReq("http://test/api/v1/admin/backfill?status=BOGUS"));
   assert.equal(res.status, 200);
   assert.equal((listCalls[0] as { status?: string }).status, undefined);
 });
 
-// ---- GET /api/admin/backfill/[id] (detail) -------------------------------
+// ---- GET /api/v1/admin/backfill/[id] (detail) -------------------------------
 
 test("GET detail denies a caller missing the capability (403)", async () => {
   authState = "forbidden";
   const GET = await importDetail();
-  const res = await GET(getReq("http://test/api/admin/backfill/run-1"), withParams({ id: "run-1" }));
+  const res = await GET(getReq("http://test/api/v1/admin/backfill/run-1"), withParams({ id: "run-1" }));
   assert.equal(res.status, 403);
   assert.equal(getCalls.length, 0);
 });
 
 test("GET detail returns the sanitized run DTO", async () => {
   const GET = await importDetail();
-  const res = await GET(getReq("http://test/api/admin/backfill/run-1"), withParams({ id: "run-1" }));
+  const res = await GET(getReq("http://test/api/v1/admin/backfill/run-1"), withParams({ id: "run-1" }));
   assert.equal(res.status, 200);
   assert.deepEqual(getCalls, ["run-1"]);
   const data = await readJson<{ run: { id: string } }>(res);
@@ -283,17 +285,17 @@ test("GET detail returns the sanitized run DTO", async () => {
 test("GET detail returns 404 when the run is missing", async () => {
   runDto = null;
   const GET = await importDetail();
-  const res = await GET(getReq("http://test/api/admin/backfill/nope"), withParams({ id: "nope" }));
+  const res = await GET(getReq("http://test/api/v1/admin/backfill/nope"), withParams({ id: "nope" }));
   assert.equal(res.status, 404);
 });
 
-// ---- POST /api/admin/backfill/[id] (control) -----------------------------
+// ---- POST /api/v1/admin/backfill/[id] (control) -----------------------------
 
 test("POST control requires the capability (401 unauth) and never runs the commit", async () => {
   authState = "unauth";
   const POST = await importControl();
   const res = await POST(
-    jsonPost("http://test/api/admin/backfill/run-1", { action: "pause" }),
+    jsonPost("http://test/api/v1/admin/backfill/run-1", { action: "pause" }),
     withParams({ id: "run-1" }),
   );
   assert.equal(res.status, 401);
@@ -303,7 +305,7 @@ test("POST control requires the capability (401 unauth) and never runs the commi
 test("POST control rejects an unknown action (400) without running the commit", async () => {
   const POST = await importControl();
   const res = await POST(
-    jsonPost("http://test/api/admin/backfill/run-1", { action: "explode" }),
+    jsonPost("http://test/api/v1/admin/backfill/run-1", { action: "explode" }),
     withParams({ id: "run-1" }),
   );
   assert.equal(res.status, 400);
@@ -313,7 +315,7 @@ test("POST control rejects an unknown action (400) without running the commit", 
 test("POST control applied returns 200 and audits sanitized metadata", async () => {
   const POST = await importControl();
   const res = await POST(
-    jsonPost("http://test/api/admin/backfill/run-1", { action: "pause", reason: "throttle" }),
+    jsonPost("http://test/api/v1/admin/backfill/run-1", { action: "pause", reason: "throttle" }),
     withParams({ id: "run-1" }),
   );
   assert.equal(res.status, 200);
@@ -332,7 +334,7 @@ test("POST control noop is a 200 that writes NO audit (idempotent)", async () =>
   controlOutcome = { ok: true, kind: "noop", action: "pause", reason: "already-paused", status: "PAUSED" };
   const POST = await importControl();
   const res = await POST(
-    jsonPost("http://test/api/admin/backfill/run-1", { action: "pause" }),
+    jsonPost("http://test/api/v1/admin/backfill/run-1", { action: "pause" }),
     withParams({ id: "run-1" }),
   );
   assert.equal(res.status, 200);
@@ -346,13 +348,13 @@ test("POST control illegal transition maps to 409 with a reason and NO audit", a
   controlOutcome = { ok: false, reason: "illegal", action: "resume", illegal: "not-paused", status: "RUNNING" };
   const POST = await importControl();
   const res = await POST(
-    jsonPost("http://test/api/admin/backfill/run-1", { action: "resume" }),
+    jsonPost("http://test/api/v1/admin/backfill/run-1", { action: "resume" }),
     withParams({ id: "run-1" }),
   );
   assert.equal(res.status, 409);
-  const data = await readJson<{ reason: string; detail: string }>(res);
-  assert.equal(data.reason, "illegal");
-  assert.equal(data.detail, "not-paused");
+  const data = await readJson<V1ErrorBody>(res);
+  assert.equal(data.code, "illegal");
+  assert.equal(data.details?.detail, "not-paused");
   assert.equal(auditCalls.length, 0);
 });
 
@@ -360,12 +362,12 @@ test("POST control stale maps to 409 with stale:true", async () => {
   controlOutcome = { ok: false, reason: "stale", action: "pause", status: "CANCELLED" };
   const POST = await importControl();
   const res = await POST(
-    jsonPost("http://test/api/admin/backfill/run-1", { action: "pause" }),
+    jsonPost("http://test/api/v1/admin/backfill/run-1", { action: "pause" }),
     withParams({ id: "run-1" }),
   );
   assert.equal(res.status, 409);
-  const data = await readJson<{ stale: boolean }>(res);
-  assert.equal(data.stale, true);
+  const data = await readJson<V1ErrorBody>(res);
+  assert.equal(data.code, "stale");
   assert.equal(auditCalls.length, 0);
 });
 
@@ -373,7 +375,7 @@ test("POST control not-found maps to 404", async () => {
   controlOutcome = { ok: false, reason: "not-found", action: "pause" };
   const POST = await importControl();
   const res = await POST(
-    jsonPost("http://test/api/admin/backfill/nope", { action: "pause" }),
+    jsonPost("http://test/api/v1/admin/backfill/nope", { action: "pause" }),
     withParams({ id: "nope" }),
   );
   assert.equal(res.status, 404);

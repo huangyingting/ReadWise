@@ -11,10 +11,12 @@
  * re-renders the form with the code kept instead of dropping it.
  */
 
+import { ApiError, endpoints } from "@readwise/contracts";
+import { api } from "@/lib/api-v1/web-client";
 import { useState, type SubmitEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ApiResponseError, clientErrorMessage, postJson } from "@/lib/client-fetch";
+import { clientErrorMessage } from "@/lib/client-fetch";
 import { JOIN_CODE_INPUT_MAX_LENGTH, normalizeJoinCode } from "@/lib/classroom/join-code-format";
 import { Button, Field, Input, PanelError } from "@/components/ui";
 
@@ -54,12 +56,12 @@ export default function JoinClassForm({ initialCode = "", label = "Class code" }
     setPending(true);
     setCodeError(null);
     try {
-      const res = await postJson<JoinResponse>("/api/classrooms/join", { code: code.trim() });
+      const res: JoinResponse = await api.call(endpoints.joinClassroom, { body: { code: code.trim() } });
       setJoined(res);
       setCode("");
       router.refresh();
     } catch (err) {
-      if (err instanceof ApiResponseError && CODE_ERROR_STATUSES.has(err.status)) {
+      if (err instanceof ApiError && CODE_ERROR_STATUSES.has(err.status)) {
         setCodeError(err.message);
       } else {
         setError(clientErrorMessage(err, "Couldn’t join the class. Try again."));

@@ -31,7 +31,7 @@ flowchart TD
 | Schema | `prisma/base.prisma` → generated SQLite/PostgreSQL schemas | `ReadingSeries` and `SeriesEnrollment` models. |
 | Series service | `src/lib/engagement/series.ts` | Lists public active series, enrolls/unenrolls, resolves the next access-checked series article, advances progress. |
 | Learner page | `src/app/(app)/series/page.tsx`, `SeriesEnrollButton.tsx` | Displays public active series cards and enrollment controls. |
-| API | `GET /api/series`, `POST|DELETE /api/series/[id]/enroll` | Authenticated public-series list and idempotent enrollment commands. |
+| API | `GET /api/v1/series`, `POST|DELETE /api/v1/series/[id]/enrollment` | Authenticated public-series list and idempotent enrollment commands. |
 | Today generator | `src/lib/engagement/today-session/generator.ts` | Resolves the next active series article as an extra Picks candidate. |
 | Today completion | `src/lib/engagement/today-session/completion.ts` | Best-effort, idempotent series advancement after Today reading completion. |
 | Account lifecycle | `src/lib/account-lifecycle/account-commands.ts` | Does not currently include `SeriesEnrollment` in `exportUserData` (follow-up). |
@@ -78,17 +78,17 @@ metadata only: title, optional description/topic/level range, article count, and
 the caller's enrollment summary. Article ids and article content are not exposed
 by the list API.
 
-`GET /api/series` returns the same authenticated learner view as the page: public
+`GET /api/v1/series` returns the same authenticated learner view as the page: public
 active series with the caller's enrollment state attached.
 
 ### Enroll and unenroll
 
-`POST /api/series/[id]/enroll` enrolls the authenticated learner in a public,
+`POST /api/v1/series/[id]/enrollment` enrolls the authenticated learner in a public,
 active series. It is idempotent: re-enrolling reactivates an existing enrollment
 and preserves `nextIndex`. Missing, archived, or non-public series return 404 so
 existence is not leaked beyond the public set.
 
-`DELETE /api/series/[id]/enroll` removes the learner's enrollment row. It is
+`DELETE /api/v1/series/[id]/enrollment` removes the learner's enrollment row. It is
 idempotent for already-unenrolled users but still returns 404 for a missing or
 non-public series.
 

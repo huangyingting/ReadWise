@@ -18,6 +18,9 @@ let authState: AuthState = "ok";
 let stubArticle: unknown = { id: "art-1" };
 let stubHighlights: unknown[] = [];
 let stubCreated: unknown = null;
+/** Stored highlight rows always carry a reading level (#1303). */
+const withLevel = (row: unknown) =>
+  row && typeof row === "object" ? { levelKey: "original", ...(row as object) } : row;
 let stubFindFirst: unknown = null; // for ownership checks
 let stubUpdated: unknown = null;
 let updateManyArgs: unknown = null;
@@ -36,9 +39,9 @@ before(() => {
           findFirst: async () => stubArticle,
         },
         highlight: {
-          findMany: async () => stubHighlights,
-          upsert: async () => stubCreated,
-          findFirst: async () => stubFindFirst,
+          findMany: async () => (stubHighlights as unknown[]).map(withLevel),
+          upsert: async () => withLevel(stubCreated),
+          findFirst: async () => withLevel(stubFindFirst),
           updateMany: async (args: unknown) => {
             updateManyArgs = args;
             stubFindFirst = stubUpdated;
@@ -90,7 +93,7 @@ async function readerHighlightsRoute(): Promise<{
   PATCH: RouteHandler;
   DELETE: RouteHandler;
 }> {
-  return (await import("@/app/api/reader/[id]/highlights/route")) as {
+  return (await import("@/app/api/v1/articles/[id]/highlights/route")) as {
     GET: RouteHandler;
     POST: RouteHandler;
     PATCH: RouteHandler;
@@ -99,7 +102,7 @@ async function readerHighlightsRoute(): Promise<{
 }
 
 async function highlightRoute(): Promise<{ PATCH: RouteHandler; DELETE: RouteHandler }> {
-  return (await import("@/app/api/highlights/[id]/route")) as {
+  return (await import("@/app/api/v1/highlights/[id]/route")) as {
     PATCH: RouteHandler;
     DELETE: RouteHandler;
   };

@@ -1,3 +1,5 @@
+import { ApiError, endpoints } from "@readwise/contracts";
+import { api } from "@/lib/api-v1/web-client";
 import type { DueCard, ReviewMode } from "./types";
 import type { Grade } from "@/lib/learning/srs";
 
@@ -11,27 +13,16 @@ export interface GradedReviewCard {
   dueCount: number;
 }
 
-function reviewEndpointForMode(mode: ReviewMode): string {
-  return mode === "cloze" ? "/api/study/cloze" : "/api/study/flashcards";
-}
-
 export async function fetchReviewCards(
   mode: ReviewMode,
   signal?: AbortSignal,
 ): Promise<LoadedReviewCards> {
-  const res = await fetch(reviewEndpointForMode(mode), { signal });
-  if (!res.ok) throw new Error("fetch failed");
-
-  if (mode === "cloze") {
-    const data = (await res.json()) as { items: DueCard[] };
-    return { cards: data.items, dueCount: data.items.length };
+  if (mode === "flashcard") {
+    return api.call(endpoints.getFlashcards, {}, { signal });
   }
 
-  const data = (await res.json()) as {
-    cards: DueCard[];
-    dueCount: number;
-  };
-  return { cards: data.cards, dueCount: data.dueCount };
+  const { items } = await api.call(endpoints.getClozeCards, {}, { signal });
+  return { cards: items, dueCount: items.length };
 }
 
 export async function submitReviewGrade(
@@ -39,15 +30,16 @@ export async function submitReviewGrade(
   grade: Grade,
   signal?: AbortSignal,
 ): Promise<GradedReviewCard | null> {
-  const res = await fetch("/api/study/flashcards/grade", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ savedWordId, grade }),
-    signal,
-  });
-
-  if (!res.ok) return null;
-  return (await res.json()) as GradedReviewCard;
+  try {
+    return await api.call(
+      endpoints.gradeFlashcard,
+      { params: { id: savedWordId }, body: { grade } },
+      { signal },
+    );
+  } catch (error) {
+    if (error instanceof ApiError) return null;
+    throw error;
+  }
 }
 
 export function isAbortError(error: unknown): boolean {

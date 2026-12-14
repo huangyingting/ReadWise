@@ -28,7 +28,7 @@ test.beforeAll(async ({ playwright }, testInfo) => {
   });
   for (const path of [
     `/reader/${TEST_ARTICLE_ID}`,
-    `/api/reader/${TEST_ARTICLE_ID}/write`,
+    `/api/v1/articles/${TEST_ARTICLE_ID}/write`,
     "/teacher/classrooms/prewarm/assignments/prewarm/responses",
   ]) {
     await api.get(path, { timeout: PREWARM_TIMEOUT });

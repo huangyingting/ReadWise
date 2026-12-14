@@ -130,43 +130,17 @@ test("saveProgress passes an optional request timezone to activity recording", a
   ]);
 });
 
-test("progress body accepts valid IANA timezone and rejects invalid timezone", async () => {
-  const { progressBody } = await import("@/lib/reader/schemas");
+test("progress body accepts valid IANA timezone and local dates and rejects invalid ones", async () => {
+  const { ProgressBody } = await import("@readwise/contracts");
 
-  assert.deepEqual(progressBody({ percent: 25 }), {
-    ok: true,
-    value: { percent: 25, timezone: undefined, localDate: undefined },
-  });
-  assert.deepEqual(progressBody({ percent: 25, timezone: "America/Los_Angeles" }), {
-    ok: true,
-    value: {
-      percent: 25,
-      timezone: "America/Los_Angeles",
-      localDate: undefined,
-    },
-  });
-  assert.deepEqual(
-    progressBody({
-      percent: 25,
-      timezone: "America/Los_Angeles",
-      localDate: "2026-07-18",
-    }),
-    {
-      ok: true,
-      value: {
-        percent: 25,
-        timezone: "America/Los_Angeles",
-        localDate: "2026-07-18",
-      },
-    },
-  );
-  const invalid = progressBody({ percent: 25, timezone: "Bogus/Zone" });
-  assert.equal(invalid.ok, false);
-  const invalidLocalDate = progressBody({
+  assert.deepEqual(ProgressBody.parse({ percent: 25 }), { percent: 25 });
+  assert.deepEqual(ProgressBody.parse({ percent: 25, timezone: "America/Los_Angeles", localDate: "2026-07-18" }), {
     percent: 25,
-    localDate: "2026-02-30",
+    timezone: "America/Los_Angeles",
+    localDate: "2026-07-18",
   });
-  assert.equal(invalidLocalDate.ok, false);
+  assert.equal(ProgressBody.safeParse({ percent: 25, timezone: "Bogus/Zone" }).success, false);
+  assert.equal(ProgressBody.safeParse({ percent: 25, localDate: "2026-02-30" }).success, false);
 });
 
 test("saveProgress never lowers the stored percent (forward-only)", async () => {

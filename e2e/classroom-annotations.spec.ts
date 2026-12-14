@@ -29,8 +29,8 @@ test.beforeAll(async ({ playwright }, testInfo) => {
   });
   for (const path of [
     `/reader/${TEST_ARTICLE_ID}`,
-    `/api/reader/${TEST_ARTICLE_ID}/annotations`,
-    `/api/reader/${TEST_ARTICLE_ID}/highlights`,
+    `/api/v1/articles/${TEST_ARTICLE_ID}/annotations`,
+    `/api/v1/articles/${TEST_ARTICLE_ID}/highlights`,
     "/teacher/classrooms/prewarm/assignments/prewarm/annotations",
   ]) {
     await api.get(path, { timeout: PREWARM_TIMEOUT });
@@ -52,7 +52,7 @@ async function highlightPassage(page: Page, quote: string, note?: string) {
   const text = (await prose.textContent()) ?? "";
   const startOffset = text.indexOf(quote);
   expect(startOffset).toBeGreaterThanOrEqual(0);
-  const res = await page.request.post(`/api/reader/${TEST_ARTICLE_ID}/highlights`, {
+  const res = await page.request.post(`/api/v1/articles/${TEST_ARTICLE_ID}/highlights`, {
     data: {
       quote,
       startOffset,
@@ -154,13 +154,13 @@ test("readers outside the class see no prompts and cannot reply", async ({ conte
 
   await page.goto(`/reader/${TEST_ARTICLE_ID}`);
   await expect(page.locator(".word-lookup-prose").first()).toBeVisible({ timeout: FIRST_COMPILE_TIMEOUT });
-  const res = await page.request.get(`/api/reader/${TEST_ARTICLE_ID}/annotations`);
+  const res = await page.request.get(`/api/v1/articles/${TEST_ARTICLE_ID}/annotations`);
   expect(await res.json()).toEqual({ teaching: [], learning: [], guides: [], responses: [] });
   await expect(page.locator("mark.rw-guide")).toHaveCount(0);
   await expect(page.getByText("Class-only prompt")).toHaveCount(0);
 
-  const reply = await page.request.post(`/api/assignments/${assignment.id}/annotation-responses`, { data: { body: "x" } });
+  const reply = await page.request.post(`/api/v1/assignments/${assignment.id}/annotation-responses`, { data: { body: "x" } });
   expect(reply.status()).toBe(404);
-  const review = await page.request.get(`/api/assignments/${assignment.id}/annotations`);
+  const review = await page.request.get(`/api/v1/assignments/${assignment.id}/annotations`);
   expect(review.status()).toBe(403);
 });

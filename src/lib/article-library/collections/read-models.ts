@@ -110,3 +110,29 @@ export async function getBookmarkedArticleIds(
   });
   return new Set(items.map((i) => i.articleId));
 }
+
+/** True when the article is in the user's default "Saved" list. */
+export async function isBookmarked(userId: string, articleId: string): Promise<boolean> {
+  const count = await prisma.readingListItem.count({
+    where: { articleId, list: { userId, isDefault: true } },
+  });
+  return count > 0;
+}
+
+/** One page of the default "Saved" list, most recently saved first. */
+export async function listBookmarkedArticles(
+  userId: string,
+  page: { offset: number; limit: number },
+): Promise<{ articles: ListingArticle[]; hasMore: boolean }> {
+  const rows = await prisma.readingListItem.findMany({
+    where: { list: { userId, isDefault: true } },
+    orderBy: [{ addedAt: "desc" }, { id: "asc" }],
+    skip: page.offset,
+    take: page.limit + 1,
+    include: { article: true },
+  });
+  return {
+    articles: rows.slice(0, page.limit).map((row) => toListingArticle(row.article)),
+    hasMore: rows.length > page.limit,
+  };
+}

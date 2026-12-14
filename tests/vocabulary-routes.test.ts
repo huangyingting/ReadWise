@@ -1,19 +1,17 @@
 /**
- * Route tests for GET /api/vocabulary/export and POST /api/vocabulary/unsave.
+ * Route tests for GET /api/vocabulary/export.
  *
  * Validates:
- * - Auth required for both routes
+ * - Auth required
  * - Export returns CSV format by default with proper headers
  * - Export returns Anki (TSV) format when requested
  * - Export returns 400 for invalid format
- * - Unsave accepts valid word and returns {word, saved:false}
- * - Unsave rejects empty body
  */
 process.env.LOG_LEVEL = "error";
 
 import { test, before, beforeEach, mock } from "node:test";
 import assert from "node:assert/strict";
-import { getReq, jsonPost, readJson, type RouteHandler } from "./support/route";
+import { getReq, type RouteHandler } from "./support/route";
 import { type AuthState, sessionAuthExports } from "./support/auth-mock";
 
 let authState: AuthState = "ok";
@@ -24,7 +22,6 @@ let savedWords: Array<{
   articleId: string;
   createdAt: Date;
 }> = [];
-let unsavedWord: string | null = null;
 
 before(() => {
   mock.module("@/lib/api-auth", {
@@ -34,16 +31,12 @@ before(() => {
   mock.module("@/lib/lexical/saved-words", {
     namedExports: {
       getSavedWords: async () => savedWords,
-      unsaveWord: async (_userId: string, word: string) => {
-        unsavedWord = word;
-      },
     },
   });
 });
 
 beforeEach(() => {
   authState = "ok";
-  unsavedWord = null;
   savedWords = [
     {
       word: "confidence",
@@ -66,7 +59,7 @@ beforeEach(() => {
 
 let exportGET: RouteHandler;
 before(async () => {
-  const mod = await import("@/app/api/vocabulary/export/route");
+  const mod = await import("@/app/api/v1/words/export/route");
   exportGET = mod.GET as unknown as RouteHandler;
 });
 
@@ -110,38 +103,5 @@ test("GET /api/vocabulary/export?format=anki returns TSV format", async () => {
 
 test("GET /api/vocabulary/export?format=invalid returns 400", async () => {
   const res = await exportGET(getReq("http://test/api/vocabulary/export?format=invalid"));
-  assert.equal(res.status, 400);
-});
-
-// ── Unsave route ─────────────────────────────────────────────────────────
-
-let unsavePOST: RouteHandler;
-before(async () => {
-  const mod = await import("@/app/api/vocabulary/unsave/route");
-  unsavePOST = mod.POST as unknown as RouteHandler;
-});
-
-test("POST /api/vocabulary/unsave returns 401 when unauthenticated", async () => {
-  authState = "unauth";
-  const res = await unsavePOST(jsonPost("http://test/api/vocabulary/unsave", { word: "test" }));
-  assert.equal(res.status, 401);
-});
-
-test("POST /api/vocabulary/unsave returns success for valid word", async () => {
-  const res = await unsavePOST(jsonPost("http://test/api/vocabulary/unsave", { word: "confidence" }));
-  assert.equal(res.status, 200);
-  const body = await readJson<{ word: string; saved: boolean }>(res);
-  assert.equal(body.word, "confidence");
-  assert.equal(body.saved, false);
-  assert.equal(unsavedWord, "confidence");
-});
-
-test("POST /api/vocabulary/unsave returns 400 for empty body", async () => {
-  const res = await unsavePOST(jsonPost("http://test/api/vocabulary/unsave", {}));
-  assert.equal(res.status, 400);
-});
-
-test("POST /api/vocabulary/unsave returns 400 for empty string word", async () => {
-  const res = await unsavePOST(jsonPost("http://test/api/vocabulary/unsave", { word: "" }));
   assert.equal(res.status, 400);
 });

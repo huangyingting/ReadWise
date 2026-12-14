@@ -30,7 +30,7 @@ test.beforeAll(async ({ playwright }, testInfo) => {
   for (const path of ["/teacher/text-sets", "/teacher/text-sets/new", "/teacher/text-sets/prewarm", "/assignments"]) {
     await api.get(path, { timeout: PREWARM_TIMEOUT });
   }
-  await api.get("/api/text-sets/article-options?organizationId=prewarm", { timeout: PREWARM_TIMEOUT });
+  await api.get("/api/v1/text-sets/article-options?organizationId=prewarm", { timeout: PREWARM_TIMEOUT });
   await api.dispose();
 });
 

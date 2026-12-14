@@ -1,5 +1,7 @@
 "use client";
 
+import { endpoints } from "@readwise/contracts";
+import { api } from "@/lib/api-v1/web-client";
 import { useEffect } from "react";
 import type { ProgressSummary } from "@/lib/engagement";
 import { clearVisitedArticleIds, getVisitedArticleIds } from "@/lib/visited";
@@ -8,7 +10,6 @@ type BatchResponse = {
   progress?: Record<string, ProgressSummary>;
 };
 
-const BATCH_PROGRESS_ENDPOINT = "/api/progress/batch";
 const ARTICLE_CARD_SELECTOR = (id: string) =>
   `[data-article-id="${CSS.escape(id)}"]`;
 const PROGRESS_BAR_SELECTOR = ".js-progress-bar";
@@ -100,16 +101,8 @@ export default function ListingProgressSync({
 
     void (async () => {
       try {
-        // batch DOM sync: not a user mutation, uses raw fetch for non-interactive state sync
-        const res = await fetch(BATCH_PROGRESS_ENDPOINT, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ ids: toRefresh }),
-        });
-        if (!res.ok || cancelled) {
-          return;
-        }
-        const data = (await res.json()) as BatchResponse;
+        const data: BatchResponse = await api.call(endpoints.lookupProgress, { body: { ids: toRefresh } });
+        if (cancelled) return;
         const progress = data.progress ?? {};
         applyProgress(progress, toRefresh);
         // These have been merged; don't refresh them again next navigation.

@@ -19,6 +19,8 @@ import { readFileSync } from "node:fs";
 
 import { getReq, jsonPost, readJson, type RouteHandler, withParams } from "./support/route";
 import { type AuthState, fullAuthExports } from "./support/auth-mock";
+import { canonicalConflict, type V1ErrorBody } from "./support/admin-fixtures";
+import { endpoints } from "@readwise/contracts";
 
 type AuditCall = { action: string; metadata?: Record<string, unknown>; targetId?: string; targetType?: string };
 type ResolveInput = {
@@ -37,12 +39,17 @@ let detailCalls: string[] = [];
 let resolveCalls: ResolveInput[] = [];
 
 let listResult: unknown = {
-  conflicts: [{ id: "cf-1", status: "OPEN", conflictingArticleIds: ["a1", "a2"] }],
+  conflicts: [canonicalConflict({ id: "cf-1", conflictingArticleIds: ["a1", "a2"] })],
   total: 1,
   offset: 0,
   limit: 50,
 };
-let detailResult: unknown = { id: "cf-1", status: "OPEN", conflictingArticleIds: ["a1", "a2"] };
+let detailResult: unknown = {
+  ...canonicalConflict({ id: "cf-1", conflictingArticleIds: ["a1", "a2"] }),
+  kind: "type-a",
+  articles: [],
+  incumbentArticle: null,
+};
 let resolveResult: Record<string, unknown> = {
   ok: true,
   kind: "applied",
@@ -107,12 +114,17 @@ beforeEach(() => {
   detailCalls = [];
   resolveCalls = [];
   listResult = {
-    conflicts: [{ id: "cf-1", status: "OPEN", conflictingArticleIds: ["a1", "a2"] }],
+    conflicts: [canonicalConflict({ id: "cf-1", conflictingArticleIds: ["a1", "a2"] })],
     total: 1,
     offset: 0,
     limit: 50,
   };
-  detailResult = { id: "cf-1", status: "OPEN", conflictingArticleIds: ["a1", "a2"] };
+  detailResult = {
+  ...canonicalConflict({ id: "cf-1", conflictingArticleIds: ["a1", "a2"] }),
+  kind: "type-a",
+  articles: [],
+  incumbentArticle: null,
+};
   resolveResult = {
     ok: true,
     kind: "applied",
@@ -124,23 +136,23 @@ beforeEach(() => {
 });
 
 const importList = async () =>
-  ((await import("@/app/api/admin/canonical-conflicts/route")) as { GET: RouteHandler }).GET;
+  ((await import("@/app/api/v1/admin/canonical-conflicts/route")) as { GET: RouteHandler }).GET;
 const importDetail = async () =>
-  ((await import("@/app/api/admin/canonical-conflicts/[id]/route")) as { GET: RouteHandler }).GET;
+  ((await import("@/app/api/v1/admin/canonical-conflicts/[id]/route")) as { GET: RouteHandler }).GET;
 const importResolve = async () =>
-  ((await import("@/app/api/admin/canonical-conflicts/[id]/resolve/route")) as { POST: RouteHandler }).POST;
+  ((await import("@/app/api/v1/admin/canonical-conflicts/[id]/resolve/route")) as { POST: RouteHandler }).POST;
 
 const resolveSource = readFileSync(
-  new URL("../src/app/api/admin/canonical-conflicts/[id]/resolve/route.ts", import.meta.url),
+  new URL("../src/app/api/v1/admin/canonical-conflicts/[id]/resolve/route.ts", import.meta.url),
   "utf8",
 );
 
-// ---- GET /api/admin/canonical-conflicts (list) ---------------------------
+// ---- GET /api/v1/admin/canonical-conflicts (list) ---------------------------
 
 test("GET list requires the capability (401 unauth, never queries)", async () => {
   authState = "unauth";
   const GET = await importList();
-  const res = await GET(getReq("http://test/api/admin/canonical-conflicts"));
+  const res = await GET(getReq("http://test/api/v1/admin/canonical-conflicts"));
   assert.equal(res.status, 401);
   assert.equal(listCalls.length, 0);
 });
@@ -148,7 +160,7 @@ test("GET list requires the capability (401 unauth, never queries)", async () =>
 test("GET list denies a caller missing the capability (403)", async () => {
   authState = "forbidden";
   const GET = await importList();
-  const res = await GET(getReq("http://test/api/admin/canonical-conflicts"));
+  const res = await GET(getReq("http://test/api/v1/admin/canonical-conflicts"));
   assert.equal(res.status, 403);
   assert.equal(listCalls.length, 0);
 });
@@ -156,7 +168,7 @@ test("GET list denies a caller missing the capability (403)", async () => {
 test("GET list returns the page and forwards sanitized filters", async () => {
   const GET = await importList();
   const res = await GET(
-    getReq("http://test/api/admin/canonical-conflicts?status=RESOLVED&providerKey=undark&offset=10&limit=25"),
+    getReq("http://test/api/v1/admin/canonical-conflicts?status=RESOLVED&providerKey=undark&offset=10&limit=25"),
   );
   assert.equal(res.status, 200);
   const data = await readJson<{ total: number }>(res);
@@ -166,24 +178,24 @@ test("GET list returns the page and forwards sanitized filters", async () => {
 
 test("GET list ignores an unknown status filter (defaults to OPEN in the lib)", async () => {
   const GET = await importList();
-  const res = await GET(getReq("http://test/api/admin/canonical-conflicts?status=BOGUS"));
+  const res = await GET(getReq("http://test/api/v1/admin/canonical-conflicts?status=BOGUS"));
   assert.equal(res.status, 200);
   assert.equal((listCalls[0] as { status?: string }).status, undefined);
 });
 
-// ---- GET /api/admin/canonical-conflicts/[id] (detail) --------------------
+// ---- GET /api/v1/admin/canonical-conflicts/[id] (detail) --------------------
 
 test("GET detail denies a caller missing the capability (403)", async () => {
   authState = "forbidden";
   const GET = await importDetail();
-  const res = await GET(getReq("http://test/api/admin/canonical-conflicts/cf-1"), withParams({ id: "cf-1" }));
+  const res = await GET(getReq("http://test/api/v1/admin/canonical-conflicts/cf-1"), withParams({ id: "cf-1" }));
   assert.equal(res.status, 403);
   assert.equal(detailCalls.length, 0);
 });
 
 test("GET detail returns the sanitized conflict detail DTO", async () => {
   const GET = await importDetail();
-  const res = await GET(getReq("http://test/api/admin/canonical-conflicts/cf-1"), withParams({ id: "cf-1" }));
+  const res = await GET(getReq("http://test/api/v1/admin/canonical-conflicts/cf-1"), withParams({ id: "cf-1" }));
   assert.equal(res.status, 200);
   assert.deepEqual(detailCalls, ["cf-1"]);
   const data = await readJson<{ id: string }>(res);
@@ -193,14 +205,15 @@ test("GET detail returns the sanitized conflict detail DTO", async () => {
 test("GET detail returns 404 when the conflict is missing", async () => {
   detailResult = null;
   const GET = await importDetail();
-  const res = await GET(getReq("http://test/api/admin/canonical-conflicts/nope"), withParams({ id: "nope" }));
+  const res = await GET(getReq("http://test/api/v1/admin/canonical-conflicts/nope"), withParams({ id: "nope" }));
   assert.equal(res.status, 404);
 });
 
-// ---- POST /api/admin/canonical-conflicts/[id]/resolve --------------------
+// ---- POST /api/v1/admin/canonical-conflicts/[id]/resolve --------------------
 
 test("resolve route is gated on the sources.manage capability (source check)", () => {
-  assert.match(resolveSource, /CAPABILITIES\.sourcesManage/);
+  assert.equal(endpoints.adminResolveConflict.capability, "sources.manage");
+  assert.match(resolveSource, /endpoints\.adminResolveConflict/);
   assert.match(resolveSource, /adminCanonicalConflictResolve/);
 });
 
@@ -208,7 +221,7 @@ test("POST resolve requires the capability (401 unauth) and never runs the commi
   authState = "unauth";
   const POST = await importResolve();
   const res = await POST(
-    jsonPost("http://test/api/admin/canonical-conflicts/cf-1/resolve", { survivingArticleId: "a1", reason: "r", confirm: true }),
+    jsonPost("http://test/api/v1/admin/canonical-conflicts/cf-1/resolve", { survivingArticleId: "a1", reason: "r", confirm: true }),
     withParams({ id: "cf-1" }),
   );
   assert.equal(res.status, 401);
@@ -219,7 +232,7 @@ test("POST resolve denies a caller missing the capability (403)", async () => {
   authState = "forbidden";
   const POST = await importResolve();
   const res = await POST(
-    jsonPost("http://test/api/admin/canonical-conflicts/cf-1/resolve", { survivingArticleId: "a1", reason: "r", confirm: true }),
+    jsonPost("http://test/api/v1/admin/canonical-conflicts/cf-1/resolve", { survivingArticleId: "a1", reason: "r", confirm: true }),
     withParams({ id: "cf-1" }),
   );
   assert.equal(res.status, 403);
@@ -229,7 +242,7 @@ test("POST resolve denies a caller missing the capability (403)", async () => {
 test("POST resolve requires a reason (400) without running the commit", async () => {
   const POST = await importResolve();
   const res = await POST(
-    jsonPost("http://test/api/admin/canonical-conflicts/cf-1/resolve", { survivingArticleId: "a1", confirm: true }),
+    jsonPost("http://test/api/v1/admin/canonical-conflicts/cf-1/resolve", { survivingArticleId: "a1", confirm: true }),
     withParams({ id: "cf-1" }),
   );
   assert.equal(res.status, 400);
@@ -239,7 +252,7 @@ test("POST resolve requires a reason (400) without running the commit", async ()
 test("POST resolve requires explicit confirmation (400) without running the commit", async () => {
   const POST = await importResolve();
   const res = await POST(
-    jsonPost("http://test/api/admin/canonical-conflicts/cf-1/resolve", { survivingArticleId: "a1", reason: "r", confirm: false }),
+    jsonPost("http://test/api/v1/admin/canonical-conflicts/cf-1/resolve", { survivingArticleId: "a1", reason: "r", confirm: false }),
     withParams({ id: "cf-1" }),
   );
   assert.equal(res.status, 400);
@@ -249,7 +262,7 @@ test("POST resolve requires explicit confirmation (400) without running the comm
 test("POST resolve requires a surviving article id (400)", async () => {
   const POST = await importResolve();
   const res = await POST(
-    jsonPost("http://test/api/admin/canonical-conflicts/cf-1/resolve", { reason: "r", confirm: true }),
+    jsonPost("http://test/api/v1/admin/canonical-conflicts/cf-1/resolve", { reason: "r", confirm: true }),
     withParams({ id: "cf-1" }),
   );
   assert.equal(res.status, 400);
@@ -259,7 +272,7 @@ test("POST resolve requires a surviving article id (400)", async () => {
 test("POST resolve rejects BOTH selectors at once (400) without running the commit", async () => {
   const POST = await importResolve();
   const res = await POST(
-    jsonPost("http://test/api/admin/canonical-conflicts/cf-1/resolve", {
+    jsonPost("http://test/api/v1/admin/canonical-conflicts/cf-1/resolve", {
       survivingArticleId: "a1",
       canonical: "incumbent",
       reason: "r",
@@ -274,7 +287,7 @@ test("POST resolve rejects BOTH selectors at once (400) without running the comm
 test("POST resolve applies, returns 200, and audits sanitized metadata (no URL/content)", async () => {
   const POST = await importResolve();
   const res = await POST(
-    jsonPost("http://test/api/admin/canonical-conflicts/cf-1/resolve", {
+    jsonPost("http://test/api/v1/admin/canonical-conflicts/cf-1/resolve", {
       survivingArticleId: "a1",
       reason: "operator kept the canonical copy",
       confirm: true,
@@ -323,7 +336,7 @@ test("POST resolve forwards the opt-in migrateReaderData flag and surfaces migra
   };
   const POST = await importResolve();
   const res = await POST(
-    jsonPost("http://test/api/admin/canonical-conflicts/cf-1/resolve", {
+    jsonPost("http://test/api/v1/admin/canonical-conflicts/cf-1/resolve", {
       survivingArticleId: "a1",
       reason: "operator kept the canonical copy and migrated reader data",
       confirm: true,
@@ -356,7 +369,7 @@ test("POST resolve noop is a 200 that writes NO audit (idempotent)", async () =>
   resolveResult = { ok: true, kind: "noop", conflictId: "cf-1", reason: "already-resolved", status: "RESOLVED" };
   const POST = await importResolve();
   const res = await POST(
-    jsonPost("http://test/api/admin/canonical-conflicts/cf-1/resolve", { survivingArticleId: "a1", reason: "r", confirm: true }),
+    jsonPost("http://test/api/v1/admin/canonical-conflicts/cf-1/resolve", { survivingArticleId: "a1", reason: "r", confirm: true }),
     withParams({ id: "cf-1" }),
   );
   assert.equal(res.status, 200);
@@ -370,12 +383,12 @@ test("POST resolve non-participant survivor maps to 400 with NO audit", async ()
   resolveResult = { ok: false, reason: "illegal", conflictId: "cf-1", illegal: "survivor-not-a-participant", status: "OPEN" };
   const POST = await importResolve();
   const res = await POST(
-    jsonPost("http://test/api/admin/canonical-conflicts/cf-1/resolve", { survivingArticleId: "zzz", reason: "r", confirm: true }),
+    jsonPost("http://test/api/v1/admin/canonical-conflicts/cf-1/resolve", { survivingArticleId: "zzz", reason: "r", confirm: true }),
     withParams({ id: "cf-1" }),
   );
   assert.equal(res.status, 400);
-  const data = await readJson<{ reason: string; detail: string }>(res);
-  assert.equal(data.detail, "survivor-not-a-participant");
+  const data = await readJson<V1ErrorBody>(res);
+  assert.equal(data.details?.detail, "survivor-not-a-participant");
   assert.equal(auditCalls.length, 0);
 });
 
@@ -383,7 +396,7 @@ test("POST resolve no-participants maps to 409", async () => {
   resolveResult = { ok: false, reason: "illegal", conflictId: "cf-1", illegal: "no-participants", status: "OPEN" };
   const POST = await importResolve();
   const res = await POST(
-    jsonPost("http://test/api/admin/canonical-conflicts/cf-1/resolve", { survivingArticleId: "a1", reason: "r", confirm: true }),
+    jsonPost("http://test/api/v1/admin/canonical-conflicts/cf-1/resolve", { survivingArticleId: "a1", reason: "r", confirm: true }),
     withParams({ id: "cf-1" }),
   );
   assert.equal(res.status, 409);
@@ -393,19 +406,19 @@ test("POST resolve stale maps to 409 with stale:true", async () => {
   resolveResult = { ok: false, reason: "stale", conflictId: "cf-1", status: "DISMISSED" };
   const POST = await importResolve();
   const res = await POST(
-    jsonPost("http://test/api/admin/canonical-conflicts/cf-1/resolve", { survivingArticleId: "a1", reason: "r", confirm: true }),
+    jsonPost("http://test/api/v1/admin/canonical-conflicts/cf-1/resolve", { survivingArticleId: "a1", reason: "r", confirm: true }),
     withParams({ id: "cf-1" }),
   );
   assert.equal(res.status, 409);
-  const data = await readJson<{ stale: boolean }>(res);
-  assert.equal(data.stale, true);
+  const data = await readJson<V1ErrorBody>(res);
+  assert.equal(data.code, "stale");
 });
 
 test("POST resolve not-found maps to 404", async () => {
   resolveResult = { ok: false, reason: "not-found", conflictId: "cf-1" };
   const POST = await importResolve();
   const res = await POST(
-    jsonPost("http://test/api/admin/canonical-conflicts/cf-1/resolve", { survivingArticleId: "a1", reason: "r", confirm: true }),
+    jsonPost("http://test/api/v1/admin/canonical-conflicts/cf-1/resolve", { survivingArticleId: "a1", reason: "r", confirm: true }),
     withParams({ id: "cf-1" }),
   );
   assert.equal(res.status, 404);
@@ -427,7 +440,7 @@ test("POST resolve forwards the Type-B canonical selector ONLY (no Type-A keys) 
   };
   const POST = await importResolve();
   const res = await POST(
-    jsonPost("http://test/api/admin/canonical-conflicts/cf-1/resolve", {
+    jsonPost("http://test/api/v1/admin/canonical-conflicts/cf-1/resolve", {
       canonical: "challenger",
       reason: "operator promoted the challenger",
       confirm: true,
@@ -460,7 +473,7 @@ test("POST resolve Type-B applied audits sanitized metadata (type-b, counts/ids/
   };
   const POST = await importResolve();
   const res = await POST(
-    jsonPost("http://test/api/admin/canonical-conflicts/cf-1/resolve", {
+    jsonPost("http://test/api/v1/admin/canonical-conflicts/cf-1/resolve", {
       canonical: "challenger",
       reason: "operator promoted the challenger",
       confirm: true,
@@ -503,7 +516,7 @@ test("POST resolve Type-B with no incumbent Article records incumbentArticleArch
   };
   const POST = await importResolve();
   const res = await POST(
-    jsonPost("http://test/api/admin/canonical-conflicts/cf-1/resolve", {
+    jsonPost("http://test/api/v1/admin/canonical-conflicts/cf-1/resolve", {
       canonical: "challenger",
       reason: "operator promoted the challenger",
       confirm: true,
@@ -519,12 +532,12 @@ test("POST resolve wrong-conflict-type maps to 409 with NO audit", async () => {
   resolveResult = { ok: false, reason: "illegal", conflictId: "cf-1", illegal: "wrong-conflict-type", status: "OPEN" };
   const POST = await importResolve();
   const res = await POST(
-    jsonPost("http://test/api/admin/canonical-conflicts/cf-1/resolve", { canonical: "incumbent", reason: "r", confirm: true }),
+    jsonPost("http://test/api/v1/admin/canonical-conflicts/cf-1/resolve", { canonical: "incumbent", reason: "r", confirm: true }),
     withParams({ id: "cf-1" }),
   );
   assert.equal(res.status, 409);
-  const data = await readJson<{ reason: string; detail: string }>(res);
-  assert.equal(data.detail, "wrong-conflict-type");
+  const data = await readJson<V1ErrorBody>(res);
+  assert.equal(data.details?.detail, "wrong-conflict-type");
   assert.equal(auditCalls.length, 0);
 });
 
@@ -532,10 +545,10 @@ test("POST resolve challenger-candidate-missing maps to 409", async () => {
   resolveResult = { ok: false, reason: "illegal", conflictId: "cf-1", illegal: "challenger-candidate-missing", status: "OPEN" };
   const POST = await importResolve();
   const res = await POST(
-    jsonPost("http://test/api/admin/canonical-conflicts/cf-1/resolve", { canonical: "challenger", reason: "r", confirm: true }),
+    jsonPost("http://test/api/v1/admin/canonical-conflicts/cf-1/resolve", { canonical: "challenger", reason: "r", confirm: true }),
     withParams({ id: "cf-1" }),
   );
   assert.equal(res.status, 409);
-  const data = await readJson<{ detail: string }>(res);
-  assert.equal(data.detail, "challenger-candidate-missing");
+  const data = await readJson<V1ErrorBody>(res);
+  assert.equal(data.details?.detail, "challenger-candidate-missing");
 });

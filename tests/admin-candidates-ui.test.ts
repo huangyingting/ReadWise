@@ -50,7 +50,7 @@ import {
   type BatchReviewResponse,
   type SingleReviewResponse,
 } from "@/lib/scraper/incremental/candidate-review-ui";
-import { ApiResponseError } from "@/lib/client-fetch";
+import { ApiError } from "@readwise/contracts";
 import {
   CANDIDATE_REVIEW_ACTIONS,
   REASON_REQUIRED_ACTIONS,
@@ -202,9 +202,10 @@ test("reviewMutationErrorFrom classifies stale, illegal, not-found, validation, 
   assert.equal(reviewMutationErrorFrom(500, {}, "x").kind, "generic");
 });
 
-test("classifyReviewMutationError unwraps an ApiResponseError body", () => {
-  const err = Object.assign(new ApiResponseError(409, "Candidate changed concurrently"), {
-    cause: { reason: "illegal", detail: "has-article" },
+test("classifyReviewMutationError reads the v1 error code and details", () => {
+  const err = new ApiError(409, "Candidate changed concurrently", undefined, {
+    code: "illegal",
+    details: { detail: "has-article", status: "INGESTED" },
   });
   assert.deepEqual(classifyReviewMutationError(err), {
     kind: "illegal",
@@ -307,11 +308,11 @@ test("describeSingleReview describes applied (enqueued) vs no-op", () => {
 
 test("CandidateReviewQueue posts to the documented review endpoints", () => {
   const src = readSrc("src/components/admin/candidate-review/CandidateReviewQueue.tsx");
-  assert.ok(src.includes('endpoint: "/api/admin/candidates"'));
-  assert.ok(src.includes("/review`")); // single: /api/admin/candidates/{id}/review
-  assert.ok(src.includes("/api/admin/candidates/review`")); // bounded batch
+  assert.ok(src.includes("endpoint: endpoints.adminListCandidates"));
+  assert.ok(src.includes("endpoints.adminReviewCandidate")); // single: /api/v1/admin/candidates/{id}/review
+  assert.ok(src.includes("endpoints.adminReviewCandidates")); // bounded batch
   assert.ok(src.includes("useAdminQueue"), "loads the queue via the shared admin queue hook");
-  assert.ok(src.includes("postJson"));
+  assert.ok(src.includes("api.call"));
   // Required states present.
   assert.ok(src.includes("EmptyState"));
   assert.ok(src.includes("Skeleton"));
@@ -321,8 +322,8 @@ test("CandidateReviewQueue posts to the documented review endpoints", () => {
 
 test("CandidateDetailSheet fetches the sanitized detail DTO", () => {
   const src = readSrc("src/components/admin/candidate-review/CandidateDetailSheet.tsx");
-  assert.ok(src.includes("/api/admin/candidates/"));
-  assert.ok(src.includes("getJson"));
+  assert.ok(src.includes("endpoints.adminGetCandidate"));
+  assert.ok(src.includes("api.call"));
   assert.ok(src.includes("conflicts"));
 });
 

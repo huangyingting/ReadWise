@@ -80,7 +80,7 @@ function ctx(id = "a1") {
 
 async function postGrammar(body: unknown, id?: string): Promise<Response> {
   const { POST } = (await import(
-    "@/app/api/reader/[id]/grammar/route"
+    "@/app/api/v1/articles/[id]/grammar/route"
   )) as { POST: RouteHandler };
   return POST(jsonReq(body), ctx(id));
 }

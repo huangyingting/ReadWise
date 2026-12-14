@@ -4,7 +4,7 @@
  * OfflineDownloadButton (#117)
  *
  * Lets users save an article to IndexedDB for offline reading via the PWA.
- * Downloads the article content via GET /api/reader/[id]/offline and stores it
+ * Downloads the article content via GET /api/v1/articles/{id}/offline and stores it
  * in IndexedDB via the offline-db helper.
  *
  * States: checking → idle → loading → saved (click to remove) → error
@@ -15,7 +15,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { Download, Check, Trash2, WifiOff } from "lucide-react";
 import { Button, PanelError, Tooltip } from "@/components/ui";
-import { clientErrorMessage, getJson } from "@/lib/client-fetch";
+import { ApiError, endpoints } from "@readwise/contracts";
+import { clientErrorMessage } from "@/lib/client-fetch";
+import { api } from "@/lib/api-v1/web-client";
 import {
   captureOfflineArticleOwnership,
   saveOfflineArticle,
@@ -30,8 +32,8 @@ import type { OfflineArticle } from "@/lib/offline/article-store";
 type State = "checking" | "idle" | "loading" | "saved" | "error" | "unsupported";
 type ErrorMode = "availability" | "download";
 
-function offlineArticleUrl(articleId: string, meta = false): string {
-  return `/api/reader/${articleId}/offline${meta ? "?meta=1" : ""}`;
+function downloadOfflineArticle(articleId: string): Promise<Omit<OfflineArticle, "savedAt">> {
+  return api.call(endpoints.getOfflineArticle, { params: { id: articleId } });
 }
 
 export default function OfflineDownloadButton({
@@ -45,7 +47,7 @@ export default function OfflineDownloadButton({
   const [confirmRemove, setConfirmRemove] = useState(false);
 
   /**
-   * Compare the stored version with the server's current one (cheap `?meta=1`
+   * Compare the stored version with the server's current one (cheap version
    * call). If the content changed, silently re-download; if the article was
    * deleted (404), drop the stale offline copy. Best-effort and offline-safe.
    */
@@ -54,21 +56,18 @@ export default function OfflineDownloadButton({
     if (!ownership) return;
     try {
       const stored = await getOfflineArticleVersion(articleId);
-      // binary/offline content: response may not be JSON; routed through raw fetch
-      const res = await fetch(offlineArticleUrl(articleId, true));
-      if (res.status === 404) {
-        await removeOfflineArticle(articleId, ownership);
-        setState("idle");
-        return;
-      }
-      if (!res.ok) return; // transient — keep what we have
-      const meta = (await res.json()) as { version?: string };
-      if (meta.version && meta.version !== stored) {
-        const full = await fetch(offlineArticleUrl(articleId));
-        if (full.ok) {
-          const data = (await full.json()) as Omit<OfflineArticle, "savedAt">;
-          await saveOfflineArticle(data, ownership);
+      let current;
+      try {
+        current = await api.call(endpoints.getOfflineArticleVersion, { params: { id: articleId } });
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 404) {
+          await removeOfflineArticle(articleId, ownership);
+          setState("idle");
         }
+        return; // transient — keep what we have
+      }
+      if (current.version !== stored) {
+        await saveOfflineArticle(await downloadOfflineArticle(articleId), ownership);
       }
     } catch {
       // Offline or network error — keep the existing copy.
@@ -123,9 +122,7 @@ export default function OfflineDownloadButton({
         return;
       }
 
-      const data = await getJson<Omit<OfflineArticle, "savedAt">>(
-        offlineArticleUrl(articleId),
-      );
+      const data = await downloadOfflineArticle(articleId);
       if (!(await saveOfflineArticle(data, ownership))) {
         throw new Error("Offline article ownership changed during download");
       }

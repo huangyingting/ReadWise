@@ -91,8 +91,8 @@ const validBody = {
   seedLevel: "B1",
 };
 
-async function loadRoute(): Promise<typeof import("@/app/api/placement/route")> {
-  return import("@/app/api/placement/route");
+async function loadRoute(): Promise<typeof import("@/app/api/v1/placement/route")> {
+  return import("@/app/api/v1/placement/route");
 }
 
 async function POST(body: unknown) {

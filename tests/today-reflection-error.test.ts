@@ -1,5 +1,5 @@
 /**
- * Route test — POST /api/today/reflection error-result branch (#962).
+ * Route test — POST /api/v1/today/reflection error-result branch (#962).
  *
  * Exercises reflection/route.ts lines 40-41:
  *   if (!result.ok) {
@@ -48,9 +48,9 @@ afterEach(() => {
 
 async function POST(body: unknown = {}) {
   const { POST: handler } = (await import(
-    "@/app/api/today/reflection/route"
+    "@/app/api/v1/today/reflection/route"
   )) as { POST: RouteHandler };
-  return handler(jsonPost("http://localhost/api/today/reflection", body));
+  return handler(jsonPost("http://localhost/api/v1/today/reflection", body));
 }
 
 test("maps recordTodayReflection { ok: false, status: 404, error } to HTTP 404 with error body and x-request-id", async () => {

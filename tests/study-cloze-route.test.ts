@@ -70,7 +70,7 @@ function clozeRequest(query = ""): Request {
 }
 
 async function loadGet(): Promise<RouteHandler> {
-  const { GET } = (await import("@/app/api/study/cloze/route")) as { GET: RouteHandler };
+  const { GET } = (await import("@/app/api/v1/study/cloze/route")) as { GET: RouteHandler };
   return GET;
 }
 

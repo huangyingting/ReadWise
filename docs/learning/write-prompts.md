@@ -89,12 +89,12 @@ classroom is archived (409).
 
 | Method + path | Body / query | Who |
 | --- | --- | --- |
-| `GET /api/reader/[id]/write` | `?assignmentId=` (omit for independent) | Learner (readable article) |
-| `PUT /api/reader/[id]/write` | `{ assignmentId: string \| null, body }` — autosave | Learner |
-| `POST /api/reader/[id]/write/submit` | `{ assignmentId: string \| null, body }` | Learner |
-| `GET /api/assignments/[id]/submissions` | — | Classroom managers |
-| `POST /api/write-submissions/[id]/review` | `{ action: "grade" \| "return", rubricScores, feedback? }` | Classroom managers |
-| `PATCH /api/assignments/[id]` | `writePrompt` (empty restores the default) | Classroom managers |
+| `GET /api/v1/articles/[id]/write` | `?assignmentId=` (omit for independent) | Learner (readable article) |
+| `PUT /api/v1/articles/[id]/write` | `{ assignmentId: string \| null, body }` — autosave | Learner |
+| `POST /api/v1/articles/[id]/write/submit` | `{ assignmentId: string \| null, body }` | Learner |
+| `GET /api/v1/assignments/[id]/submissions` | — | Classroom managers |
+| `POST /api/v1/write-submissions/[id]/review` | `{ action: "grade" \| "return", rubricScores, feedback? }` | Classroom managers |
+| `PATCH /api/v1/assignments/[id]` | `writePrompt` (empty restores the default) | Classroom managers |
 
 Reviews write `write_submission.grade` or `write_submission.return` audit rows
 in the same transaction, with the assignment/classroom ids and rubric totals

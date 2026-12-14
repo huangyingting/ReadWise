@@ -46,7 +46,7 @@ beforeEach(() => {
 });
 
 async function callGet(id: string) {
-  const { GET } = await import("@/app/api/reader/[id]/speech/text/route");
+  const { GET } = await import("@/app/api/v1/articles/[id]/speech/text/route");
   return GET(getReq(`http://test/api/reader/${id}/speech/text`), withParams({ id }));
 }
 

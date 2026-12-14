@@ -1,5 +1,7 @@
 "use client";
 
+import { endpoints } from "@readwise/contracts";
+import { api } from "@/lib/api-v1/web-client";
 import { FormEvent, useState } from "react";
 import { UserPlus } from "lucide-react";
 import { Field, Input, Stack } from "@/components/ui";
@@ -12,7 +14,6 @@ import {
   readConfirmedPassword,
 } from "@/components/auth/AuthFormParts";
 import { useMutation } from "@/hooks/useMutation";
-import { postJson } from "@/lib/client-fetch";
 
 export default function RegisterForm() {
   const { busy, error, setError, run } = useMutation("Registration could not be started.");
@@ -28,10 +29,8 @@ export default function RegisterForm() {
     }
     await run(
       () =>
-        postJson("/api/auth/register", {
-          name: String(form.get("name") ?? ""),
-          email: String(form.get("email") ?? ""),
-          password,
+        api.call(endpoints.register, {
+          body: { name: String(form.get("name") ?? ""), email: String(form.get("email") ?? ""), password },
         }),
       { onSuccess: () => setComplete(true) },
     );

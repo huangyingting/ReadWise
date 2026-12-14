@@ -1,7 +1,7 @@
 ---
 type: "design"
 status: "current"
-last_updated: "2026-07-19"
+last_updated: "2026-12-13"
 description: "Documents the Learning-owned study diagnostics engine, persisted weekly study-plan snapshots, SRS/cloze study routes, and Reader practice signals that feed weekly recommendations. Study mode combines stable weekly plan items, history, due flashcards, saved-word filters, and cloze fallback behavior."
 ---
 
@@ -28,11 +28,11 @@ flowchart TD
 | Study page | `src/app/(app)/study/page.tsx`, `src/app/(app)/study/words/page.tsx` | Learner UI for weekly plan, flashcards, cloze, and saved-word browsing. |
 | Plan UI | `src/components/StudyPlanSection.tsx` | Renders diagnosed weak areas and plan items. |
 | Plan engine | `src/lib/learning/study-plan-engine.ts`, `study-plan-types.ts` | Diagnostics gathering, weak-area ranking, weekly plan synthesis, and snapshot history. |
-| Plan history API | `GET /api/study/plan/history` | Returns the authenticated learner's weekly plan snapshots newest first. |
+| Plan history API | `GET /api/v1/study/plan-history` | Returns the authenticated learner's weekly plan snapshots newest first. |
 | SRS | `src/lib/learning/flashcards.ts`, `src/lib/learning/srs.ts` | Due-card ordering and SM-2 schedule updates. |
-| Cloze | `src/lib/learning/cloze.ts`, `src/app/api/study/cloze/route.ts` | Fill-in-the-blank cards built from due saved-word examples. |
-| Saved words | `src/app/api/study/words/route.ts`, `src/lib/lexical/saved-words.ts` | Paginated/searchable saved-word read model with article-title linkback. |
-| Flashcard APIs | `GET /api/study/flashcards`, `POST /api/study/flashcards/grade` | Due review cards and SM-2 grade writes. |
+| Cloze | `src/lib/learning/cloze.ts`, `src/app/api/v1/study/cloze/route.ts` | Fill-in-the-blank cards built from due saved-word examples. |
+| Saved words | `src/app/api/v1/words/route.ts`, `src/lib/lexical/saved-words.ts` | Paginated/searchable saved-word read model with article-title linkback. |
+| Flashcard APIs | `GET /api/v1/study/flashcards`, `POST /api/v1/study/flashcards/{id}/grade`; use case `src/lib/study/grade.ts` | Due review cards and SM-2 grade writes, shared by the web review session and the mobile app. |
 | Related signals | `WordMastery`, `ArticleMastery`, `SkillMastery`, `LearnerCoachMemory`, `QuizAttempt`, `PronunciationAttempt` | Source data for diagnosis and plan ranking. |
 
 ## Current architecture
@@ -102,17 +102,17 @@ users who cleared coach memory.
 
 ## Flashcard review
 
-`GET /api/study/flashcards` returns due cards and the total due count. Both
+`GET /api/v1/study/flashcards` returns due cards and the total due count. Both
 never-reviewed cards (`dueAt = null`) and past-due cards count as due. The queue
 uses a deterministic 2-overdue:1-new mix, then fills remaining slots from the
 side that still has cards. This keeps large new imports from starving overdue
 reviews while still introducing new cards during a review backlog. Due-count
 semantics are unchanged.
 
-`POST /api/study/flashcards/grade` accepts:
-
-- `savedWordId`;
-- grade: `again`, `hard`, `good`, or `easy`.
+`POST /api/v1/study/flashcards/{id}/grade` takes the saved-word id in the path
+and `{ grade }` (`again`, `hard`, `good`, or `easy`) in the body. It returns the
+card's next `dueAt` and the remaining `dueCount`, or 404 for a card that does
+not exist or belongs to another learner.
 
 The route updates the SM-2 schedule, records a product analytics study-review
 event with grade metadata only, records word mastery and controlled Learner
@@ -121,7 +121,7 @@ step when enough target words have been reviewed.
 
 ## Cloze mode
 
-`GET /api/study/cloze?limit=N` builds cloze cards from due flashcards. When a
+`GET /api/v1/study/cloze?limit=N` builds cloze cards from due flashcards. When a
 saved word has no example sentence or the word cannot be located in the example,
 the API returns `cloze: null` so the UI falls back to definition-mode instead of
 failing.
@@ -133,7 +133,7 @@ or AI ledger rows.
 
 ## Saved-word browser
 
-`GET /api/study/words` powers `/study/words` with:
+`GET /api/v1/words` powers `/study/words` with:
 
 - text search over word or explanation;
 - source-article filter;
@@ -162,7 +162,7 @@ the authenticated user only.
 Relevant tests include `tests/study-plan.test.ts`, `tests/study-words-read-models.test.ts`,
 `tests/srs.test.ts`, `tests/cloze.test.ts`, `tests/review-session-reducer.test.ts`,
 `tests/weak-word-reexposure.test.ts`, `tests/review-assets*.test.ts`, and route
-coverage for `/api/study/*`.
+coverage for `/api/v1/study/*`.
 
 ## Related docs
 

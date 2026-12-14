@@ -1,12 +1,13 @@
 "use client";
 
+import { endpoints } from "@readwise/contracts";
+import { api } from "@/lib/api-v1/web-client";
 import { useId, useState } from "react";
 
 import { Badge, Field, Switch, Textarea } from "@/components/ui";
 import { AdminDetailSheet, DetailRow, useAdminDetail } from "@/components/admin/AdminDetailSheet";
 import { Button } from "@/components/ui/Button";
 import { Notice } from "@/components/ui/Notice";
-import { getJson, postJson } from "@/lib/client-fetch";
 import { formatDateTime } from "@/lib/display-format";
 import {
   MAX_RESOLVE_REASON,
@@ -20,7 +21,6 @@ import {
   type CanonicalConflictDetail,
   type ConflictArticle,
   type ConflictResolveError,
-  type ConflictResolveResponse,
   type TypeBCanonicalChoice,
 } from "@/lib/scraper/incremental/canonical-conflict-ui";
 
@@ -34,13 +34,13 @@ interface ConflictDetailSheetProps {
 }
 
 function fetchConflictDetail(id: string): Promise<CanonicalConflictDetail> {
-  return getJson<CanonicalConflictDetail>(`/api/admin/canonical-conflicts/${encodeURIComponent(id)}`);
+  return api.call(endpoints.adminGetConflict, { params: { id } });
 }
 
 /**
  * Detail drawer for one canonical conflict (#1104, AC1). Fetches the sanitized
  * detail DTO (identity + contested public Article ids + per-Article + aggregate
- * dependent-data COUNTS) from `/api/admin/canonical-conflicts/{id}` and, for an
+ * dependent-data COUNTS) from `/api/v1/admin/canonical-conflicts/{id}` and, for an
  * OPEN conflict, hosts the RESOLVE control: the operator selects the surviving
  * Article from the contested participants, supplies a required audit reason, and
  * flips an explicit confirm toggle before resolving (the API rejects
@@ -179,10 +179,10 @@ function ResolveFormTypeA({
     setBusy(true);
     setError(null);
     try {
-      const res = await postJson<ConflictResolveResponse>(
-        `/api/admin/canonical-conflicts/${encodeURIComponent(detail.id)}/resolve`,
-        { survivingArticleId: survivor, reason: reason.trim(), confirm: true, migrateReaderData },
-      );
+      const res = await api.call(endpoints.adminResolveConflict, {
+        params: { id: detail.id },
+        body: { survivingArticleId: survivor, reason: reason.trim(), confirm: true, migrateReaderData },
+      });
       onResolved(describeResolveOutcome(res));
     } catch (err) {
       setError(classifyConflictResolveError(err));
@@ -314,10 +314,10 @@ function ResolveFormTypeB({
     setBusy(true);
     setError(null);
     try {
-      const res = await postJson<ConflictResolveResponse>(
-        `/api/admin/canonical-conflicts/${encodeURIComponent(detail.id)}/resolve`,
-        { canonical, reason: reason.trim(), confirm: true },
-      );
+      const res = await api.call(endpoints.adminResolveConflict, {
+        params: { id: detail.id },
+        body: { canonical, reason: reason.trim(), confirm: true },
+      });
       onResolved(describeResolveOutcome(res));
     } catch (err) {
       setError(classifyConflictResolveError(err));

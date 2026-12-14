@@ -1,5 +1,7 @@
 "use client";
 
+import { endpoints } from "@readwise/contracts";
+import { api } from "@/lib/api-v1/web-client";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { PanelRetryError, PanelSkeleton } from "@/components/admin/panel-states";
 import { Metric, MetricGrid } from "@/components/admin/MetricGrid";
@@ -8,7 +10,6 @@ import { useRouter } from "next/navigation";
 import { Badge, Field, Textarea } from "@/components/ui";
 import { Button } from "@/components/ui/Button";
 import { Popover } from "@/components/ui/Popover";
-import { getJson, postJson } from "@/lib/client-fetch";
 import { classifyAdminFetchError, type AdminFetchErrorState } from "@/lib/admin/admin-fetch-state";
 import {
   canDemote,
@@ -21,7 +22,6 @@ import {
   trustWarningLabel,
   volumeAnomalyLabel,
   type SourceTrustAction,
-  type SourceTrustCommitResponse,
   type SourceTrustSnapshot,
 } from "@/lib/scraper/incremental/source-trust-ui";
 
@@ -41,7 +41,7 @@ type Feedback =
 /**
  * Source-trust promotion panel (#1100). Client island rendered inside the
  * discovery-source detail page. Fetches the sanitized trust snapshot from
- * `/api/admin/discovery-sources/{id}/trust` and renders the current policy,
+ * `/api/v1/admin/discovery-sources/{id}/trust` and renders the current policy,
  * promotion evidence, drift signals, and the REPORTED eligibility. Promote is
  * gated on `eligibility.eligible` (disabled + blockers shown otherwise); demote
  * is offered only when the source is currently trusted. Both require an audit
@@ -57,9 +57,7 @@ export default function SourceTrustPanel({ sourceId }: { sourceId: string }) {
   const load = useCallback(async () => {
     setState({ status: "loading" });
     try {
-      const body = await getJson<{ source: SourceTrustSnapshot }>(
-        `/api/admin/discovery-sources/${encodeURIComponent(sourceId)}/trust`,
-      );
+      const body = await api.call(endpoints.adminGetSourceTrust, { params: { id: sourceId } });
       setState({ status: "ready", snapshot: body.source });
     } catch (err) {
       setState({ status: "error", error: classifyAdminFetchError(err) });
@@ -75,10 +73,10 @@ export default function SourceTrustPanel({ sourceId }: { sourceId: string }) {
       setBusy(action);
       setFeedback({ kind: "none" });
       try {
-        const res = await postJson<SourceTrustCommitResponse>(
-          `/api/admin/discovery-sources/${encodeURIComponent(sourceId)}/trust`,
-          { action, definitionVersion, reason },
-        );
+        const res = await api.call(endpoints.adminChangeSourceTrust, {
+          params: { id: sourceId },
+          body: { action, definitionVersion, reason },
+        });
         setFeedback(
           res.changed
             ? {

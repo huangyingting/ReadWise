@@ -1,5 +1,5 @@
 /**
- * Route tests for POST /api/reader/[id]/difficulty-feedback (#124).
+ * Route tests for PUT /api/v1/articles/{id}/difficulty-vote (#124).
  * Mocks auth, prisma, and articles.
  */
 process.env.LOG_LEVEL = "error";
@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import {
   type RouteHandler,
   withParams,
-  jsonPost,
+  jsonPut,
 } from "./support/route";
 import { type AuthState, sessionAuthExports } from "./support/auth-mock";
 
@@ -90,11 +90,11 @@ beforeEach(() => {
 // ---- helpers ---------------------------------------------------------------
 
 async function POST(body: unknown, id = "a1") {
-  const { POST: handler } = (await import("@/app/api/reader/[id]/difficulty-feedback/route")) as {
-    POST: RouteHandler;
+  const { PUT: handler } = (await import("@/app/api/v1/articles/[id]/difficulty-vote/route")) as {
+    PUT: RouteHandler;
   };
   return handler(
-    jsonPost("http://localhost/api/reader/a1/difficulty-feedback", body),
+    jsonPut("http://localhost/api/v1/articles/a1/difficulty-vote", body),
     withParams({ id }),
   );
 }

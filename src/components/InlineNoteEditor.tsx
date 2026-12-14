@@ -1,5 +1,6 @@
 "use client";
 
+import { buildUrl, endpoints } from "@readwise/contracts";
 import { useState, useRef, useCallback, type KeyboardEvent } from "react";
 import { Pencil, Check, X } from "lucide-react";
 import { requestJson } from "@/lib/client-fetch";
@@ -25,6 +26,10 @@ function normalizeNote(draft: string): { trimmed: string; payload: string | null
   return { trimmed, payload: trimmed || null };
 }
 
+function highlightEndpoint(highlightId: string): string {
+  return buildUrl(endpoints.updateHighlight, { params: { id: highlightId } });
+}
+
 async function queueNoteEdit(
   highlightId: string,
   note: string | null,
@@ -32,7 +37,7 @@ async function queueNoteEdit(
 ): Promise<boolean> {
   const result = await submitMutation({
     type: "highlight.note",
-    endpoint: `/api/highlights/${highlightId}`,
+    endpoint: highlightEndpoint(highlightId),
     method: "PATCH",
     body: { note },
     dedupeKey: `hl-note:${highlightId}`,
@@ -69,7 +74,7 @@ export default function InlineNoteEditor({
   const save = useCallback(async () => {
     const generation = captureOfflineMutationGeneration();
     const { trimmed, payload } = normalizeNote(draft);
-    const endpoint = `/api/highlights/${highlightId}`;
+    const endpoint = highlightEndpoint(highlightId);
 
     setSaving(true);
     setSaveError(null);

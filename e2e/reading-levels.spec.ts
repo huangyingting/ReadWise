@@ -25,8 +25,8 @@ test.beforeAll(async ({ playwright }, testInfo) => {
   for (const path of [
     `/admin/articles/${TEST_ARTICLE_ID}`,
     `/reader/${TEST_ARTICLE_ID}?level=B1`,
-    `/api/reader/${TEST_ARTICLE_ID}/levels`,
-    `/api/reader/${TEST_ARTICLE_ID}/highlights?level=B1`,
+    `/api/v1/articles/${TEST_ARTICLE_ID}/levels`,
+    `/api/v1/articles/${TEST_ARTICLE_ID}/highlights?level=B1`,
   ]) {
     await api.get(path, { timeout: PREWARM_TIMEOUT });
   }
@@ -71,7 +71,7 @@ test("admins add a level and readers switch levels with level-scoped highlights"
   const prose = page.locator(".word-lookup-prose").first();
   const text = (await prose.textContent()) ?? "";
   const start = text.indexOf("short articles");
-  const created = await page.request.post(`/api/reader/${TEST_ARTICLE_ID}/highlights?level=B1`, {
+  const created = await page.request.post(`/api/v1/articles/${TEST_ARTICLE_ID}/highlights?level=B1`, {
     data: { quote: "short articles", startOffset: start, endOffset: start + 14 },
   });
   expect(created.status()).toBe(201);

@@ -19,6 +19,7 @@ import {
   withParams,
 } from "./support/route";
 import { type AuthState, fullAuthExports } from "./support/auth-mock";
+import { contentSource } from "./support/admin-fixtures";
 
 let authState: AuthState = "ok";
 let auditCalls: { action: string }[] = [];
@@ -69,7 +70,7 @@ before(() => {
       CRAWL_RUN_HISTORY_LIMIT: 25,
       CRAWL_RUN_HISTORY_API_MAX_LIMIT: 50,
       listContentSources: async () => [
-        { id: "cs1", providerKey: "huffpost", displayName: "HuffPost", enabled: true, healthStatus: "healthy" },
+        contentSource({ id: "cs1", providerKey: "huffpost", displayName: "HuffPost", enabled: true, healthStatus: "healthy" }),
       ],
       getContentSource: async () => sourceLookupResult,
       listRecentCrawlRuns: async (_key: string, limit: number) => recentRuns.slice(0, limit),
@@ -126,7 +127,7 @@ beforeEach(() => {
   syncCalls = 0;
   reviewCalls = [];
   takedownCalls = [];
-  toggleResult = { id: "cs1", providerKey: "huffpost", displayName: "HuffPost", enabled: false };
+  toggleResult = contentSource({ id: "cs1", providerKey: "huffpost", displayName: "HuffPost", enabled: false });
   reviewResult = { ok: true, reviewState: "approved", changes: { title: { from: "a", to: "b" } } };
   takedownResult = {
     ok: true,
@@ -136,32 +137,32 @@ beforeEach(() => {
   };
 });
 
-// ---- GET /api/admin/sources ----------------------------------------------
+// ---- GET /api/v1/admin/sources ----------------------------------------------
 
-test("GET /api/admin/sources lists sources with health for a capable admin", async () => {
-  const { GET } = (await import("@/app/api/admin/sources/route")) as { GET: RouteHandler };
-  const res = await GET(getReq("http://test/api/admin/sources"));
+test("GET /api/v1/admin/sources lists sources with health for a capable admin", async () => {
+  const { GET } = (await import("@/app/api/v1/admin/sources/route")) as { GET: RouteHandler };
+  const res = await GET(getReq("http://test/api/v1/admin/sources"));
   assert.equal(res.status, 200);
   const data = await readJson<{ sources: { health: unknown }[] }>(res);
   assert.equal(data.sources.length, 1);
   assert.ok("health" in data.sources[0]);
 });
 
-test("GET /api/admin/sources is forbidden without the capability", async () => {
+test("GET /api/v1/admin/sources is forbidden without the capability", async () => {
   authState = "forbidden";
-  const { GET } = (await import("@/app/api/admin/sources/route")) as { GET: RouteHandler };
-  const res = await GET(getReq("http://test/api/admin/sources"));
+  const { GET } = (await import("@/app/api/v1/admin/sources/route")) as { GET: RouteHandler };
+  const res = await GET(getReq("http://test/api/v1/admin/sources"));
   assert.equal(res.status, 403);
 });
 
-// ---- PATCH /api/admin/sources/[key] --------------------------------------
+// ---- PATCH /api/v1/admin/sources/[key] --------------------------------------
 
-test("PATCH /api/admin/sources/[key] toggles + audits", async () => {
-  const { PATCH } = (await import("@/app/api/admin/sources/[key]/route")) as {
+test("PATCH /api/v1/admin/sources/[key] toggles + audits", async () => {
+  const { PATCH } = (await import("@/app/api/v1/admin/sources/[key]/route")) as {
     PATCH: RouteHandler;
   };
   const res = await PATCH(
-    jsonPatch("http://test/api/admin/sources/huffpost", { enabled: false }),
+    jsonPatch("http://test/api/v1/admin/sources/huffpost", { enabled: false }),
     withParams({ key: "huffpost" }),
   );
   assert.equal(res.status, 200);
@@ -169,24 +170,24 @@ test("PATCH /api/admin/sources/[key] toggles + audits", async () => {
   assert.equal(auditCalls.at(-1)?.action, "admin.source.toggle");
 });
 
-test("PATCH /api/admin/sources/[key] returns 404 for an unknown provider", async () => {
+test("PATCH /api/v1/admin/sources/[key] returns 404 for an unknown provider", async () => {
   toggleResult = null;
-  const { PATCH } = (await import("@/app/api/admin/sources/[key]/route")) as {
+  const { PATCH } = (await import("@/app/api/v1/admin/sources/[key]/route")) as {
     PATCH: RouteHandler;
   };
   const res = await PATCH(
-    jsonPatch("http://test/api/admin/sources/x", { enabled: true }),
+    jsonPatch("http://test/api/v1/admin/sources/x", { enabled: true }),
     withParams({ key: "x" }),
   );
   assert.equal(res.status, 404);
 });
 
-test("GET /api/admin/sources/[key]/crawl-runs returns recent privacy-safe run summaries", async () => {
-  const { GET } = (await import("@/app/api/admin/sources/[key]/crawl-runs/route")) as {
+test("GET /api/v1/admin/sources/[key]/crawl-runs returns recent privacy-safe run summaries", async () => {
+  const { GET } = (await import("@/app/api/v1/admin/sources/[key]/crawl-runs/route")) as {
     GET: RouteHandler;
   };
   const res = await GET(
-    getReq("http://test/api/admin/sources/nbc/crawl-runs?limit=1"),
+    getReq("http://test/api/v1/admin/sources/nbc/crawl-runs?limit=1"),
     withParams({ key: "nbc" }),
   );
   assert.equal(res.status, 200);
@@ -197,36 +198,36 @@ test("GET /api/admin/sources/[key]/crawl-runs returns recent privacy-safe run su
   assert.equal("url" in data.runs[0], false);
 });
 
-test("GET /api/admin/sources/[key]/crawl-runs returns 404 for an unknown source", async () => {
+test("GET /api/v1/admin/sources/[key]/crawl-runs returns 404 for an unknown source", async () => {
   sourceLookupResult = null;
-  const { GET } = (await import("@/app/api/admin/sources/[key]/crawl-runs/route")) as {
+  const { GET } = (await import("@/app/api/v1/admin/sources/[key]/crawl-runs/route")) as {
     GET: RouteHandler;
   };
   const res = await GET(
-    getReq("http://test/api/admin/sources/missing/crawl-runs"),
+    getReq("http://test/api/v1/admin/sources/missing/crawl-runs"),
     withParams({ key: "missing" }),
   );
   assert.equal(res.status, 404);
 });
 
-// ---- POST /api/admin/sources/sync ----------------------------------------
+// ---- POST /api/v1/admin/sources/sync ----------------------------------------
 
-test("POST /api/admin/sources/sync syncs + audits", async () => {
-  const { POST } = (await import("@/app/api/admin/sources/sync/route")) as { POST: RouteHandler };
-  const res = await POST(makeJsonRequest("http://test/api/admin/sources/sync", "POST"));
+test("POST /api/v1/admin/sources/sync syncs + audits", async () => {
+  const { POST } = (await import("@/app/api/v1/admin/sources/sync/route")) as { POST: RouteHandler };
+  const res = await POST(makeJsonRequest("http://test/api/v1/admin/sources/sync", "POST"));
   assert.equal(res.status, 200);
   assert.equal(syncCalls, 1);
   assert.equal(auditCalls.at(-1)?.action, "admin.source.sync");
 });
 
-// ---- POST /api/admin/articles/[id]/review --------------------------------
+// ---- POST /api/v1/admin/articles/[id]/review --------------------------------
 
 test("POST /review applies a review + audits", async () => {
-  const { POST } = (await import("@/app/api/admin/articles/[id]/review/route")) as {
+  const { POST } = (await import("@/app/api/v1/admin/articles/[id]/review/route")) as {
     POST: RouteHandler;
   };
   const res = await POST(
-    jsonPost("http://test/api/admin/articles/a1/review", { reviewState: "approved" }),
+    jsonPost("http://test/api/v1/admin/articles/a1/review", { reviewState: "approved" }),
     withParams({ id: "a1" }),
   );
   assert.equal(res.status, 200);
@@ -236,11 +237,11 @@ test("POST /review applies a review + audits", async () => {
 
 test("POST /review is forbidden without content.moderate", async () => {
   authState = "forbidden";
-  const { POST } = (await import("@/app/api/admin/articles/[id]/review/route")) as {
+  const { POST } = (await import("@/app/api/v1/admin/articles/[id]/review/route")) as {
     POST: RouteHandler;
   };
   const res = await POST(
-    jsonPost("http://test/api/admin/articles/a1/review", { reviewState: "approved" }),
+    jsonPost("http://test/api/v1/admin/articles/a1/review", { reviewState: "approved" }),
     withParams({ id: "a1" }),
   );
   assert.equal(res.status, 403);
@@ -249,24 +250,24 @@ test("POST /review is forbidden without content.moderate", async () => {
 
 test("POST /review surfaces the lib's structured 404", async () => {
   reviewResult = { ok: false, error: "Article not found", status: 404 };
-  const { POST } = (await import("@/app/api/admin/articles/[id]/review/route")) as {
+  const { POST } = (await import("@/app/api/v1/admin/articles/[id]/review/route")) as {
     POST: RouteHandler;
   };
   const res = await POST(
-    jsonPost("http://test/api/admin/articles/missing/review", { reviewState: "approved" }),
+    jsonPost("http://test/api/v1/admin/articles/missing/review", { reviewState: "approved" }),
     withParams({ id: "missing" }),
   );
   assert.equal(res.status, 404);
 });
 
-// ---- POST /api/admin/articles/[id]/takedown ------------------------------
+// ---- POST /api/v1/admin/articles/[id]/takedown ------------------------------
 
 test("POST /takedown applies a takedown + audits", async () => {
-  const { POST } = (await import("@/app/api/admin/articles/[id]/takedown/route")) as {
+  const { POST } = (await import("@/app/api/v1/admin/articles/[id]/takedown/route")) as {
     POST: RouteHandler;
   };
   const res = await POST(
-    jsonPost("http://test/api/admin/articles/a1/takedown", { state: "takedown" }),
+    jsonPost("http://test/api/v1/admin/articles/a1/takedown", { state: "takedown" }),
     withParams({ id: "a1" }),
   );
   assert.equal(res.status, 200);
@@ -275,11 +276,11 @@ test("POST /takedown applies a takedown + audits", async () => {
 });
 
 test("POST /takedown rejects an invalid state with 400", async () => {
-  const { POST } = (await import("@/app/api/admin/articles/[id]/takedown/route")) as {
+  const { POST } = (await import("@/app/api/v1/admin/articles/[id]/takedown/route")) as {
     POST: RouteHandler;
   };
   const res = await POST(
-    jsonPost("http://test/api/admin/articles/a1/takedown", { state: "bogus" }),
+    jsonPost("http://test/api/v1/admin/articles/a1/takedown", { state: "bogus" }),
     withParams({ id: "a1" }),
   );
   assert.equal(res.status, 400);

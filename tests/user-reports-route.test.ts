@@ -108,7 +108,7 @@ beforeEach(() => {
 const REPORT_URL = "http://test/api/reports";
 
 async function loadPost(): Promise<RouteHandler> {
-  const { POST } = (await import("@/app/api/reports/route")) as { POST: RouteHandler };
+  const { POST } = (await import("@/app/api/v1/reports/route")) as { POST: RouteHandler };
   return POST;
 }
 

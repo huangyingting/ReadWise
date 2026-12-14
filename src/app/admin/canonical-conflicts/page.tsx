@@ -19,7 +19,7 @@ type SearchParams = {
  * Admin canonical-conflict queue page (#1104, Phase 3.5, AC1). Gates on
  * `sources.manage` server-side (repo convention), then hands the initial filter
  * state to the {@link CanonicalConflictQueue} client island which fetches the
- * sanitized queue from `/api/admin/canonical-conflicts` and drives resolution.
+ * sanitized queue from `/api/v1/admin/canonical-conflicts` and drives resolution.
  * The client island additionally renders an explicit unauthorized view if the
  * API later returns 401/403 (defence-in-depth for mid-session revocation). Only
  * sanitized identity is ever shown — no URL, body, secret, or article content;

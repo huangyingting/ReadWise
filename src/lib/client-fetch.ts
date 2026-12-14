@@ -1,28 +1,28 @@
 /**
  * Shared client-side fetch helpers (#224).
  *
- * Tiny, dependency-free wrappers around `fetch` for the many client components
- * that talk to our JSON API routes. They standardise three things that were
- * previously inconsistent across ~67 raw call sites:
+ * Tiny, dependency-free wrappers around `fetch`. Most client code calls the
+ * typed `/api/v1` client (`src/lib/api-v1/web-client.ts`), which uses
+ * {@link timedFetch} as its transport; {@link requestJson} serves offline-aware
+ * mutations that send the offline actor header. They standardise:
  *
  *  1. An AbortController timeout (default {@link DEFAULT_TIMEOUT_MS}) so a stalled
  *     request can't hang the UI forever. The timeout composes with a
  *     caller-supplied `signal` — aborting either one aborts the request.
- *  2. JSON request/response handling (sets `Content-Type`, parses the body).
- *  3. Typed error extraction: a non-OK response throws an {@link ApiResponseError}
+ *  2. Typed error extraction: a non-OK response throws an {@link ApiResponseError}
  *     carrying the HTTP `status` and the server's `{ error }` message (the shape
  *     our `api-handler` always returns), so callers get a real message to show.
  *
  * Client-safe: imports nothing from the server. Keep it that way.
  */
 
+import { ApiError } from "@readwise/contracts";
+
 /** Default request timeout in milliseconds. */
 export const DEFAULT_TIMEOUT_MS = 25_000;
 
-const JSON_CONTENT_TYPE = "application/json";
-
 /**
- * Thrown by {@link postJson}/{@link getJson} on a non-OK HTTP response. Carries
+ * Thrown by {@link requestJson} on a non-OK HTTP response. Carries
  * the response `status` and the server-provided message (from the `{ error }`
  * body) so call sites can surface a meaningful, user-facing string.
  */
@@ -45,7 +45,7 @@ export class ApiResponseError extends Error {
  * into rendered state.
  */
 export function clientErrorMessage(err: unknown, fallbackMessage: string): string {
-  if (err instanceof ApiResponseError && err.message.length > 0) {
+  if ((err instanceof ApiResponseError || err instanceof ApiError) && err.message.length > 0) {
     return err.message;
   }
   return fallbackMessage;
@@ -91,6 +91,23 @@ function withTimeout(opts: ClientFetchOptions | undefined): {
   };
 }
 
+/**
+ * `fetch` with the default timeout composed onto `init.signal`, for clients
+ * (such as the `/api/v1` contract client) that do their own response handling.
+ */
+export async function timedFetch(
+  input: string | URL | Request,
+  init: RequestInit & { timeoutMs?: number } = {},
+): Promise<Response> {
+  const { timeoutMs, ...requestInit } = init;
+  const { signal, cleanup } = withTimeout({ signal: init.signal ?? undefined, timeoutMs });
+  try {
+    return await fetch(input, { ...requestInit, signal });
+  } finally {
+    cleanup();
+  }
+}
+
 /** Parse the JSON body, tolerating an empty/invalid body (returns null). */
 async function safeJson(res: Response): Promise<unknown> {
   try {
@@ -115,22 +132,6 @@ function apiResponseError(status: number, body: unknown): ApiResponseError {
   });
 }
 
-function jsonBodyInit(
-  method: string,
-  body: unknown,
-  includeHeaderWithoutBody = false,
-): RequestInit {
-  const hasBody = body !== undefined;
-  return {
-    method,
-    headers:
-      hasBody || includeHeaderWithoutBody
-        ? { "Content-Type": JSON_CONTENT_TYPE }
-        : undefined,
-    body: hasBody ? JSON.stringify(body) : undefined,
-  };
-}
-
 export async function requestJson<T>(
   url: string,
   init: RequestInit,
@@ -147,53 +148,4 @@ export async function requestJson<T>(
   } finally {
     cleanup();
   }
-}
-
-/** POST a JSON body and parse the JSON response. Throws {@link ApiResponseError} on non-OK. */
-export function postJson<T>(
-  url: string,
-  body?: unknown,
-  opts?: ClientFetchOptions,
-): Promise<T> {
-  return requestJson<T>(
-    url,
-    jsonBodyInit("POST", body, true),
-    opts,
-  );
-}
-
-/** GET a JSON response. Throws {@link ApiResponseError} on non-OK. */
-export function getJson<T>(url: string, opts?: ClientFetchOptions): Promise<T> {
-  return requestJson<T>(
-    url,
-    { method: "GET", headers: { Accept: JSON_CONTENT_TYPE } },
-    opts,
-  );
-}
-
-/** PUT a JSON body and parse the JSON response. Throws {@link ApiResponseError} on non-OK. */
-export function putJson<T>(
-  url: string,
-  body?: unknown,
-  opts?: ClientFetchOptions,
-): Promise<T> {
-  return requestJson<T>(url, jsonBodyInit("PUT", body), opts);
-}
-
-/** PATCH a JSON body and parse the JSON response. Throws {@link ApiResponseError} on non-OK. */
-export function patchJson<T>(
-  url: string,
-  body?: unknown,
-  opts?: ClientFetchOptions,
-): Promise<T> {
-  return requestJson<T>(url, jsonBodyInit("PATCH", body), opts);
-}
-
-/** DELETE an optional JSON body and parse the JSON response. Throws {@link ApiResponseError} on non-OK. */
-export function deleteJson<T>(
-  url: string,
-  body?: unknown,
-  opts?: ClientFetchOptions,
-): Promise<T> {
-  return requestJson<T>(url, jsonBodyInit("DELETE", body), opts);
 }

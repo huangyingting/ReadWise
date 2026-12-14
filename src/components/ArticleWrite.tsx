@@ -10,7 +10,9 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ApiResponseError, clientErrorMessage, getJson, postJson, putJson } from "@/lib/client-fetch";
+import { endpoints } from "@readwise/contracts";
+import { clientErrorMessage } from "@/lib/client-fetch";
+import { api } from "@/lib/api-v1/web-client";
 import {
   WRITE_BODY_MAX_LENGTH,
   WRITE_RUBRIC,
@@ -42,11 +44,6 @@ type WriteContextResponse = {
 };
 
 type SaveState = "idle" | "saving" | "saved" | "error";
-
-function contextUrl(articleId: string, assignmentId: string) {
-  const base = `/api/reader/${encodeURIComponent(articleId)}/write`;
-  return assignmentId ? `${base}?assignmentId=${encodeURIComponent(assignmentId)}` : base;
-}
 
 function RubricSummary({ scores, feedback }: { scores: RubricScores; feedback: string | null }) {
   const scored = WRITE_RUBRIC.filter(({ key }) => scores[key] !== undefined);
@@ -90,7 +87,10 @@ export default function ArticleWrite({ articleId }: { articleId: string }) {
     async (nextScope: string | null) => {
       setError(null);
       try {
-        const data = await getJson<WriteContextResponse>(contextUrl(articleId, nextScope ?? INDEPENDENT));
+        const data: WriteContextResponse = await api.call(endpoints.getWriteContext, {
+          params: { id: articleId },
+          query: { assignmentId: nextScope || undefined },
+        });
         // Default to the first assignment of this article, if any.
         if (nextScope === null && data.assignments.length > 0) {
           setScope(data.assignments[0]!.id);
@@ -125,9 +125,9 @@ export default function ArticleWrite({ articleId }: { articleId: string }) {
       if (scope === null) return;
       setSaveState("saving");
       try {
-        const res = await putJson<{ submission: Submission }>(contextUrl(articleId, ""), {
-          assignmentId: scope || null,
-          body: text,
+        const res: { submission: Submission } = await api.call(endpoints.saveWriteDraft, {
+          params: { id: articleId },
+          body: { assignmentId: scope || null, body: text },
         });
         savedBody.current = text;
         setContext((current) => (current ? { ...current, submission: res.submission } : current));
@@ -155,17 +155,15 @@ export default function ArticleWrite({ articleId }: { articleId: string }) {
     setSubmitting(true);
     setError(null);
     try {
-      const res = await postJson<{ submission: Submission }>(`${contextUrl(articleId, "")}/submit`, {
-        assignmentId: scope || null,
-        body,
+      const res: { submission: Submission } = await api.call(endpoints.submitWrite, {
+        params: { id: articleId },
+        body: { assignmentId: scope || null, body },
       });
       savedBody.current = body;
       setContext((current) => (current ? { ...current, submission: res.submission } : current));
       setSaveState("idle");
     } catch (err) {
-      setError(
-        err instanceof ApiResponseError ? err.message : clientErrorMessage(err, "Couldn’t submit your response."),
-      );
+      setError(clientErrorMessage(err, "Couldn’t submit your response."));
     } finally {
       setSubmitting(false);
     }

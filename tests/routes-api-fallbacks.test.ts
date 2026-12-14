@@ -1,5 +1,6 @@
 process.env.LOG_LEVEL = "error";
 
+import { quizFixture, speechFixture } from "./support/reader-fixtures";
 import { before, beforeEach, mock, test } from "node:test";
 import assert from "node:assert/strict";
 
@@ -30,11 +31,7 @@ const log = {
 };
 
 function requestCtx(overrides: Record<string, unknown> = {}) {
-  return { req, session, requestId, ...overrides } as never;
-}
-
-function sessionCtx(overrides: Record<string, unknown> = {}) {
-  return { session, ...overrides } as never;
+  return { req, session, requestId, log, ...overrides } as never;
 }
 
 async function assertApiError(action: () => Promise<unknown>, status: number): Promise<void> {
@@ -304,15 +301,6 @@ before(() => {
       toListingArticle: (article: { id: string }) => ({ id: article.id, title: "Mapped" }),
     },
   });
-  mock.module("@/lib/article-library/listing-response", {
-    namedExports: {
-      buildArticleListResponse: async (_userId: string, articles: unknown[], opts: unknown) => ({
-        articles,
-        opts,
-        progress: {},
-      }),
-    },
-  });
   mock.module("@/lib/import", {
     namedExports: {
       MAX_TEXT_BYTES: 500_000,
@@ -416,17 +404,12 @@ before(() => {
   });
   mock.module("@/lib/rbac", {
     namedExports: {
-      CAPABILITIES: { contentModerate: "content.moderate" },
+      CAPABILITIES: { contentModerate: "content.moderate", sourcesManage: "sources.manage", jobsManage: "jobs.manage" },
       hasCapability: () => false,
       membershipCapabilities: () => [],
       membershipHasCapability: () => false,
       roleIsPlatformSuperuser: () => false,
       isPlatformSuperuser: () => false,
-    },
-  });
-  mock.module("@/lib/admin/articles/schemas", {
-    namedExports: {
-      takedownBody: (value: unknown) => ({ ok: true, value }),
     },
   });
   mock.module("@/lib/engagement/series", {
@@ -559,9 +542,9 @@ beforeEach(() => {
   todaySyncCalls = [];
   masteryCalls = [];
   learnerEvidenceCalls = [];
-  quizResult = { articleId: "a1", questions: [] };
-  tagsResult = { articleId: "a1", tags: [] };
-  speechResult = { articleId: "a1", fallback: true };
+  quizResult = quizFixture();
+  tagsResult = { articleId: "a1", tags: [], fallback: false };
+  speechResult = speechFixture({ fallback: true });
   offlineArticle = {
     id: "a1",
     title: "Offline",
@@ -615,120 +598,30 @@ beforeEach(() => {
     enqueued: 0,
     skippedExisting: 1,
     cleared: 0,
+    jobIds: [],
+    plan: [],
   };
   deleteOwnAccountResult = { ok: true };
   completeOnboardingCalls = [];
-  takedownResult = { ok: true, previousState: "active", state: "blocked", status: "DRAFT" };
+  takedownResult = { ok: true, previousState: "active", state: "takedown", status: "DRAFT" };
   enrollResult = { ok: true, status: "enrolled" };
   unenrollResult = { ok: true };
 });
 
-test("reader progress route records completion side effects only when completed", async () => {
-  const { POST } = await import("@/app/api/reader/[id]/progress/route");
+test("client error sink logs only a route group and absorbs rate limits silently", async () => {
+  const { POST } = await import("@/app/api/v1/client-errors/route");
+  const token = "a".repeat(32);
 
-  let res = await POST({ params: { id: "a1" }, body: { percent: 60 }, session } as never);
-  await assertJson(res, { percent: 60, completed: false });
-  assert.deepEqual(recordedEvents, []);
-  assert.deepEqual(revalidatedUsers, []);
-  assert.equal(todaySyncCalls.length, 1);
-  assert.deepEqual(masteryCalls, [
-    "progress.article_mastery",
-    "progress.today_reading",
-    "progress.assignment_completion",
-  ]);
-  assert.deepEqual(learnerEvidenceCalls, [
-    { activity: "reading-progress", percent: 60 },
-  ]);
-
-  progressResult = { percent: 100, completed: true, completedNow: true };
-  res = await POST({ params: { id: "a1" }, body: { percent: 100 }, session } as never);
-  await assertJson(res, { percent: 100, completed: true });
-  assert.deepEqual(recordedEvents[0], {
-    type: "progress.complete",
-    userId: "user-1",
-    articleId: "a1",
-    properties: { percent: 100, category: undefined },
-  });
-  assert.deepEqual(revalidatedUsers, ["user-1"]);
-});
-
-test("reader AI routes return payloads and throw 404 ApiError for null results", async () => {
-  const quizRoute = await import("@/app/api/reader/[id]/quiz/route");
-  const tagsRoute = await import("@/app/api/reader/[id]/tags/route");
-  const speechRoute = await import("@/app/api/reader/[id]/speech/route");
-
-  assert.equal((await quizRoute.POST({ params: { id: "a1" }, query: { level: "original" }, session } as never)).status, 200);
-  assert.equal((await tagsRoute.POST({ params: { id: "a1" }, session } as never)).status, 200);
-  assert.equal((await speechRoute.POST({ params: { id: "a1" }, session } as never)).status, 200);
-
-  quizResult = null;
-  await assertApiError(() => quizRoute.POST(sessionCtx({ params: { id: "a1" }, query: { level: "original" } })), 404);
-  tagsResult = null;
-  await assertApiError(() => tagsRoute.POST(sessionCtx({ params: { id: "a1" } })), 404);
-  speechResult = null;
-  await assertApiError(() => speechRoute.POST(sessionCtx({ params: { id: "a1" } })), 404);
-});
-
-test("reader offline route returns metadata-only and full offline payloads", async () => {
-  const { GET } = await import("@/app/api/reader/[id]/offline/route");
-
-  let res = await GET({ params: { id: "a1" }, query: { meta: true }, session } as never);
-  await assertJson(res, {
-    id: "a1",
-    version: "v:hash:26",
-    contentHash: "hash:26",
-    updatedAt: "2026-01-01T00:00:00.000Z",
-  });
-
-  offlineArticle.publishedAt = new Date("2025-12-31T00:00:00.000Z");
-  res = await GET({ params: { id: "a1" }, query: { meta: false }, session } as never);
-  const body = await res.json();
-  assert.equal(body.sanitizedHtml, "<clean><p>Body</p></clean>");
-  assert.equal(body.readingMinutes, 7);
-  assert.equal(body.publishedAt, "2025-12-31T00:00:00.000Z");
-});
-
-test("article import route handles URL duplicates, text defaults, validation, and listing response", async () => {
-  const { GET, POST } = await import("@/app/api/articles/import/route");
-
-  importUrlResult = { id: "url-import", status: 200 };
-  let res = await POST(requestCtx({ body: { url: "https://example.test/a1" } }));
-  assert.equal(res.status, 200);
-  await assertJson(res, { id: "url-import", duplicate: true });
-
-  importUrlResult = { id: "url-import-2", status: 201 };
-  res = await POST(requestCtx({ body: { url: "https://example.test/a2" } }));
-  assert.equal(res.status, 201);
-
-  res = await POST(requestCtx({ body: { title: "   ", text: "Pasted text" } }));
-  assert.equal(res.status, 201);
-  assert.equal((importTextArgs[0] as { title: string }).title, "Untitled import");
-
-  await assertApiError(() => POST(requestCtx({ body: {} })), 400);
-
-  res = await GET(sessionCtx({ query: { offset: 10, limit: 5 } }));
-  await assertJson(res, {
-    articles: [{ id: "a1", title: "Mapped" }],
-    opts: { offset: 10, hasMore: true },
-    progress: {},
-  });
-});
-
-test("client error route scrubs text, strips URLs, captures errors, and absorbs rate limits", async () => {
-  const { POST } = await import("@/app/api/client-errors/route");
-  const token = "abcdefghijklmnopqrstuvwxyz123456";
-
-  let res = await POST({
-    body: {
-      message: `Failure for person@example.test with ${token}`,
-      source: undefined,
-      stack: `stack ${token}`,
-      url: "https://example.test/path?token=abc#frag",
-    },
-    log,
-    req,
-  } as never);
-  assert.equal(res.status, 204);
+  let res = await POST(
+    requestCtx({
+      body: {
+        message: `Failure for person@example.test with ${token}`,
+        stack: `stack ${token}`,
+        url: "https://example.test/path?token=abc#frag",
+      },
+    }),
+  );
+  await assertJson(res, { ok: true });
   assert.deepEqual(clientLogMeta, {
     failureReason: "client_error",
     clientSource: "window",
@@ -736,25 +629,28 @@ test("client error route scrubs text, strips URLs, captures errors, and absorbs 
   });
   assert.equal(capturedErrors[0].message, "client_error");
   assert.equal(capturedErrors[0].machineReason, "client_error");
-  assert.equal(capturedErrors[0].route, "/other");
+  assert.ok(!capturedErrors[0].stack?.includes(token), "token-like strings are scrubbed from the stack");
 
-  res = await POST({
-    body: { message: "Broken", source: "window", url: "/local/path?secret=1#hash" },
-    log,
-    req,
-  } as never);
-  assert.equal(res.status, 204);
-  assert.equal(clientLogMeta?.route, "/other");
+  clientLogMeta = null;
+  res = await POST(requestCtx({ body: { message: "Broken", url: "http://[unclosed" } }));
+  await assertJson(res, { ok: true });
+  assert.deepEqual(
+    clientLogMeta,
+    { failureReason: "client_error", clientSource: "window", route: "/other" },
+    "an unparseable URL still reduces to a route group",
+  );
 
   rateLimitThrows = true;
   capturedErrors = [];
-  res = await POST({ body: { message: "Limited" }, log, req } as never);
-  assert.equal(res.status, 204);
-  assert.deepEqual(capturedErrors, []);
+  clientLogMeta = null;
+  res = await POST(requestCtx({ body: { message: "Limited" } }));
+  await assertJson(res, { ok: true });
+  assert.equal(capturedErrors.length, 0);
+  assert.equal(clientLogMeta, null);
 });
 
 test("admin scrape trigger validates input and requests incremental runs (never synchronous scrape)", async () => {
-  const { POST } = await import("@/app/api/admin/scrape/trigger/route");
+  const { POST } = await import("@/app/api/v1/admin/scrape/trigger/route");
 
   await assertApiError(() => POST(requestCtx({ body: { provider: "missing" }, log })), 400);
   await assertApiError(() => POST(requestCtx({ body: {}, log })), 400);
@@ -784,111 +680,8 @@ test("admin scrape trigger validates input and requests incremental runs (never 
   assert.equal(incrementalRunRequests.length, adminProviders.length);
 });
 
-test("profile, search, Today, push subscribe, and speech token routes cover validation and fallbacks", async () => {
-  const profileRoute = await import("@/app/api/profile/route");
-  const searchRoute = await import("@/app/api/search/route");
-  const todayComprehensionRoute = await import("@/app/api/today/comprehension/route");
-  const todaySetArticleRoute = await import("@/app/api/today/set-article/route");
-  const pushSubscribeRoute = await import("@/app/api/push/subscribe/route");
-  const speechTokenRoute = await import("@/app/api/speech/token/route");
-  const pushSubscribe = (endpoint: string) =>
-    pushSubscribeRoute.POST(sessionCtx({ body: { endpoint, p256dh: "p", auth: "a" }, log }));
-
-  assert.deepEqual((profileRoute.PUT as any).__config.body(null), {
-    ok: false,
-    error: "Request body must be an object",
-  });
-  assert.deepEqual((profileRoute.PUT as any).__config.body({ level: "B1" }), {
-    ok: true,
-    value: { level: "B1" },
-  });
-  let res = await profileRoute.PUT({ body: { level: "B1" }, session } as never);
-  await assertJson(res, { ok: true });
-  assert.deepEqual(profileUpdates, [{ userId: "user-1", body: { level: "B1" } }]);
-  assert.deepEqual(revalidatedUsers, ["user-1"]);
-
-  assert.deepEqual((searchRoute.GET as any).__config.query(new URLSearchParams({ q: "x".repeat(201) })), {
-    ok: false,
-    error: "q must be at most 200 characters",
-  });
-  assert.deepEqual(
-    (searchRoute.GET as any).__config.query(new URLSearchParams({ q: "term", offset: "2", limit: "5" })),
-    { ok: true, value: { q: "term", offset: 2, limit: 5 } },
-  );
-  res = await searchRoute.GET({ query: { q: "term", offset: 2, limit: 5 }, session } as never);
-  await assertJson(res, {
-    articles: [{ id: "search-a1", title: "Mapped" }],
-    opts: { offset: 2, hasMore: true },
-    progress: {},
-  });
-
-  todayFeatureEnabled = false;
-  await assertApiError(() => todayComprehensionRoute.GET(sessionCtx({ query: { timezone: null } })), 404);
-  await assertApiError(() => todayComprehensionRoute.POST(sessionCtx({ body: { selfRating: "ok" } })), 404);
-  await assertApiError(() => todaySetArticleRoute.POST(sessionCtx({ body: { articleId: "a1" } })), 404);
-
-  todayFeatureEnabled = true;
-  assert.deepEqual(
-    (todayComprehensionRoute.GET as any).__config.query(new URLSearchParams({ timezone: " UTC " })),
-    { ok: true, value: { timezone: "UTC" } },
-  );
-  res = await todayComprehensionRoute.GET({ query: { timezone: "UTC" }, session } as never);
-  await assertJson(res, { question: null, completed: false });
-  todaySubmitResult = null;
-  res = await todayComprehensionRoute.POST({ body: { selfRating: "hard" }, session } as never);
-  await assertJson(res, { updated: false });
-  todaySubmitResult = { updated: true, completed: true };
-  res = await todayComprehensionRoute.POST({
-    body: { selfRating: "ok", selectedIndex: 1 },
-    session,
-  } as never);
-  await assertJson(res, { updated: true, completed: true });
-
-  setTodayError = new MockSetTodayArticleError("missing", "not_found");
-  await assertApiError(() => todaySetArticleRoute.POST(sessionCtx({ body: { articleId: "missing" } })), 404);
-  setTodayError = new MockSetTodayArticleError("not ready", "not_ready");
-  await assertApiError(() => todaySetArticleRoute.POST(sessionCtx({ body: { articleId: "draft" } })), 409);
-  setTodayError = new Error("boom");
-  await assert.rejects(
-    () => todaySetArticleRoute.POST({ body: { articleId: "a1" }, session } as never),
-    /boom/,
-  );
-  setTodayError = null;
-  res = await todaySetArticleRoute.POST({ body: { articleId: "a1", timezone: "UTC" }, session } as never);
-  await assertJson(res, { today: true });
-
-  pushConfigured = false;
-  await assertApiError(() => pushSubscribe("https://push.test/sub"), 503);
-  pushConfigured = true;
-  await assertApiError(() => pushSubscribe("not a url"), 400);
-  await assertApiError(() => pushSubscribe("http://push.test/sub"), 400);
-  subscribeResult = { ok: false, status: 409, error: "exists" };
-  await assertApiError(() => pushSubscribe("https://push.test/sub"), 409);
-  subscribeResult = { ok: true };
-  res = await pushSubscribe("https://push.test/sub");
-  assert.equal(res.status, 201);
-
-  speechConfigured = false;
-  res = await speechTokenRoute.GET({ session } as never);
-  await assertJson(res, { configured: false });
-  speechConfigured = true;
-  speechRuntimeConfig = null;
-  res = await speechTokenRoute.GET({ session } as never);
-  await assertJson(res, { configured: false });
-  speechRuntimeConfig = { key: "test-key", region: "eastus" };
-  speechTokenResponse = new Error("network");
-  res = await speechTokenRoute.GET({ session } as never);
-  assert.equal(res.status, 502);
-  speechTokenResponse = new Response("bad", { status: 500 });
-  res = await speechTokenRoute.GET({ session } as never);
-  assert.equal(res.status, 502);
-  speechTokenResponse = new Response("token-2");
-  res = await speechTokenRoute.GET({ session } as never);
-  await assertJson(res, { configured: true, token: "token-2", region: "eastus" });
-});
-
 test("admin backfill route maps domain errors, rethrows crashes, and records audit metadata", async () => {
-  const { POST } = await import("@/app/api/admin/jobs/backfill/route");
+  const { POST } = await import("@/app/api/v1/admin/jobs/backfill/route");
   const body = {
     features: ["tts"],
     mode: "missing",
@@ -911,62 +704,21 @@ test("admin backfill route maps domain errors, rethrows crashes, and records aud
   assert.ok(JSON.stringify(auditCalls).includes("admin.job.backfill"));
 });
 
-test("account, onboarding, takedown, and series routes map domain results", async () => {
-  const accountRoute = await import("@/app/api/account/route");
-  const onboardingRoute = await import("@/app/api/onboarding/route");
-  const takedownRoute = await import("@/app/api/admin/articles/[id]/takedown/route");
-  const seriesRoute = await import("@/app/api/series/[id]/enroll/route");
-
-  deleteOwnAccountResult = { ok: false, status: 409, error: "cannot delete" };
-  await assertApiError(() => accountRoute.DELETE(requestCtx()), 409);
-  deleteOwnAccountResult = { ok: true };
-  let res = await accountRoute.DELETE(requestCtx());
-  assert.equal(res.status, 204);
-
-  assert.deepEqual((onboardingRoute.POST as any).__config.body(null), {
-    ok: false,
-    error: "Request body must be an object",
-  });
-  assert.deepEqual((onboardingRoute.POST as any).__config.body({ englishLevel: "B1" }), {
-    ok: true,
-    value: { englishLevel: "B1" },
-  });
-  res = await onboardingRoute.POST({
-    body: { englishLevel: "B1", topics: ["news", "science"] },
-    session,
-  } as never);
-  await assertJson(res, { ok: true });
-  assert.equal(completeOnboardingCalls.length, 1);
-  assert.deepEqual(recordedEvents.at(-1), {
-    type: "onboarding.complete",
-    userId: "user-1",
-    properties: { englishLevel: "B1", topicCount: 2 },
-  });
+test("takedown route maps domain results and revalidates listings", async () => {
+  const takedownRoute = await import("@/app/api/v1/admin/articles/[id]/takedown/route");
 
   takedownResult = { ok: false, status: 404, error: "missing" };
   await assertApiError(
-    () => takedownRoute.POST(requestCtx({ params: { id: "a1" }, body: { state: "blocked" } })),
+    () => takedownRoute.POST(requestCtx({ params: { id: "a1" }, body: { state: "takedown" } })),
     404,
   );
-  takedownResult = { ok: true, previousState: "active", state: "blocked", status: "DRAFT" };
-  res = await takedownRoute.POST(
+  takedownResult = { ok: true, previousState: "active", state: "takedown", status: "DRAFT" };
+  const res = await takedownRoute.POST(
     requestCtx({
       params: { id: "a1" },
-      body: { state: "blocked", note: "rights", rightsNote: "reviewed" },
+      body: { state: "takedown", note: "rights", rightsNote: "reviewed" },
     }),
   );
-  await assertJson(res, { ok: true, state: "blocked", status: "DRAFT" });
+  await assertJson(res, { ok: true, state: "takedown", status: "DRAFT" });
   assert.equal(revalidateArticlesCalls, 1);
-
-  enrollResult = { ok: false };
-  await assertApiError(() => seriesRoute.POST(sessionCtx({ params: { id: "series-1" } })), 404);
-  enrollResult = { ok: true, status: "enrolled" };
-  res = await seriesRoute.POST({ params: { id: "series-1" }, session } as never);
-  await assertJson(res, { ok: true, status: "enrolled" });
-
-  unenrollResult = { ok: false };
-  await assertApiError(() => seriesRoute.DELETE(sessionCtx({ params: { id: "series-1" } })), 404);
-  unenrollResult = { ok: true };
-  res = await seriesRoute.DELETE({ params: { id: "series-1" }, session } as never);
-  await assertJson(res, { ok: true });
 });

@@ -1,7 +1,8 @@
 "use client";
 
+import { endpoints } from "@readwise/contracts";
+import { api } from "@/lib/api-v1/web-client";
 import { useCallback, useEffect, useState } from "react";
-import { getJson, postJson } from "@/lib/client-fetch";
 import { useMutation } from "@/hooks/useMutation";
 import {
   Card,
@@ -23,7 +24,7 @@ import type { EnglishLevel } from "@/lib/leveling/cefr-primitives";
  *
  * Fetches a curated public-library passage for the learner's seed level,
  * renders a short self-check, then posts ONLY the structured outcome
- * (correct/total/lookup counts) to `POST /api/placement`. Passage and question
+ * (correct/total/lookup counts) to `POST /api/v1/placement`. Passage and question
  * text live in component state and are never persisted. Fully skippable.
  */
 
@@ -43,15 +44,6 @@ type PlacementPassageDto = {
   questions: PlacementQuestionDto[];
 };
 
-type PlacementFetch =
-  | { available: true; passage: PlacementPassageDto }
-  | { available: false };
-
-type PlacementSubmitResponse = {
-  ok: boolean;
-  recommendedLevel: string;
-  skipped: boolean;
-};
 
 type PlacementAnswers = Record<string, number>;
 
@@ -62,10 +54,6 @@ export type ReadingPlacementCardProps = {
   onDone?: () => void;
   className?: string;
 };
-
-function placementUrl(seedLevel: PlacementSeedLevel): string {
-  return `/api/placement?seedLevel=${encodeURIComponent(seedLevel)}`;
-}
 
 function countCorrectAnswers(
   questions: PlacementQuestionDto[],
@@ -99,7 +87,7 @@ export function ReadingPlacementCard({
     setUnavailable(false);
     setPassage(null);
     try {
-      const res = await getJson<PlacementFetch>(placementUrl(seedLevel));
+      const res = await api.call(endpoints.getPlacementPassage, { query: { seedLevel } });
       if (isCancelled()) return;
       if (res.available) setPassage(res.passage);
       else setUnavailable(true);
@@ -132,7 +120,7 @@ export function ReadingPlacementCard({
       const submittedLookupCount = skipped ? 0 : lookupCount;
       run(
         async () =>
-          postJson<PlacementSubmitResponse>("/api/placement", {
+          api.call(endpoints.submitPlacement, { body: {
             articleId: passage.articleId,
             seedLevel: passage.seedLevel,
             correctCount,
@@ -140,7 +128,7 @@ export function ReadingPlacementCard({
             lookupCount: submittedLookupCount,
             skipped,
             attempt,
-          }),
+          } }),
         {
           onSuccess: (res) => {
             setResult(res.recommendedLevel);

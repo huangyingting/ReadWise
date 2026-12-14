@@ -1,3 +1,5 @@
+import { isReadingLevelKey, type ReadingLevelKey } from "@/lib/article-levels/levels";
+
 export type AssignmentAudience = "class" | "students";
 
 export interface EditAssignmentDraft {
@@ -32,7 +34,7 @@ export function buildUpdatePayload({
     title: string;
     points: number | null;
     studentIds?: string[];
-    lockedLevelKey?: string | null;
+    lockedLevelKey?: ReadingLevelKey | null;
   } = {
     dueDate,
     title: title.trim(),
@@ -42,7 +44,7 @@ export function buildUpdatePayload({
   };
 
   if (lockedLevelKey !== undefined) {
-    payload.lockedLevelKey = lockedLevelKey || null;
+    payload.lockedLevelKey = isReadingLevelKey(lockedLevelKey) ? lockedLevelKey : null;
   }
 
   if (audienceDirty) {

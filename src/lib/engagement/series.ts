@@ -420,7 +420,7 @@ export async function listPublicSeriesForUser(
 }
 
 // ---------------------------------------------------------------------------
-// Admin curation (typed service seam for /api/admin/series*)
+// Admin curation (typed service seam for /api/v1/admin/series*)
 // ---------------------------------------------------------------------------
 
 /** Lists ALL curated series for admin curation, newest edits first. */

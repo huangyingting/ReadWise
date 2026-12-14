@@ -17,6 +17,7 @@ import assert from "node:assert/strict";
 
 import { getReq, jsonPost, readJson, type RouteHandler, withParams } from "./support/route";
 import { type AuthState, fullAuthExports } from "./support/auth-mock";
+import { reviewCandidate, type V1ErrorBody } from "./support/admin-fixtures";
 
 type AuditCall = { action: string; metadata?: Record<string, unknown>; targetId?: string; targetType?: string };
 type ReviewInput = { candidateId: string; action: string };
@@ -28,8 +29,8 @@ let listCalls: unknown[] = [];
 let detailCalls: string[] = [];
 let reviewCalls: ReviewInput[] = [];
 
-let listResult: unknown = { candidates: [{ id: "cand-1", status: "NEEDS_REVIEW" }], total: 1, offset: 0, limit: 50 };
-let detailResult: unknown = { id: "cand-1", status: "NEEDS_REVIEW", conflicts: [] };
+let listResult: unknown = { candidates: [reviewCandidate()], total: 1, offset: 0, limit: 50 };
+let detailResult: unknown = { ...reviewCandidate(), conflicts: [] };
 
 /** Per-candidate outcome map; falls back to an applied approve. */
 let outcomeById: Record<string, Record<string, unknown>> = {};
@@ -103,26 +104,26 @@ beforeEach(() => {
   listCalls = [];
   detailCalls = [];
   reviewCalls = [];
-  listResult = { candidates: [{ id: "cand-1", status: "NEEDS_REVIEW" }], total: 1, offset: 0, limit: 50 };
-  detailResult = { id: "cand-1", status: "NEEDS_REVIEW", conflicts: [] };
+  listResult = { candidates: [reviewCandidate()], total: 1, offset: 0, limit: 50 };
+  detailResult = { ...reviewCandidate(), conflicts: [] };
   outcomeById = {};
 });
 
 const importList = async () =>
-  ((await import("@/app/api/admin/candidates/route")) as { GET: RouteHandler }).GET;
+  ((await import("@/app/api/v1/admin/candidates/route")) as { GET: RouteHandler }).GET;
 const importDetail = async () =>
-  ((await import("@/app/api/admin/candidates/[id]/route")) as { GET: RouteHandler }).GET;
+  ((await import("@/app/api/v1/admin/candidates/[id]/route")) as { GET: RouteHandler }).GET;
 const importReview = async () =>
-  ((await import("@/app/api/admin/candidates/[id]/review/route")) as { POST: RouteHandler }).POST;
+  ((await import("@/app/api/v1/admin/candidates/[id]/review/route")) as { POST: RouteHandler }).POST;
 const importBatch = async () =>
-  ((await import("@/app/api/admin/candidates/review/route")) as { POST: RouteHandler }).POST;
+  ((await import("@/app/api/v1/admin/candidates/review/route")) as { POST: RouteHandler }).POST;
 
-// ---- GET /api/admin/candidates (list) ------------------------------------
+// ---- GET /api/v1/admin/candidates (list) ------------------------------------
 
 test("GET list requires the capability (401 unauth, never queries)", async () => {
   authState = "unauth";
   const GET = await importList();
-  const res = await GET(getReq("http://test/api/admin/candidates"));
+  const res = await GET(getReq("http://test/api/v1/admin/candidates"));
   assert.equal(res.status, 401);
   assert.equal(listCalls.length, 0);
 });
@@ -130,7 +131,7 @@ test("GET list requires the capability (401 unauth, never queries)", async () =>
 test("GET list denies a caller missing the capability (403)", async () => {
   authState = "forbidden";
   const GET = await importList();
-  const res = await GET(getReq("http://test/api/admin/candidates"));
+  const res = await GET(getReq("http://test/api/v1/admin/candidates"));
   assert.equal(res.status, 403);
   assert.equal(listCalls.length, 0);
 });
@@ -138,7 +139,7 @@ test("GET list denies a caller missing the capability (403)", async () => {
 test("GET list returns the page and forwards sanitized filters", async () => {
   const GET = await importList();
   const res = await GET(
-    getReq("http://test/api/admin/candidates?status=SKIPPED_REVIEW&providerKey=undark&discoverySourceId=src-1&offset=10&limit=25"),
+    getReq("http://test/api/v1/admin/candidates?status=SKIPPED_REVIEW&providerKey=undark&discoverySourceId=src-1&offset=10&limit=25"),
   );
   assert.equal(res.status, 200);
   const data = await readJson<{ candidates: unknown[]; total: number }>(res);
@@ -154,24 +155,24 @@ test("GET list returns the page and forwards sanitized filters", async () => {
 
 test("GET list ignores an unknown status filter (defaults to NEEDS_REVIEW queue)", async () => {
   const GET = await importList();
-  const res = await GET(getReq("http://test/api/admin/candidates?status=BOGUS"));
+  const res = await GET(getReq("http://test/api/v1/admin/candidates?status=BOGUS"));
   assert.equal(res.status, 200);
   assert.equal((listCalls[0] as { status?: string }).status, undefined);
 });
 
-// ---- GET /api/admin/candidates/[id] (detail) -----------------------------
+// ---- GET /api/v1/admin/candidates/[id] (detail) -----------------------------
 
 test("GET detail denies a caller missing the capability (403)", async () => {
   authState = "forbidden";
   const GET = await importDetail();
-  const res = await GET(getReq("http://test/api/admin/candidates/cand-1"), withParams({ id: "cand-1" }));
+  const res = await GET(getReq("http://test/api/v1/admin/candidates/cand-1"), withParams({ id: "cand-1" }));
   assert.equal(res.status, 403);
   assert.equal(detailCalls.length, 0);
 });
 
 test("GET detail returns the sanitized candidate DTO", async () => {
   const GET = await importDetail();
-  const res = await GET(getReq("http://test/api/admin/candidates/cand-1"), withParams({ id: "cand-1" }));
+  const res = await GET(getReq("http://test/api/v1/admin/candidates/cand-1"), withParams({ id: "cand-1" }));
   assert.equal(res.status, 200);
   assert.deepEqual(detailCalls, ["cand-1"]);
   const data = await readJson<{ candidate: { id: string } }>(res);
@@ -181,17 +182,17 @@ test("GET detail returns the sanitized candidate DTO", async () => {
 test("GET detail returns 404 when the candidate is missing", async () => {
   detailResult = null;
   const GET = await importDetail();
-  const res = await GET(getReq("http://test/api/admin/candidates/nope"), withParams({ id: "nope" }));
+  const res = await GET(getReq("http://test/api/v1/admin/candidates/nope"), withParams({ id: "nope" }));
   assert.equal(res.status, 404);
 });
 
-// ---- POST /api/admin/candidates/[id]/review (individual) ------------------
+// ---- POST /api/v1/admin/candidates/[id]/review (individual) ------------------
 
 test("POST review requires the capability (401 unauth) and never runs the commit", async () => {
   authState = "unauth";
   const POST = await importReview();
   const res = await POST(
-    jsonPost("http://test/api/admin/candidates/cand-1/review", { action: "approve" }),
+    jsonPost("http://test/api/v1/admin/candidates/cand-1/review", { action: "approve" }),
     withParams({ id: "cand-1" }),
   );
   assert.equal(res.status, 401);
@@ -202,7 +203,7 @@ test("POST review denies a caller missing the capability (403)", async () => {
   authState = "forbidden";
   const POST = await importReview();
   const res = await POST(
-    jsonPost("http://test/api/admin/candidates/cand-1/review", { action: "approve" }),
+    jsonPost("http://test/api/v1/admin/candidates/cand-1/review", { action: "approve" }),
     withParams({ id: "cand-1" }),
   );
   assert.equal(res.status, 403);
@@ -212,7 +213,7 @@ test("POST review denies a caller missing the capability (403)", async () => {
 test("POST review rejects an unknown action (400) without running the commit", async () => {
   const POST = await importReview();
   const res = await POST(
-    jsonPost("http://test/api/admin/candidates/cand-1/review", { action: "explode" }),
+    jsonPost("http://test/api/v1/admin/candidates/cand-1/review", { action: "explode" }),
     withParams({ id: "cand-1" }),
   );
   assert.equal(res.status, 400);
@@ -222,7 +223,7 @@ test("POST review rejects an unknown action (400) without running the commit", a
 test("POST review requires a reason to reject (400) without running the commit", async () => {
   const POST = await importReview();
   const res = await POST(
-    jsonPost("http://test/api/admin/candidates/cand-1/review", { action: "reject" }),
+    jsonPost("http://test/api/v1/admin/candidates/cand-1/review", { action: "reject" }),
     withParams({ id: "cand-1" }),
   );
   assert.equal(res.status, 400);
@@ -232,7 +233,7 @@ test("POST review requires a reason to reject (400) without running the commit",
 test("POST review approve applies, returns 200, and audits sanitized metadata", async () => {
   const POST = await importReview();
   const res = await POST(
-    jsonPost("http://test/api/admin/candidates/cand-1/review", { action: "approve" }),
+    jsonPost("http://test/api/v1/admin/candidates/cand-1/review", { action: "approve" }),
     withParams({ id: "cand-1" }),
   );
   assert.equal(res.status, 200);
@@ -252,7 +253,7 @@ test("POST review reactivate uses the dedicated reactivate audit action", async 
   outcomeById["cand-1"] = applied("reactivate", "cand-1");
   const POST = await importReview();
   const res = await POST(
-    jsonPost("http://test/api/admin/candidates/cand-1/review", { action: "reactivate", reason: "operator retriage" }),
+    jsonPost("http://test/api/v1/admin/candidates/cand-1/review", { action: "reactivate", reason: "operator retriage" }),
     withParams({ id: "cand-1" }),
   );
   assert.equal(res.status, 200);
@@ -263,7 +264,7 @@ test("POST review noop is a 200 that writes NO audit (idempotent)", async () => 
   outcomeById["cand-1"] = { ok: true, kind: "noop", action: "approve", candidateId: "cand-1", reason: "already-approved", status: "QUEUED" };
   const POST = await importReview();
   const res = await POST(
-    jsonPost("http://test/api/admin/candidates/cand-1/review", { action: "approve" }),
+    jsonPost("http://test/api/v1/admin/candidates/cand-1/review", { action: "approve" }),
     withParams({ id: "cand-1" }),
   );
   assert.equal(res.status, 200);
@@ -277,13 +278,13 @@ test("POST review illegal transition maps to 409 with a reason and NO audit", as
   outcomeById["cand-1"] = { ok: false, reason: "illegal", action: "approve", candidateId: "cand-1", illegal: "has-article", status: "INGESTED" };
   const POST = await importReview();
   const res = await POST(
-    jsonPost("http://test/api/admin/candidates/cand-1/review", { action: "approve" }),
+    jsonPost("http://test/api/v1/admin/candidates/cand-1/review", { action: "approve" }),
     withParams({ id: "cand-1" }),
   );
   assert.equal(res.status, 409);
-  const data = await readJson<{ reason: string; detail: string }>(res);
-  assert.equal(data.reason, "illegal");
-  assert.equal(data.detail, "has-article");
+  const data = await readJson<V1ErrorBody>(res);
+  assert.equal(data.code, "illegal");
+  assert.equal(data.details?.detail, "has-article");
   assert.equal(auditCalls.length, 0);
 });
 
@@ -291,12 +292,12 @@ test("POST review stale maps to 409 with stale:true (the stale-candidate UI stat
   outcomeById["cand-1"] = { ok: false, reason: "stale", action: "approve", candidateId: "cand-1", status: "NEEDS_REVIEW" };
   const POST = await importReview();
   const res = await POST(
-    jsonPost("http://test/api/admin/candidates/cand-1/review", { action: "approve" }),
+    jsonPost("http://test/api/v1/admin/candidates/cand-1/review", { action: "approve" }),
     withParams({ id: "cand-1" }),
   );
   assert.equal(res.status, 409);
-  const data = await readJson<{ stale: boolean }>(res);
-  assert.equal(data.stale, true);
+  const data = await readJson<V1ErrorBody>(res);
+  assert.equal(data.code, "stale");
   assert.equal(auditCalls.length, 0);
 });
 
@@ -304,39 +305,39 @@ test("POST review not-found maps to 404", async () => {
   outcomeById["cand-1"] = { ok: false, reason: "not-found", action: "approve", candidateId: "cand-1" };
   const POST = await importReview();
   const res = await POST(
-    jsonPost("http://test/api/admin/candidates/cand-1/review", { action: "approve" }),
+    jsonPost("http://test/api/v1/admin/candidates/cand-1/review", { action: "approve" }),
     withParams({ id: "cand-1" }),
   );
   assert.equal(res.status, 404);
 });
 
-// ---- POST /api/admin/candidates/review (batch) ---------------------------
+// ---- POST /api/v1/admin/candidates/review (batch) ---------------------------
 
 test("POST batch requires the capability (401 unauth) and never runs the commit", async () => {
   authState = "unauth";
   const POST = await importBatch();
-  const res = await POST(jsonPost("http://test/api/admin/candidates/review", { action: "approve", ids: ["a", "b"] }), undefined);
+  const res = await POST(jsonPost("http://test/api/v1/admin/candidates/review", { action: "approve", ids: ["a", "b"] }), undefined);
   assert.equal(res.status, 401);
   assert.equal(reviewCalls.length, 0);
 });
 
 test("POST batch requires a reason to reject (400)", async () => {
   const POST = await importBatch();
-  const res = await POST(jsonPost("http://test/api/admin/candidates/review", { action: "reject", ids: ["a"] }), undefined);
+  const res = await POST(jsonPost("http://test/api/v1/admin/candidates/review", { action: "reject", ids: ["a"] }), undefined);
   assert.equal(res.status, 400);
   assert.equal(reviewCalls.length, 0);
 });
 
 test("POST batch rejects an empty id list (400)", async () => {
   const POST = await importBatch();
-  const res = await POST(jsonPost("http://test/api/admin/candidates/review", { action: "approve", ids: [] }), undefined);
+  const res = await POST(jsonPost("http://test/api/v1/admin/candidates/review", { action: "approve", ids: [] }), undefined);
   assert.equal(res.status, 400);
 });
 
 test("POST batch de-duplicates ids so a candidate is acted on at most once", async () => {
   const POST = await importBatch();
   const res = await POST(
-    jsonPost("http://test/api/admin/candidates/review", { action: "approve", ids: ["a", "a", "a"] }),
+    jsonPost("http://test/api/v1/admin/candidates/review", { action: "approve", ids: ["a", "a", "a"] }),
     undefined,
   );
   assert.equal(res.status, 200);
@@ -349,7 +350,7 @@ test("POST batch returns a partial-batch result with per-item outcomes and a sum
   outcomeById["bad-1"] = { ok: false, reason: "illegal", action: "approve", candidateId: "bad-1", illegal: "has-article", status: "INGESTED" };
   const POST = await importBatch();
   const res = await POST(
-    jsonPost("http://test/api/admin/candidates/review", { action: "approve", ids: ["ok-1", "noop-1", "bad-1"] }),
+    jsonPost("http://test/api/v1/admin/candidates/review", { action: "approve", ids: ["ok-1", "noop-1", "bad-1"] }),
     undefined,
   );
   assert.equal(res.status, 200);
@@ -380,7 +381,7 @@ test("POST batch returns stale and not-found item shapes without auditing", asyn
   };
   const POST = await importBatch();
   const res = await POST(
-    jsonPost("http://test/api/admin/candidates/review", {
+    jsonPost("http://test/api/v1/admin/candidates/review", {
       action: "approve",
       ids: ["stale-1", "missing-1"],
     }),

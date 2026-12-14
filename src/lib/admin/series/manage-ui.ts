@@ -4,11 +4,11 @@
  * The admin Series table could create a series, edit metadata, and reorder its
  * members — but had NO way to ADD or REMOVE articles, so an operator could
  * create a series that could never be populated. This owns the presentation
- * contract for wiring `GET /api/admin/series/[id]` (resolved titles),
- * `GET /api/admin/articles?q=…` (search), and `PATCH /api/admin/series/[id]`
+ * contract for wiring `GET /api/v1/admin/series/[id]` (resolved titles),
+ * `GET /api/v1/admin/articles?q=…` (search), and `PATCH /api/v1/admin/series/[id]`
  * (persist the resulting ordered `articleIds`) into the UI WITHOUT any
- * React/DOM/network: the endpoint builders, the pure array helpers the island's
- * local state uses, and the response DTOs.
+ * React/DOM/network: the pure array helpers the island's local state uses and
+ * the response DTOs.
  *
  * Privacy by construction: the detail DTO is a narrow `Pick` of PUBLIC metadata
  * (`id`, `articleIds`, `articles.{id,title,slug}`) and the search DTO reads only
@@ -30,11 +30,6 @@ export type SeriesManagerDetail = Pick<
   "id" | "articleIds" | "articles"
 >;
 
-/** The `{ series }` body returned by the admin series detail route. */
-export interface SeriesManagerDetailResponse {
-  series: SeriesManagerDetail;
-}
-
 /** The minimal admin-article search hit the "Add" list renders. */
 export interface AdminArticleSearchHit {
   id: string;
@@ -44,20 +39,6 @@ export interface AdminArticleSearchHit {
 /** The admin-article search response subset the manager consumes. */
 export interface AdminArticleSearchResponse {
   articles: AdminArticleSearchHit[];
-}
-
-/** The admin single-series detail endpoint (GET titles, PATCH `{ articleIds }`). */
-export function seriesManageEndpoint(id: string): string {
-  return `/api/admin/series/${id}`;
-}
-
-/** The admin article-search endpoint for the "Add articles" picker. */
-export function adminArticlesSearchEndpoint(query: string): string {
-  const params = new URLSearchParams();
-  const q = query.trim();
-  if (q.length > 0) params.set("q", q);
-  const qs = params.toString();
-  return qs.length > 0 ? `/api/admin/articles?${qs}` : "/api/admin/articles";
 }
 
 /**

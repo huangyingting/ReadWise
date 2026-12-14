@@ -5,7 +5,7 @@ import { type Page } from "@playwright/test";
 import { expect, test } from "./support/fixtures";
 
 async function createAdminSeries(page: Page, unique: string) {
-  const response = await page.request.post("/api/admin/series", {
+  const response = await page.request.post("/api/v1/admin/series", {
     data: {
       slug: `e2e-admin-series-${unique}`,
       title: `E2E Admin Series ${unique}`,
@@ -41,7 +41,7 @@ test("@high-risk admin series row actions keep failures open and only close on s
   const deleteDialog = page.getByRole("alertdialog", { name: "Confirm delete" });
 
   // Activate failure: panel stays open, error is visible, and the row remains draft.
-  await page.route(`**/api/admin/series/${series.id}`, async (route) => {
+  await page.route(`**/api/v1/admin/series/${series.id}`, async (route) => {
     if (route.request().method() !== "PATCH") {
       await route.continue();
       return;
@@ -68,7 +68,7 @@ test("@high-risk admin series row actions keep failures open and only close on s
   await expect(row).toContainText("active", { timeout: 60_000 });
 
   // Archive failure: panel stays open, error is visible, and the row remains active.
-  await page.route(`**/api/admin/series/${series.id}`, async (route) => {
+  await page.route(`**/api/v1/admin/series/${series.id}`, async (route) => {
     if (route.request().method() !== "PATCH") {
       await route.continue();
       return;
@@ -95,7 +95,7 @@ test("@high-risk admin series row actions keep failures open and only close on s
   await expect(row).toContainText("archived", { timeout: 60_000 });
 
   // Delete failure: panel stays open, error is visible, and the row remains.
-  await page.route(`**/api/admin/series/${series.id}`, async (route) => {
+  await page.route(`**/api/v1/admin/series/${series.id}`, async (route) => {
     if (route.request().method() !== "DELETE") {
       await route.continue();
       return;

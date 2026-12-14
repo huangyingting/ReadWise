@@ -1,9 +1,10 @@
 "use client";
 
+import { endpoints, isCefrLevel } from "@readwise/contracts";
+import { api } from "@/lib/api-v1/web-client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check } from "lucide-react";
-import { putJson } from "@/lib/client-fetch";
 import {
   AGE_RANGES,
   ENGLISH_LEVELS,
@@ -101,20 +102,15 @@ export default function ProfileSettingsForm({
     e.preventDefault();
     setSaved(false);
 
-    if (!englishLevel) {
+    if (!englishLevel || !isCefrLevel(englishLevel)) {
       setLevelError("Please select your English level.");
       return;
     }
     setLevelError(null);
 
     await run(async () => {
-      await putJson("/api/profile", {
-        ageRange,
-        gender,
-        englishLevel,
-        topics,
-        dailyGoal,
-        goalPath: goalPath === "" ? null : goalPath,
+      await api.call(endpoints.updateProfile, {
+        body: { ageRange, gender, englishLevel, topics, dailyGoal, goalPath: goalPath === "" ? null : goalPath },
       });
       setSaved(true);
       router.refresh();

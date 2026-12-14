@@ -9,9 +9,11 @@
  * previous code immediately.
  */
 
+import { endpoints } from "@readwise/contracts";
+import { api } from "@/lib/api-v1/web-client";
 import { useState } from "react";
 import { Copy, KeyRound, Link2, RefreshCw } from "lucide-react";
-import { clientErrorMessage, deleteJson, postJson } from "@/lib/client-fetch";
+import { clientErrorMessage } from "@/lib/client-fetch";
 import { cn } from "@/lib/cn";
 import ConfirmAction from "@/components/ConfirmAction";
 import {
@@ -47,17 +49,11 @@ const STATUS_BADGES: Record<JoinCodeStatus, { label: string; variant: "success" 
   exhausted: { label: "Seat limit reached", variant: "warning" },
 };
 
-type JoinCodeResponse = { ok: true; joinCode: JoinCodeView | null };
-
 interface ClassroomJoinCodeCardProps {
   classroomId: string;
   initialJoinCode: JoinCodeView | null;
   /** False for archived classrooms: the code can be disabled but not issued. */
   canIssue: boolean;
-}
-
-function endpoint(classroomId: string): string {
-  return `/api/classrooms/${encodeURIComponent(classroomId)}/join-code`;
 }
 
 function joinLink(code: string): string {
@@ -95,9 +91,9 @@ export default function ClassroomJoinCodeCard({
     setError(null);
     setMessage(null);
     try {
-      const res = await postJson<JoinCodeResponse>(endpoint(classroomId), {
-        expiresInDays: expiry === "none" ? null : Number(expiry),
-        maxUses: parsedMaxUses,
+      const res = await api.call(endpoints.rotateJoinCode, {
+        params: { id: classroomId },
+        body: { expiresInDays: expiry === "none" ? null : Number(expiry), maxUses: parsedMaxUses },
       });
       setMessage(joinCode ? "New code issued. The previous code no longer works." : "Join code created.");
       setJoinCode(res.joinCode);
@@ -113,7 +109,7 @@ export default function ClassroomJoinCodeCard({
     setError(null);
     setMessage(null);
     try {
-      const res = await deleteJson<JoinCodeResponse>(endpoint(classroomId));
+      const res = await api.call(endpoints.disableJoinCode, { params: { id: classroomId } });
       setJoinCode(res.joinCode);
       setMessage("Join code disabled.");
     } catch (err) {

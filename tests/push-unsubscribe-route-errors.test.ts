@@ -38,7 +38,7 @@ before(() => {
 });
 
 test("POST /api/push/unsubscribe maps command errors to ApiError responses", async () => {
-  const { POST } = (await import("@/app/api/push/unsubscribe/route")) as { POST: RouteHandler };
+  const { POST } = (await import("@/app/api/v1/push/subscriptions/remove/route")) as { POST: RouteHandler };
 
   const res = await POST(
     jsonPost("http://test/api/push/unsubscribe", { endpoint: "https://push.example.com/sub" }),

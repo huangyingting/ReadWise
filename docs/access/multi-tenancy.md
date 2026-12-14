@@ -152,17 +152,17 @@ and gate server-side via `requireSession` plus the membership/role checks above.
 
 | Method + path | Guard | Body |
 | --- | --- | --- |
-| `POST /api/orgs` | any session | `{ name, slug? }` → creator becomes OrgAdmin |
-| `POST /api/orgs/[id]/members` | `org.members.manage` | `{ userId, role }` |
-| `POST /api/classrooms` | `classroom.manage` in org | `{ orgId, name }` |
-| `POST /api/classrooms/[id]/members` | manage classroom | `{ userId, role? }` |
-| `GET /api/classrooms/[id]/join-code` | manage classroom | — → `{ joinCode: view \| null }` |
-| `POST /api/classrooms/[id]/join-code` | manage **active** classroom (409 when archived) | `{ expiresInDays: 1–365 \| null, maxUses: 1–1000 \| null }` → generates or rotates |
-| `DELETE /api/classrooms/[id]/join-code` | manage classroom (archived allowed) | — → disables (idempotent); 404 when the classroom has no code |
-| `POST /api/classrooms/join` | any session, rate limited (see join codes) | `{ code }` → `{ ok, alreadyMember, classroom: { id, name } }`; failures 400/404/409/410 |
-| `POST /api/classrooms/[id]/assignments` | manage classroom | `{ articleId, dueDate?, instructions? }` |
-| `GET /api/classrooms/[id]/analytics` | teacher / org admin / system admin | — (role-scoped result) |
-| `POST /api/assignments/[id]/completion` | enrolled student | `{ status?, quizScore? }` (studentId from session, never the body) |
+| `POST /api/v1/orgs` | any session | `{ name, slug? }` → creator becomes OrgAdmin |
+| `POST /api/v1/orgs/[id]/members` | `org.members.manage` | `{ userId, role }` |
+| `POST /api/v1/classrooms` | `classroom.manage` in org | `{ orgId, name }` |
+| `POST /api/v1/classrooms/[id]/members` | manage classroom | `{ userId, role? }` |
+| `GET /api/v1/classrooms/[id]/join-code` | manage classroom | — → `{ joinCode: view \| null }` |
+| `POST /api/v1/classrooms/[id]/join-code` | manage **active** classroom (409 when archived) | `{ expiresInDays: 1–365 \| null, maxUses: 1–1000 \| null }` → generates or rotates |
+| `DELETE /api/v1/classrooms/[id]/join-code` | manage classroom (archived allowed) | — → disables (idempotent); 404 when the classroom has no code |
+| `POST /api/v1/classrooms/join` | any session, rate limited (see join codes) | `{ code }` → `{ ok, alreadyMember, classroom: { id, name } }`; failures 400/404/409/410 |
+| `POST /api/v1/classrooms/[id]/assignments` | manage classroom | `{ articleId, dueDate?, instructions? }` |
+| `GET /api/v1/classrooms/[id]/analytics` | teacher / org admin / system admin | — (role-scoped result) |
+| `POST /api/v1/assignments/[id]/completion` | enrolled student | `{ status?, quizScore? }` (studentId from session, never the body) |
 
 ### Classroom join codes (#1309)
 

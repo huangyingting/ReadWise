@@ -13,7 +13,9 @@ import {
   Stack,
 } from "@/components/ui";
 import { AdminTableWrap } from "@/components/admin";
-import { clientErrorMessage, deleteJson, postJson } from "@/lib/client-fetch";
+import { endpoints } from "@readwise/contracts";
+import { api } from "@/lib/api-v1/web-client";
+import { clientErrorMessage } from "@/lib/client-fetch";
 import { Notice } from "@/components/ui/Notice";
 
 type Invitation = {
@@ -98,15 +100,12 @@ export default function InvitationAdmin({
     const form = new FormData(formElement);
     const rawExpiry = String(form.get("expiresAt") ?? "");
     try {
-      const result = await postJson<InvitationMutation>(
-        "/api/admin/invitations",
-        {
+      const result = await api.call(endpoints.adminCreateInvitation, {
+        body: {
           email: String(form.get("email") ?? ""),
-          expiresAt: rawExpiry
-            ? new Date(rawExpiry).toISOString()
-            : undefined,
+          expiresAt: rawExpiry ? new Date(rawExpiry).toISOString() : undefined,
         },
-      );
+      });
       showMutation(result);
       formElement.reset();
     } catch (requestError) {
@@ -120,10 +119,7 @@ export default function InvitationAdmin({
     setRowPending(id);
     setError("");
     try {
-      const result = await postJson<InvitationMutation>(
-        `/api/admin/invitations/${encodeURIComponent(id)}/rotate`,
-        {},
-      );
+      const result = await api.call(endpoints.adminRotateInvitation, { params: { id }, body: {} });
       showMutation(result);
     } catch (requestError) {
       setError(clientErrorMessage(requestError, "The invitation link could not be rotated."));
@@ -136,9 +132,7 @@ export default function InvitationAdmin({
     setRowPending(id);
     setError("");
     try {
-      const result = await deleteJson<InvitationMutation>(
-        `/api/admin/invitations/${encodeURIComponent(id)}`,
-      );
+      const result = await api.call(endpoints.adminRevokeInvitation, { params: { id } });
       mergeInvitation(result.invitation);
     } catch (requestError) {
       setError(clientErrorMessage(requestError, "The invitation could not be revoked."));

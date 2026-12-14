@@ -5,9 +5,11 @@
  * dimension (1–4), leave feedback, then Grade or Return for revision.
  */
 
+import { endpoints } from "@readwise/contracts";
+import { api } from "@/lib/api-v1/web-client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { clientErrorMessage, postJson } from "@/lib/client-fetch";
+import { clientErrorMessage } from "@/lib/client-fetch";
 import {
   RUBRIC_MAX_SCORE,
   RUBRIC_MIN_SCORE,
@@ -54,10 +56,9 @@ export default function WriteReviewForm({ submissionId, studentLabel, initialSco
     setError(null);
     setMessage(null);
     try {
-      await postJson(`/api/write-submissions/${encodeURIComponent(submissionId)}/review`, {
-        action,
-        rubricScores: scores,
-        feedback,
+      await api.call(endpoints.reviewWriteSubmission, {
+        params: { id: submissionId },
+        body: { action, rubricScores: scores, feedback },
       });
       setMessage(action === "grade" ? "Graded." : "Returned for revision.");
       router.refresh();

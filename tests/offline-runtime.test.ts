@@ -889,7 +889,7 @@ test("sync runtime submits mutations, updates subscribers, flushes queues, and p
     queued({
       clientMutationId: "today-conflict",
       type: "today.skip",
-      endpoint: "/api/today/skip",
+      endpoint: "/api/v1/today/skip",
       payload: { localDate: "2026-06-27", timezone: "UTC", skipReason: "busy" },
       purgeGeneration: currentGeneration.shared,
       actorId: currentGeneration.actorId ?? undefined,
@@ -911,7 +911,7 @@ test("sync runtime submits mutations, updates subscribers, flushes queues, and p
   defineGlobal("fetch", async (url: string, init: RequestInit) => {
     fetches.push({ url, init });
     return new Response(null, {
-      status: String(url).includes("/api/today/skip") ? 409 : 200,
+      status: String(url).includes("/api/v1/today/skip") ? 409 : 200,
     });
   });
   const result = await runtime.flushOfflineQueue();

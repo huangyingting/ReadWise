@@ -42,7 +42,7 @@ flowchart TD
 
 ## URL imports
 
-`POST /api/reader/import/url` is guarded by:
+`POST /api/v1/imports` is guarded by:
 
 - import-scope rate limiting;
 - per-user daily import quota;
@@ -57,7 +57,7 @@ events use metadata such as reason/status, not article bodies.
 
 ## Text imports
 
-`POST /api/reader/import/text` uses the same import-scope rate limit and daily
+`POST /api/v1/imports` uses the same import-scope rate limit and daily
 quota as URL imports. The route validates text length and minimum word count
 before writing an article, so oversized or too-short payloads fail without
 creating rows.
@@ -110,7 +110,7 @@ Push endpoint URLs and crypto keys are sensitive and must never be logged.
 
 ## Client-error reporting
 
-`POST /api/client-errors` is public-IP rate limited and always returns `204` so
+`POST /api/v1/client-errors` is public-IP rate limited and always returns `204` so
 clients cannot infer whether an event was accepted or dropped. Reported message,
 stack, and URL fields are bounded by validation and scrubbed before logging;
 query strings and hashes are stripped from URLs.

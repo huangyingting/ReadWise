@@ -1,5 +1,7 @@
 "use client";
 
+import { endpoints } from "@readwise/contracts";
+import { api } from "@/lib/api-v1/web-client";
 import { FormEvent, useState } from "react";
 import Link from "next/link";
 import { KeyRound } from "lucide-react";
@@ -13,7 +15,6 @@ import {
   readConfirmedPassword,
 } from "@/components/auth/AuthFormParts";
 import { useMutation } from "@/hooks/useMutation";
-import { postJson } from "@/lib/client-fetch";
 
 export default function ResetPasswordForm({ token }: { token: string }) {
   const { busy, error, setError, run } = useMutation("The password could not be reset.");
@@ -26,7 +27,7 @@ export default function ResetPasswordForm({ token }: { token: string }) {
       setError(PASSWORD_MISMATCH_MESSAGE);
       return;
     }
-    await run(() => postJson("/api/auth/password/reset", { token, password }), {
+    await run(() => api.call(endpoints.resetPassword, { body: { token, password } }), {
       onSuccess: () => setComplete(true),
     });
   }

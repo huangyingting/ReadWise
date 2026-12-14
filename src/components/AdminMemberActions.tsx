@@ -1,6 +1,7 @@
 "use client";
 
-import { deleteJson, patchJson } from "@/lib/client-fetch";
+import { endpoints } from "@readwise/contracts";
+import { api } from "@/lib/api-v1/web-client";
 import { Select } from "@/components/ui/Select";
 import ConfirmAction from "@/components/ConfirmAction";
 import { useAdminAction } from "@/hooks/useAdminAction";
@@ -25,15 +26,18 @@ export default function AdminMemberActions({
   const removeDisabledTitle = isSelf ? selfRemovalTitle : undefined;
 
   function updateRole(nextRole: string) {
-    return run("role", () =>
-      patchJson(`/api/admin/members/${memberId}`, {
-        role: nextRole,
-      }),
-    );
+    return run("role", async () => {
+      await api.call(endpoints.adminUpdateMemberRole, {
+        params: { id: memberId },
+        body: { role: nextRole as ActiveRole },
+      });
+    });
   }
 
   function removeMember() {
-    return run("delete", () => deleteJson(`/api/admin/members/${memberId}`));
+    return run("delete", async () => {
+      await api.call(endpoints.adminDeleteMember, { params: { id: memberId } });
+    });
   }
 
   return (

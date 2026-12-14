@@ -1,7 +1,7 @@
 ---
 type: "architecture"
 status: "current"
-last_updated: "2026-07-19"
+last_updated: "2026-12-13"
 description: "Architecture decision record for subsystem ownership, public APIs, private imports, and import-boundary enforcement. Captures current subsystem boundary contract, allowlist strategy, and phased enforcement expectations."
 ---
 
@@ -120,7 +120,8 @@ scoping, and transaction boundaries should belong to the relevant subsystem.
 | Reader | Reader page composition, display preferences, annotations UI, offline sync UX, playback UX, in-reader tools, search/recommendation presentation. | Article visibility source of truth, storage lifecycle, AI provider internals. | Reader-facing capabilities must use Article Library readable boundaries and feature services. |
 | Search / Recommendations | Provider seams, query normalization, ranking, candidate caps, pagination/performance contract, personalized scoring/diversity/explanations. | Article access policy and reader UI placement. | Reader-facing capability whose candidates must come from Article Library readable policy. |
 | Learning | Learner evidence policy, word/article/skill mastery, study schedules, quizzes, Placement attempt submission, and classroom learning workflows after authorization. | Route transport, Article Library visibility/integrity policy, tenant authorization. | Feature callers report controlled Learner evidence rather than writing Skill Mastery dimensions; Placement and assignment routes delegate complete domain workflows after auth/shape validation. |
-| Platform | API handler wrappers, authentication/session foundation, database workflows, CI, dependency injection conventions, health/readiness, static assets, primitives. | Domain business behavior. | Platform provides common infrastructure; domains own decisions. |
+| Platform | API handler wrappers, the `/api/v1` contract (`packages/contracts`) and route glue (`src/lib/api-v1`), authentication/session foundation including device tokens, database workflows, CI, dependency injection conventions, health/readiness, static assets, primitives. | Domain business behavior. | Platform provides common infrastructure; domains own decisions. `/api/v1` handlers stay adapters over domain services (ADR-0011). |
+| Mobile client | The Expo iOS/Android app in `apps/mobile`: navigation, native UI, keychain token storage, the reader web view, and client-side caching. | Business rules, API shapes, and any server state. | Talks to the server only through `@readwise/contracts` and `/api/v1`; never imports from `src/`. |
 
 ## Import contract
 

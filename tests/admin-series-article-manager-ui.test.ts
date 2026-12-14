@@ -9,79 +9,24 @@
  * `AdminSeriesRowActions`, backed by pure helpers in
  * `src/lib/admin/series/manage-ui.ts`.
  *
- * Mirrors the source-string + mocked-`client-fetch` conventions of
- * tests/admin-series-reorder-ui.test.ts (no jsdom / real DOM). The pure helpers
- * + endpoint builders that feed getJson/patchJson are asserted directly (and via
- * mocks); the island is verified by source-string. Backend behaviour (title
- * resolution + PATCH persistence) stays covered by tests/series-curation-service
- * and tests/admin-series-routes.
+ * No jsdom / real DOM: the pure helpers are asserted directly and the island
+ * by source-string. Backend behaviour (title resolution + PATCH persistence)
+ * stays covered by tests/series-curation-service and tests/admin-series-routes.
  */
 process.env.LOG_LEVEL = "error";
 
-import { before, beforeEach, mock, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve, join } from "node:path";
 
-import {
-  addArticleId,
-  adminArticlesSearchEndpoint,
-  removeArticleId,
-  seriesManageEndpoint,
-} from "@/lib/admin/series/manage-ui";
+import { addArticleId, removeArticleId } from "@/lib/admin/series/manage-ui";
 
 const WORKTREE = resolve(import.meta.dirname, "..");
 
 function readSrc(relPath: string): string {
   return readFileSync(join(WORKTREE, relPath), "utf8");
 }
-
-type GetCall = { url: string };
-type PatchCall = { url: string; body: unknown };
-let getCalls: GetCall[] = [];
-let patchCalls: PatchCall[] = [];
-let getResponse: unknown;
-let patchResponse: unknown;
-let clientFetch: typeof import("@/lib/client-fetch");
-
-before(async () => {
-  mock.module("@/lib/client-fetch", {
-    namedExports: {
-      getJson: async (url: string) => {
-        getCalls.push({ url });
-        return getResponse;
-      },
-      patchJson: async (url: string, body: unknown) => {
-        patchCalls.push({ url, body });
-        return patchResponse;
-      },
-    },
-  });
-  clientFetch = await import("@/lib/client-fetch");
-});
-
-beforeEach(() => {
-  getCalls = [];
-  patchCalls = [];
-  getResponse = null;
-  patchResponse = null;
-});
-
-// ---------------------------------------------------------------------------
-// Endpoint builders — exact strings
-// ---------------------------------------------------------------------------
-
-test("seriesManageEndpoint builds the exact detail route", () => {
-  assert.equal(seriesManageEndpoint("s-1"), "/api/admin/series/s-1");
-});
-
-test("adminArticlesSearchEndpoint encodes + trims the query (and omits it when empty)", () => {
-  assert.equal(adminArticlesSearchEndpoint("space"), "/api/admin/articles?q=space");
-  assert.equal(adminArticlesSearchEndpoint("  hello world  "), "/api/admin/articles?q=hello+world");
-  assert.equal(adminArticlesSearchEndpoint("a&b=c"), "/api/admin/articles?q=a%26b%3Dc");
-  assert.equal(adminArticlesSearchEndpoint(""), "/api/admin/articles");
-  assert.equal(adminArticlesSearchEndpoint("   "), "/api/admin/articles");
-});
 
 // ---------------------------------------------------------------------------
 // addArticleId / removeArticleId — pure, immutable, de-duplicating
@@ -103,53 +48,15 @@ test("removeArticleId removes every occurrence and never mutates its input", () 
 });
 
 // ---------------------------------------------------------------------------
-// Mocked getJson/patchJson — the exact calls the island makes
-// ---------------------------------------------------------------------------
-
-test("getJson loads the detail (id + articleIds + resolved articles) from the manage endpoint", async () => {
-  getResponse = {
-    series: {
-      id: "s-9",
-      articleIds: ["a", "b"],
-      articles: [
-        { id: "a", title: "Alpha", slug: "alpha" },
-        { id: "b", title: "Beta", slug: null },
-      ],
-    },
-  };
-  const res = await clientFetch.getJson<{
-    series: { id: string; articleIds: string[]; articles: Array<{ id: string; title: string }> };
-  }>(seriesManageEndpoint("s-9"));
-  assert.equal(getCalls[0]?.url, "/api/admin/series/s-9");
-  assert.deepEqual(res.series.articleIds, ["a", "b"]);
-  assert.equal(res.series.articles[1]?.title, "Beta");
-});
-
-test("patchJson persists exactly { articleIds } (add + remove + reorder folded into one PATCH)", async () => {
-  const next = addArticleId(removeArticleId(["a", "b", "c"], "b"), "d"); // ["a","c","d"]
-  patchResponse = { ok: true, series: { id: "s-9", articleIds: next, articles: [] } };
-  await clientFetch.patchJson(seriesManageEndpoint("s-9"), { articleIds: next });
-  assert.equal(patchCalls.length, 1);
-  assert.equal(patchCalls[0]?.url, "/api/admin/series/s-9");
-  assert.deepEqual(
-    patchCalls[0]?.body,
-    { articleIds: ["a", "c", "d"] },
-    "body is exactly { articleIds: [...] } — no extra fields",
-  );
-  assert.deepEqual(Object.keys(patchCalls[0]?.body as object), ["articleIds"]);
-});
-
-// ---------------------------------------------------------------------------
 // AdminSeriesArticleManager island — primitives, states, wiring
 // ---------------------------------------------------------------------------
 
 test("AdminSeriesArticleManager is a client island wired to the manage + search helpers", () => {
   const src = readSrc("src/components/admin/series/AdminSeriesArticleManager.tsx");
   assert.ok(src.includes('"use client"'), "must be a client component");
-  assert.ok(src.includes("getJson"), "loads detail + searches via getJson");
-  assert.ok(src.includes("patchJson"), "persists via patchJson");
-  assert.ok(src.includes("seriesManageEndpoint"), "builds the detail/PATCH URL from the pure helper");
-  assert.ok(src.includes("adminArticlesSearchEndpoint"), "builds the search URL from the pure helper");
+  assert.ok(src.includes("endpoints.adminGetSeries"), "loads the detail with resolved titles");
+  assert.ok(src.includes("endpoints.adminListArticles"), "searches the library");
+  assert.ok(src.includes("endpoints.adminUpdateSeries"), "persists the ordered articleIds");
   assert.ok(src.includes("addArticleId"), "adds via the pure helper");
   assert.ok(src.includes("removeArticleId"), "removes via the pure helper");
   assert.ok(src.includes("moveArticleId"), "reorders via the shared pure helper");

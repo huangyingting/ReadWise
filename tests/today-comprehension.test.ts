@@ -278,14 +278,14 @@ const importLib = () => import("@/lib/engagement/today-session/comprehension");
 
 async function POST(body: unknown) {
   const { POST: handler } = (await import(
-    "@/app/api/today/comprehension/route"
+    "@/app/api/v1/today/comprehension/route"
   )) as { POST: RouteHandler };
-  return handler(jsonPost("http://localhost/api/today/comprehension", body));
+  return handler(jsonPost("http://localhost/api/v1/today/comprehension", body));
 }
 
-async function GET(url = "http://localhost/api/today/comprehension") {
+async function GET(url = "http://localhost/api/v1/today/comprehension") {
   const { GET: handler } = (await import(
-    "@/app/api/today/comprehension/route"
+    "@/app/api/v1/today/comprehension/route"
   )) as { GET: RouteHandler };
   return handler(getReq(url));
 }

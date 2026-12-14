@@ -1,4 +1,5 @@
 process.env.LOG_LEVEL = "error"; // silence request.start/complete logs
+import { quizFixture, quizQuestionFixture, speechFixture, translationFixture, vocabularyFixture, vocabularyItemFixture } from "./support/reader-fixtures";
 import { test, before, beforeEach, mock } from "node:test";
 import assert from "node:assert/strict";
 import { recordCacheAccess, resetMetrics } from "@/lib/metrics";
@@ -29,17 +30,16 @@ let lastTodayProgress:
     }
   | undefined;
 let progressSummaries: Record<string, { percent: number; completed: boolean }> = {};
-let translationResult: unknown = { lang: "es", content: "Hola", cached: false, fallback: false };
+let translationResult: unknown = translationFixture();
 let supportedLang = true;
-let vocabularyResult: unknown = { articleId: "a1", items: [], fallback: false };
-let speechResult: unknown = { fallback: false, words: [] };
-let quizResult: unknown = { articleId: "a1", questions: [], fallback: false };
+let vocabularyResult: unknown = vocabularyFixture();
+let speechResult: unknown = speechFixture();
+let quizResult: unknown = quizFixture();
 let dictionaryResult: unknown = { word: "run", found: true, meanings: [] };
 let searchArticlesResult: unknown = { articles: [], total: 0, page: 1 };
 let deleteArticleResult = true;
 let revalidateCalls = 0;
 let userCacheRevalidateCalls = 0;
-let lastSavedWord: unknown = null;
 let lastErasedContextWord: string | null = null;
 let auditCalls: unknown[] = [];
 let eventCalls: unknown[] = [];
@@ -60,10 +60,9 @@ function resetRouteState(): void {
   supportedLang = true;
   revalidateCalls = 0;
   userCacheRevalidateCalls = 0;
-  lastSavedWord = null;
   lastErasedContextWord = null;
   deleteArticleResult = true;
-  speechResult = { fallback: false, words: [] };
+  speechResult = speechFixture();
   auditCalls = [];
   eventCalls = [];
   resetMetrics();
@@ -133,9 +132,7 @@ before(() => {
   });
   mock.module("@/lib/lexical/saved-words", {
     namedExports: {
-      saveWord: async (_userId: string, entry: unknown) => {
-        lastSavedWord = entry;
-      },
+      saveWord: async () => {},
       clearSavedWordContextSentence: async (_userId: string, word: string) => {
         lastErasedContextWord = word;
         return 1;
@@ -228,17 +225,17 @@ function assertHasRequestId(res: Response): void {
 }
 
 // ---- progress -----------------------------------------------------------
-test("POST progress saves and returns percent/completed", async () => {
+test("PUT progress saves and returns percent/completed", async () => {
   saveProgressResult = { percent: 80, completed: false, completedNow: false };
-  const { POST } = (await import("@/app/api/reader/[id]/progress/route")) as { POST: RouteHandler };
+  const { PUT: POST } = (await import("@/app/api/v1/articles/[id]/progress/route")) as { PUT: RouteHandler };
   const res = await POST(jsonReq({ percent: 80 }), ctx());
   assert.equal(res.status, 200);
   assert.deepEqual(await res.json(), { percent: 80, completed: false });
   assertHasRequestId(res);
 });
 
-test("POST progress emits completion analytics and busts user cache only on first completion", async () => {
-  const { POST } = (await import("@/app/api/reader/[id]/progress/route")) as { POST: RouteHandler };
+test("PUT progress emits completion analytics and busts user cache only on first completion", async () => {
+  const { PUT: POST } = (await import("@/app/api/v1/articles/[id]/progress/route")) as { PUT: RouteHandler };
 
   saveProgressResult = { percent: 96, completed: true, completedNow: true };
   const first = await POST(jsonReq({ percent: 96 }), ctx());
@@ -255,10 +252,8 @@ test("POST progress emits completion analytics and busts user cache only on firs
   assert.equal(userCacheRevalidateCalls, 1);
 });
 
-test("POST progress attributes delayed replay to its queued local date", async () => {
-  const { POST } = (await import("@/app/api/reader/[id]/progress/route")) as {
-    POST: RouteHandler;
-  };
+test("PUT progress attributes delayed replay to its queued local date", async () => {
+  const { PUT: POST } = (await import("@/app/api/v1/articles/[id]/progress/route")) as { PUT: RouteHandler };
   const res = await POST(
     jsonReq({
       percent: 96,
@@ -280,29 +275,29 @@ test("POST progress attributes delayed replay to its queued local date", async (
   });
 });
 
-test("POST progress returns 404 for a missing article", async () => {
+test("PUT progress returns 404 for a missing article", async () => {
   articleExists = false;
-  const { POST } = (await import("@/app/api/reader/[id]/progress/route")) as { POST: RouteHandler };
+  const { PUT: POST } = (await import("@/app/api/v1/articles/[id]/progress/route")) as { PUT: RouteHandler };
   const res = await POST(jsonReq({ percent: 10 }), ctx());
   assert.equal(res.status, 404);
 });
 
-test("POST progress returns 400 for an invalid body", async () => {
-  const { POST } = (await import("@/app/api/reader/[id]/progress/route")) as { POST: RouteHandler };
+test("PUT progress returns 400 for an invalid body", async () => {
+  const { PUT: POST } = (await import("@/app/api/v1/articles/[id]/progress/route")) as { PUT: RouteHandler };
   const res = await POST(jsonReq({ percent: "lots" }), ctx());
   assert.equal(res.status, 400);
 });
 
-test("POST progress returns 401 when unauthenticated", async () => {
+test("PUT progress returns 401 when unauthenticated", async () => {
   authState = "unauth";
-  const { POST } = (await import("@/app/api/reader/[id]/progress/route")) as { POST: RouteHandler };
+  const { PUT: POST } = (await import("@/app/api/v1/articles/[id]/progress/route")) as { PUT: RouteHandler };
   const res = await POST(jsonReq({ percent: 10 }), ctx());
   assert.equal(res.status, 401);
 });
 
 // ---- translate ----------------------------------------------------------
 test("POST translate returns the translation result", async () => {
-  const { POST } = (await import("@/app/api/reader/[id]/translate/route")) as { POST: RouteHandler };
+  const { POST } = (await import("@/app/api/v1/articles/[id]/translation/route")) as { POST: RouteHandler };
   const res = await POST(jsonReq({ lang: "es" }), ctx());
   assert.equal(res.status, 200);
   assert.equal((await res.json()).content, "Hola");
@@ -310,23 +305,23 @@ test("POST translate returns the translation result", async () => {
 
 test("POST translate rejects an unsupported language", async () => {
   supportedLang = false;
-  const { POST } = (await import("@/app/api/reader/[id]/translate/route")) as { POST: RouteHandler };
+  const { POST } = (await import("@/app/api/v1/articles/[id]/translation/route")) as { POST: RouteHandler };
   const res = await POST(jsonReq({ lang: "zz" }), ctx());
   assert.equal(res.status, 400);
 });
 
 test("POST translate returns 404 when the article is missing", async () => {
   translationResult = null;
-  const { POST } = (await import("@/app/api/reader/[id]/translate/route")) as { POST: RouteHandler };
+  const { POST } = (await import("@/app/api/v1/articles/[id]/translation/route")) as { POST: RouteHandler };
   const res = await POST(jsonReq({ lang: "es" }), ctx());
   assert.equal(res.status, 404);
-  translationResult = { lang: "es", content: "Hola", cached: false, fallback: false };
+  translationResult = translationFixture();
 });
 
 // ---- vocabulary / speech / quiz ----------------------------------------
 test("POST vocabulary returns extracted items", async () => {
-  vocabularyResult = { articleId: "a1", items: [{ word: "x" }], fallback: false };
-  const { POST } = (await import("@/app/api/reader/[id]/vocabulary/route")) as { POST: RouteHandler };
+  vocabularyResult = vocabularyFixture("a1", [vocabularyItemFixture("x")]);
+  const { POST } = (await import("@/app/api/v1/articles/[id]/vocabulary/route")) as { POST: RouteHandler };
   const res = await POST(jsonReq({}), ctx());
   assert.equal(res.status, 200);
   assert.equal((await res.json()).items.length, 1);
@@ -334,57 +329,36 @@ test("POST vocabulary returns extracted items", async () => {
 
 test("POST vocabulary returns 404 when null", async () => {
   vocabularyResult = null;
-  const { POST } = (await import("@/app/api/reader/[id]/vocabulary/route")) as { POST: RouteHandler };
+  const { POST } = (await import("@/app/api/v1/articles/[id]/vocabulary/route")) as { POST: RouteHandler };
   const res = await POST(jsonReq({}), ctx());
   assert.equal(res.status, 404);
-  vocabularyResult = { articleId: "a1", items: [], fallback: false };
+  vocabularyResult = vocabularyFixture();
 });
 
 test("POST speech returns metadata and an authenticated audio URL", async () => {
-  const { POST } = (await import("@/app/api/reader/[id]/speech/route")) as { POST: RouteHandler };
+  const { POST } = (await import("@/app/api/v1/articles/[id]/speech/route")) as { POST: RouteHandler };
   const res = await POST(jsonReq({}), ctx());
   assert.equal(res.status, 200);
   const body = await res.json();
-  assert.equal(body.audioUrl, "/api/reader/a1/speech/audio");
+  assert.equal(body.audioUrl, "/api/v1/articles/a1/speech/audio");
   assert.equal("audio" in body, false);
 
-  speechResult = { fallback: true, words: [] };
+  speechResult = speechFixture({ fallback: true });
   const fallbackRes = await POST(jsonReq({}), ctx());
   assert.equal((await fallbackRes.json()).audioUrl, null);
 });
 
 test("POST quiz returns questions", async () => {
-  quizResult = { articleId: "a1", questions: [{ question: "Q" }], fallback: false };
-  const { POST } = (await import("@/app/api/reader/[id]/quiz/route")) as { POST: RouteHandler };
+  quizResult = quizFixture("a1", [quizQuestionFixture("Q")]);
+  const { POST } = (await import("@/app/api/v1/articles/[id]/quiz/route")) as { POST: RouteHandler };
   const res = await POST(jsonReq({}), ctx());
   assert.equal(res.status, 200);
   assert.equal((await res.json()).questions.length, 1);
 });
 
-// ---- dictionary / vocabulary save --------------------------------------
-test("POST dictionary looks up a word", async () => {
-  const { POST } = (await import("@/app/api/dictionary/route")) as { POST: RouteHandler };
-  const res = await POST(jsonReq({ word: "run" }), undefined);
-  assert.equal(res.status, 200);
-  assert.equal((await res.json()).found, true);
-});
-
-test("POST dictionary returns 400 without a word", async () => {
-  const { POST } = (await import("@/app/api/dictionary/route")) as { POST: RouteHandler };
-  const res = await POST(jsonReq({}), undefined);
-  assert.equal(res.status, 400);
-});
-
-test("POST vocabulary/save persists the word for the user", async () => {
-  const { POST } = (await import("@/app/api/vocabulary/save/route")) as { POST: RouteHandler };
-  const res = await POST(jsonReq({ word: "serendipity" }), undefined);
-  assert.equal(res.status, 200);
-  assert.deepEqual(await res.json(), { word: "serendipity", saved: true });
-  assert.equal((lastSavedWord as { word: string }).word, "serendipity");
-});
-
+// ---- vocabulary context erasure ---------------------------------------
 test("POST vocabulary/erase-context clears selected context only", async () => {
-  const { POST } = (await import("@/app/api/vocabulary/erase-context/route")) as { POST: RouteHandler };
+  const { POST } = (await import("@/app/api/v1/words/erase-context/route")) as { POST: RouteHandler };
   const res = await POST(jsonReq({ word: "serendipity" }), undefined);
 
   assert.equal(res.status, 200);
@@ -393,9 +367,9 @@ test("POST vocabulary/erase-context clears selected context only", async () => {
 });
 
 // ---- progress batch -----------------------------------------------------
-test("POST progress/batch returns summaries for ids", async () => {
+test("PUT progress/batch returns summaries for ids", async () => {
   progressSummaries = { a1: { percent: 30, completed: false } };
-  const { POST } = (await import("@/app/api/progress/batch/route")) as { POST: RouteHandler };
+  const { POST } = (await import("@/app/api/v1/progress/lookup/route")) as { POST: RouteHandler };
   const res = await POST(jsonReq({ ids: ["a1"] }), undefined);
   assert.equal(res.status, 200);
   assert.deepEqual(await res.json(), { progress: { a1: { percent: 30, completed: false } } });
@@ -403,23 +377,47 @@ test("POST progress/batch returns summaries for ids", async () => {
 
 // ---- admin --------------------------------------------------------------
 test("GET admin/articles requires admin and returns search results", async () => {
-  searchArticlesResult = { articles: [{ id: "a1" }], total: 1, page: 1 };
-  const { GET } = (await import("@/app/api/admin/articles/route")) as { GET: RouteHandler };
-  const res = await GET(new Request("http://test/api/admin/articles?q=foo"), undefined);
+  searchArticlesResult = {
+    articles: [
+      {
+        id: "a1",
+        title: "A",
+        author: null,
+        source: null,
+        category: null,
+        status: "PUBLISHED",
+        visibility: "PUBLIC",
+        sourceType: "SCRAPED",
+        difficulty: null,
+        readingMinutes: null,
+        createdAt: new Date("2026-01-01T00:00:00.000Z"),
+      },
+    ],
+    total: 1,
+    page: 1,
+    pageSize: 25,
+    totalPages: 1,
+    query: "foo",
+    status: null,
+    sort: "createdAt",
+    order: "desc",
+  };
+  const { GET } = (await import("@/app/api/v1/admin/articles/route")) as { GET: RouteHandler };
+  const res = await GET(new Request("http://test/api/v1/admin/articles?q=foo"), undefined);
   assert.equal(res.status, 200);
   assert.equal((await res.json()).total, 1);
 });
 
 test("GET admin/articles returns 403 for non-admins", async () => {
   authState = "forbidden";
-  const { GET } = (await import("@/app/api/admin/articles/route")) as { GET: RouteHandler };
-  const res = await GET(new Request("http://test/api/admin/articles"), undefined);
+  const { GET } = (await import("@/app/api/v1/admin/articles/route")) as { GET: RouteHandler };
+  const res = await GET(new Request("http://test/api/v1/admin/articles"), undefined);
   assert.equal(res.status, 403);
   assert.equal((auditCalls[0] as { action: string }).action, "security.admin_access_denied");
 });
 
 test("DELETE admin/articles/[id] deletes and revalidates cache", async () => {
-  const { DELETE } = (await import("@/app/api/admin/articles/[id]/route")) as { DELETE: RouteHandler };
+  const { DELETE } = (await import("@/app/api/v1/admin/articles/[id]/route")) as { DELETE: RouteHandler };
   const res = await DELETE(new Request("http://test/x", { method: "DELETE" }), ctx());
   assert.equal(res.status, 200);
   assert.deepEqual(await res.json(), { ok: true });
@@ -430,7 +428,7 @@ test("DELETE admin/articles/[id] deletes and revalidates cache", async () => {
 
 test("DELETE admin/articles/[id] returns 404 when not found", async () => {
   deleteArticleResult = false;
-  const { DELETE } = (await import("@/app/api/admin/articles/[id]/route")) as { DELETE: RouteHandler };
+  const { DELETE } = (await import("@/app/api/v1/admin/articles/[id]/route")) as { DELETE: RouteHandler };
   const res = await DELETE(new Request("http://test/x", { method: "DELETE" }), ctx());
   assert.equal(res.status, 404);
   assert.equal(revalidateCalls, 0);
@@ -438,8 +436,8 @@ test("DELETE admin/articles/[id] returns 404 when not found", async () => {
 
 test("GET admin/metrics exports Prometheus text for admins", async () => {
   recordCacheAccess("articles:published", "miss");
-  const { GET } = (await import("@/app/api/admin/metrics/route")) as { GET: RouteHandler };
-  const res = await GET(new Request("http://test/api/admin/metrics"), undefined);
+  const { GET } = (await import("@/app/api/v1/admin/metrics/route")) as { GET: RouteHandler };
+  const res = await GET(new Request("http://test/api/v1/admin/metrics"), undefined);
   assert.equal(res.status, 200);
   assert.match(res.headers.get("content-type") ?? "", /text\/plain/);
   const text = await res.text();

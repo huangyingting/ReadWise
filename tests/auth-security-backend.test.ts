@@ -519,8 +519,8 @@ test("SLO catalog evaluates API, worker, and AI availability and latency", async
   const { evaluateSlos, SLI_CATALOG } = await import("@/lib/observability/slo-catalog");
   metricsSnapshot = {
     counters: [
-      { name: "readwise_api_requests_total", labels: { route: "/api/auth/signin", status_class: "2xx" }, value: 99 },
-      { name: "readwise_api_requests_total", labels: { route: "/api/auth/signin", status_class: "5xx" }, value: 1 },
+      { name: "readwise_api_requests_total", labels: { route: "/api/v1/auth/password/login", status_class: "2xx" }, value: 99 },
+      { name: "readwise_api_requests_total", labels: { route: "/api/v1/auth/password/login", status_class: "5xx" }, value: 1 },
       { name: "readwise_worker_jobs_total", labels: { outcome: "success" }, value: 9 },
       { name: "readwise_worker_jobs_total", labels: { outcome: "failed" }, value: 1 },
       { name: "readwise_ai_calls_total", labels: { outcome: "success" }, value: 19 },
@@ -530,7 +530,7 @@ test("SLO catalog evaluates API, worker, and AI availability and latency", async
     histograms: [
       {
         name: "readwise_api_request_duration_ms",
-        labels: { route: "/api/feed" },
+        labels: { route: "/api/v1/feed" },
         count: 10,
         buckets: [
           { le: 500, count: 8 },

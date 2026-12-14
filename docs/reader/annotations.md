@@ -91,7 +91,7 @@ The revalidation algorithm checks in this order:
 
 Anchors are immutable by convention (see [Anchor strategy](#anchor-strategy)), with
 ONE sanctioned exception: when an operator runs an audited **force-rescrape**
-(`POST /api/admin/articles/{id}/force-rescrape`, incremental-scraping Phase 3.4,
+(`POST /api/v1/admin/articles/{id}/force-rescrape`, incremental-scraping Phase 3.4,
 #1103) that activates a validated replacement content version, the migrator updates
 each reliable highlight's offsets IN the same atomic activation transaction as the
 content. It REUSES this same `revalidateAnchor` engine — it does not invent a
@@ -141,10 +141,10 @@ Library functions in `src/lib/annotations/`:
 
 API routes:
 
-- `GET /api/reader/[id]/highlights`
-- `POST /api/reader/[id]/highlights`
-- `PATCH /api/highlights/[id]`
-- `DELETE /api/highlights/[id]`
+- `GET /api/v1/articles/[id]/highlights`
+- `POST /api/v1/articles/[id]/highlights`
+- `PATCH /api/v1/highlights/[id]`
+- `DELETE /api/v1/highlights/[id]`
 
 All routes are authenticated and user-scoped. User ids come from the session,
 never from the request body.
@@ -174,7 +174,7 @@ Classroom guided prompts are painted as a second, transparent
 ## Privacy and export
 
 Highlights and notes are part of user-owned data and are included in
-`exportUserData(...)` (`GET /api/account/export`) with article ids, quote,
+`exportUserData(...)` (`GET /api/v1/account/export`) with article ids, quote,
 offsets, context, note, color, and timestamps. User deletion cascades highlight
 rows with the user.
 

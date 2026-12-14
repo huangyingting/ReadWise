@@ -77,13 +77,13 @@ Narration is prepared lazily on first Listen-tab activation or Listen-button
 click. `warmNarration` tries the reader's preferred engine
 (`ReaderPrefs.narration`, Settings → Narration), then the other one. By default
 narration is synthesized in the browser: `warmNarration` fetches
-`GET /api/reader/[id]/speech/text` (readable article guard) and plays
+`GET /api/v1/articles/[id]/speech/text` (readable article guard) and plays
 progressive WAV snapshots as described in
 [`../speech/ondevice-narration.md`](../speech/ondevice-narration.md), which also
 documents the full fallback order. The cloud path is:
 
 1. `warmNarration(articleId)` (from `useNarrationApi`) posts to
-   `POST /api/reader/[id]/speech`.
+   `POST /api/v1/articles/[id]/speech`.
 2. The route calls `getOrCreateArticleSpeech(articleId, context)` which
   enforces article-access policy before returning narration metadata.
   Unauthenticated or unauthorized requests receive `null` from the route and
@@ -177,10 +177,10 @@ capped Narration and its word timings share the same Reader text scope.
 
 - On-device narration uses same-document `blob:` WAV URLs created and revoked
   by the Reader (CSP `media-src 'self' blob:`).
-- `POST /api/reader/{id}/speech` generates or resolves narration and returns
+- `POST /api/v1/articles/{id}/speech` generates or resolves narration and returns
   timing metadata plus an authenticated `audioUrl`.
 - The shared `<audio>` element uses that same-origin URL directly, so the
-  browser fetches media bytes from `GET /api/reader/{id}/speech/audio`.
+  browser fetches media bytes from `GET /api/v1/articles/{id}/speech/audio`.
 - A media-load failure enters the same graceful fallback state as an
   unavailable narration provider.
 

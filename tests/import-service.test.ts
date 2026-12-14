@@ -37,7 +37,7 @@ const REQUEST_ID = "r1";
 const ARTICLE_URL = "https://example.com/article";
 
 const session = { user: { id: "user-1", role: "Reader", name: "T", email: "t@e.com" }, expires: "2099-01-01" } as unknown as Session;
-const mockReq = new Request("http://localhost/api/articles/import", {
+const mockReq = new Request("http://localhost/api/v1/imports", {
   method: "POST",
   headers: { "Content-Type": "application/json" },
   body: JSON.stringify({}),

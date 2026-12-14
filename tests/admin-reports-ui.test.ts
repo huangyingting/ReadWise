@@ -5,20 +5,20 @@
  *   1. Reachability — `AdminNav` `SECTIONS` now links `/admin/reports` ("Reports").
  *   2. Broken actions — the dead `_method`-hidden POST forms are replaced by the
  *      `AdminReportActions` client island, which issues a REAL
- *      `PATCH /api/admin/reports/{id}` with `{ status }`.
+ *      `PATCH /api/v1/admin/reports/{id}` with `{ status }`.
  *
- * Mirrors the source-string + mocked-`client-fetch` conventions of
- * tests/admin-deleted-articles-ui.test.ts and tests/today-action-delivery.test.ts
- * (no jsdom / real DOM). The behavioral half mocks `patchJson` and drives the
- * extracted `submitReportStatus` helper the island calls. Backend PATCH behavior
- * is covered by tests/admin-reports-routes.test.ts.
+ * Source-string checks plus a stubbed `fetch` (no jsdom / real DOM): the
+ * behavioral half drives the extracted `submitReportStatus` helper the island
+ * calls. Backend PATCH behavior is covered by tests/admin-reports-routes.test.ts.
  */
 process.env.LOG_LEVEL = "error";
 
-import { before, beforeEach, mock, test } from "node:test";
+import { after, before, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve, join } from "node:path";
+
+import { stubFetch } from "./support/fetch-stub";
 
 const WORKTREE = resolve(import.meta.dirname, "..");
 
@@ -26,26 +26,19 @@ function readSrc(relPath: string): string {
   return readFileSync(join(WORKTREE, relPath), "utf8");
 }
 
-type PatchCall = { url: string; body: unknown };
-let patchCalls: PatchCall[] = [];
-let patchResponse: unknown;
+let fetchStub: ReturnType<typeof stubFetch>;
 let reportActions: typeof import("@/lib/moderation/report-actions");
 
 before(async () => {
-  mock.module("@/lib/client-fetch", {
-    namedExports: {
-      patchJson: async (url: string, body: unknown) => {
-        patchCalls.push({ url, body });
-        return patchResponse;
-      },
-    },
-  });
+  fetchStub = stubFetch();
   reportActions = await import("@/lib/moderation/report-actions");
 });
 
+after(() => fetchStub.restore());
+
 beforeEach(() => {
-  patchCalls = [];
-  patchResponse = { ok: true, reportId: "r1", status: "RESOLVED" };
+  fetchStub.calls.length = 0;
+  fetchStub.respond(() => ({ body: { ok: true, reportId: "r1", status: "RESOLVED" } }));
 });
 
 // ---------------------------------------------------------------------------
@@ -62,29 +55,26 @@ test("AdminNav SECTIONS includes /admin/reports with label 'Reports'", () => {
 // (2) Broken actions — submitReportStatus issues the correct PATCH
 // ---------------------------------------------------------------------------
 
-test("reportStatusEndpoint targets the admin report route", () => {
-  assert.equal(reportActions.reportStatusEndpoint("abc123"), "/api/admin/reports/abc123");
-});
-
-test("submitReportStatus PATCHes /api/admin/reports/{id} with status RESOLVED", async () => {
+test("submitReportStatus PATCHes /api/v1/admin/reports/{id} with status RESOLVED", async () => {
   const res = await reportActions.submitReportStatus("rep-1", "RESOLVED");
-  assert.equal(patchCalls.length, 1);
-  assert.equal(patchCalls[0]?.url, "/api/admin/reports/rep-1");
-  assert.deepEqual(patchCalls[0]?.body, { status: "RESOLVED" });
+  assert.equal(fetchStub.calls.length, 1);
+  assert.equal(fetchStub.calls[0]?.method, "PATCH");
+  assert.equal(fetchStub.calls[0]?.url, "/api/v1/admin/reports/rep-1");
+  assert.deepEqual(fetchStub.calls[0]?.body, { status: "RESOLVED" });
   assert.deepEqual(res, { ok: true, reportId: "r1", status: "RESOLVED" });
 });
 
 test("submitReportStatus PATCHes with status DISMISSED", async () => {
-  patchResponse = { ok: true, reportId: "rep-2", status: "DISMISSED" };
+  fetchStub.respond(() => ({ body: { ok: true, reportId: "rep-2", status: "DISMISSED" } }));
   await reportActions.submitReportStatus("rep-2", "DISMISSED");
-  assert.equal(patchCalls.length, 1);
-  assert.equal(patchCalls[0]?.url, "/api/admin/reports/rep-2");
-  assert.deepEqual(patchCalls[0]?.body, { status: "DISMISSED" });
+  assert.equal(fetchStub.calls.length, 1);
+  assert.equal(fetchStub.calls[0]?.url, "/api/v1/admin/reports/rep-2");
+  assert.deepEqual(fetchStub.calls[0]?.body, { status: "DISMISSED" });
 });
 
 test("submitReportStatus sends ONLY the status enum (no note/content leaked)", async () => {
   await reportActions.submitReportStatus("rep-3", "RESOLVED");
-  const body = patchCalls[0]?.body as Record<string, unknown>;
+  const body = fetchStub.calls[0]?.body as Record<string, unknown>;
   assert.deepEqual(Object.keys(body), ["status"], "body carries only the terminal status");
 });
 

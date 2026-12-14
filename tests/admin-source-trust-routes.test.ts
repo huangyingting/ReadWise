@@ -166,14 +166,14 @@ beforeEach(() => {
 });
 
 const importTrust = async () =>
-  (await import("@/app/api/admin/discovery-sources/[id]/trust/route")) as { GET: RouteHandler; POST: RouteHandler };
+  (await import("@/app/api/v1/admin/discovery-sources/[id]/trust/route")) as { GET: RouteHandler; POST: RouteHandler };
 
-// ---- GET /api/admin/discovery-sources/[id]/trust (snapshot) --------------
+// ---- GET /api/v1/admin/discovery-sources/[id]/trust (snapshot) --------------
 
 test("GET trust requires the capability (401 unauth, never queries)", async () => {
   authState = "unauth";
   const { GET } = await importTrust();
-  const res = await GET(getReq("http://test/api/admin/discovery-sources/src-1/trust"), withParams({ id: "src-1" }));
+  const res = await GET(getReq("http://test/api/v1/admin/discovery-sources/src-1/trust"), withParams({ id: "src-1" }));
   assert.equal(res.status, 401);
   assert.equal(snapshotCalls.length, 0);
 });
@@ -181,14 +181,14 @@ test("GET trust requires the capability (401 unauth, never queries)", async () =
 test("GET trust denies a caller missing the capability (403)", async () => {
   authState = "forbidden";
   const { GET } = await importTrust();
-  const res = await GET(getReq("http://test/api/admin/discovery-sources/src-1/trust"), withParams({ id: "src-1" }));
+  const res = await GET(getReq("http://test/api/v1/admin/discovery-sources/src-1/trust"), withParams({ id: "src-1" }));
   assert.equal(res.status, 403);
   assert.equal(snapshotCalls.length, 0);
 });
 
 test("GET trust returns the sanitized snapshot (policy + evidence + eligibility)", async () => {
   const { GET } = await importTrust();
-  const res = await GET(getReq("http://test/api/admin/discovery-sources/src-1/trust"), withParams({ id: "src-1" }));
+  const res = await GET(getReq("http://test/api/v1/admin/discovery-sources/src-1/trust"), withParams({ id: "src-1" }));
   assert.equal(res.status, 200);
   assert.deepEqual(snapshotCalls, ["src-1"]);
   const data = await readJson<{ source: { eligibility: { eligible: boolean } } }>(res);
@@ -198,17 +198,17 @@ test("GET trust returns the sanitized snapshot (policy + evidence + eligibility)
 test("GET trust returns 404 when the source is missing", async () => {
   snapshotResult = null;
   const { GET } = await importTrust();
-  const res = await GET(getReq("http://test/api/admin/discovery-sources/nope/trust"), withParams({ id: "nope" }));
+  const res = await GET(getReq("http://test/api/v1/admin/discovery-sources/nope/trust"), withParams({ id: "nope" }));
   assert.equal(res.status, 404);
 });
 
-// ---- POST /api/admin/discovery-sources/[id]/trust (promote/demote) --------
+// ---- POST /api/v1/admin/discovery-sources/[id]/trust (promote/demote) --------
 
 test("POST trust requires the capability (401 unauth) and never runs a commit", async () => {
   authState = "unauth";
   const { POST } = await importTrust();
   const res = await POST(
-    jsonPost("http://test/api/admin/discovery-sources/src-1/trust", { action: "promote", definitionVersion: 1, reason: "proven" }),
+    jsonPost("http://test/api/v1/admin/discovery-sources/src-1/trust", { action: "promote", definitionVersion: 1, reason: "proven" }),
     withParams({ id: "src-1" }),
   );
   assert.equal(res.status, 401);
@@ -219,7 +219,7 @@ test("POST trust denies a caller missing the capability (403)", async () => {
   authState = "forbidden";
   const { POST } = await importTrust();
   const res = await POST(
-    jsonPost("http://test/api/admin/discovery-sources/src-1/trust", { action: "promote", definitionVersion: 1, reason: "proven" }),
+    jsonPost("http://test/api/v1/admin/discovery-sources/src-1/trust", { action: "promote", definitionVersion: 1, reason: "proven" }),
     withParams({ id: "src-1" }),
   );
   assert.equal(res.status, 403);
@@ -229,7 +229,7 @@ test("POST trust denies a caller missing the capability (403)", async () => {
 test("POST trust rejects an unknown action (400)", async () => {
   const { POST } = await importTrust();
   const res = await POST(
-    jsonPost("http://test/api/admin/discovery-sources/src-1/trust", { action: "bless", definitionVersion: 1, reason: "x" }),
+    jsonPost("http://test/api/v1/admin/discovery-sources/src-1/trust", { action: "bless", definitionVersion: 1, reason: "x" }),
     withParams({ id: "src-1" }),
   );
   assert.equal(res.status, 400);
@@ -239,7 +239,7 @@ test("POST trust rejects an unknown action (400)", async () => {
 test("POST trust requires a reason (400)", async () => {
   const { POST } = await importTrust();
   const res = await POST(
-    jsonPost("http://test/api/admin/discovery-sources/src-1/trust", { action: "promote", definitionVersion: 1 }),
+    jsonPost("http://test/api/v1/admin/discovery-sources/src-1/trust", { action: "promote", definitionVersion: 1 }),
     withParams({ id: "src-1" }),
   );
   assert.equal(res.status, 400);
@@ -249,7 +249,7 @@ test("POST trust requires a reason (400)", async () => {
 test("POST trust requires a definitionVersion (400)", async () => {
   const { POST } = await importTrust();
   const res = await POST(
-    jsonPost("http://test/api/admin/discovery-sources/src-1/trust", { action: "promote", reason: "proven" }),
+    jsonPost("http://test/api/v1/admin/discovery-sources/src-1/trust", { action: "promote", reason: "proven" }),
     withParams({ id: "src-1" }),
   );
   assert.equal(res.status, 400);
@@ -259,7 +259,7 @@ test("POST trust requires a definitionVersion (400)", async () => {
 test("POST trust promote (changed) returns 200 and audits actor/version/before-after/evidence — no private content", async () => {
   const { POST } = await importTrust();
   const res = await POST(
-    jsonPost("http://test/api/admin/discovery-sources/src-1/trust", { action: "promote", definitionVersion: 1, reason: "proven over 20 samples" }),
+    jsonPost("http://test/api/v1/admin/discovery-sources/src-1/trust", { action: "promote", definitionVersion: 1, reason: "proven over 20 samples" }),
     withParams({ id: "src-1" }),
   );
   assert.equal(res.status, 200);
@@ -284,7 +284,7 @@ test("POST trust promote (idempotent, changed:false) writes NO audit", async () 
   promoteResult = { ...promoteResult, changed: false, before: policy(true), after: policy(true) };
   const { POST } = await importTrust();
   const res = await POST(
-    jsonPost("http://test/api/admin/discovery-sources/src-1/trust", { action: "promote", definitionVersion: 1, reason: "already" }),
+    jsonPost("http://test/api/v1/admin/discovery-sources/src-1/trust", { action: "promote", definitionVersion: 1, reason: "already" }),
     withParams({ id: "src-1" }),
   );
   assert.equal(res.status, 200);
@@ -297,13 +297,13 @@ test("POST trust promote ineligible maps to 409 with the blockers (no audit)", a
   promoteResult = { ok: false, action: "promote", sourceId: "src-1", reason: "ineligible", blockers: ["old-item-false-positive", "low-approval-rate"] };
   const { POST } = await importTrust();
   const res = await POST(
-    jsonPost("http://test/api/admin/discovery-sources/src-1/trust", { action: "promote", definitionVersion: 1, reason: "try" }),
+    jsonPost("http://test/api/v1/admin/discovery-sources/src-1/trust", { action: "promote", definitionVersion: 1, reason: "try" }),
     withParams({ id: "src-1" }),
   );
   assert.equal(res.status, 409);
-  const data = await readJson<{ reason: string; blockers: string[] }>(res);
-  assert.equal(data.reason, "ineligible");
-  assert.deepEqual(data.blockers, ["old-item-false-positive", "low-approval-rate"]);
+  const data = await readJson<{ code: string; details: { blockers: string[] } }>(res);
+  assert.equal(data.code, "ineligible");
+  assert.deepEqual(data.details.blockers, ["old-item-false-positive", "low-approval-rate"]);
   assert.equal(auditCalls.length, 0);
 });
 
@@ -311,19 +311,19 @@ test("POST trust promote version-mismatch maps to 409 (version-scoped)", async (
   promoteResult = { ok: false, action: "promote", sourceId: "src-1", reason: "version-mismatch" };
   const { POST } = await importTrust();
   const res = await POST(
-    jsonPost("http://test/api/admin/discovery-sources/src-1/trust", { action: "promote", definitionVersion: 1, reason: "stale version" }),
+    jsonPost("http://test/api/v1/admin/discovery-sources/src-1/trust", { action: "promote", definitionVersion: 1, reason: "stale version" }),
     withParams({ id: "src-1" }),
   );
   assert.equal(res.status, 409);
-  const data = await readJson<{ reason: string }>(res);
-  assert.equal(data.reason, "version-mismatch");
+  const data = await readJson<{ code: string }>(res);
+  assert.equal(data.code, "version-mismatch");
 });
 
 test("POST trust promote source-not-found maps to 404", async () => {
   promoteResult = { ok: false, action: "promote", sourceId: "nope", reason: "source-not-found" };
   const { POST } = await importTrust();
   const res = await POST(
-    jsonPost("http://test/api/admin/discovery-sources/nope/trust", { action: "promote", definitionVersion: 1, reason: "x" }),
+    jsonPost("http://test/api/v1/admin/discovery-sources/nope/trust", { action: "promote", definitionVersion: 1, reason: "x" }),
     withParams({ id: "nope" }),
   );
   assert.equal(res.status, 404);
@@ -333,7 +333,7 @@ test("POST trust promote busy maps to 409", async () => {
   promoteResult = { ok: false, action: "promote", sourceId: "src-1", reason: "busy" };
   const { POST } = await importTrust();
   const res = await POST(
-    jsonPost("http://test/api/admin/discovery-sources/src-1/trust", { action: "promote", definitionVersion: 1, reason: "x" }),
+    jsonPost("http://test/api/v1/admin/discovery-sources/src-1/trust", { action: "promote", definitionVersion: 1, reason: "x" }),
     withParams({ id: "src-1" }),
   );
   assert.equal(res.status, 409);
@@ -343,7 +343,7 @@ test("POST trust demote (changed) returns 200, includes toMode, and audits", asy
   demoteResult = { ...demoteResult, toMode: "SHADOW" };
   const { POST } = await importTrust();
   const res = await POST(
-    jsonPost("http://test/api/admin/discovery-sources/src-1/trust", { action: "demote", definitionVersion: 1, reason: "manual revoke" }),
+    jsonPost("http://test/api/v1/admin/discovery-sources/src-1/trust", { action: "demote", definitionVersion: 1, reason: "manual revoke" }),
     withParams({ id: "src-1" }),
   );
   assert.equal(res.status, 200);

@@ -36,18 +36,18 @@ async function openAssignmentSheet(page: Page) {
   ).toBeVisible();
 }
 
-async function prewarmJsonRoute(page: Page, method: "get" | "post", url: string, data?: unknown) {
+async function prewarmJsonRoute(page: Page, method: "get" | "post" | "put", url: string, data?: unknown) {
   if (method === "get") {
     await page.request.get(url, { maxRetries: 1, timeout: 120_000 });
     return;
   }
-  await page.request.post(url, { data, maxRetries: 1, timeout: 120_000 });
+  await page.request[method](url, { data, maxRetries: 1, timeout: 120_000 });
 }
 
 async function prewarmAssignmentRoutes(page: Page, classroomId: string) {
-  await prewarmJsonRoute(page, "get", `/api/classrooms/${classroomId}/article-options`);
-  await prewarmJsonRoute(page, "get", `/api/classrooms/${classroomId}/student-candidates`);
-  await prewarmJsonRoute(page, "post", `/api/classrooms/${classroomId}/assignments`, {});
+  await prewarmJsonRoute(page, "get", `/api/v1/classrooms/${classroomId}/article-options`);
+  await prewarmJsonRoute(page, "get", `/api/v1/classrooms/${classroomId}/student-candidates`);
+  await prewarmJsonRoute(page, "post", `/api/v1/classrooms/${classroomId}/assignments`, {});
 }
 
 async function readDownloadUtf8(download: Download): Promise<string> {
@@ -64,32 +64,30 @@ test("bookmark and named-list membership persist after reload", async ({
   readerPage: page,
 }) => {
   await gotoSeededArticle(page);
-  await prewarmJsonRoute(page, "post", "/api/lists", { name: "" });
+  await prewarmJsonRoute(page, "post", "/api/v1/lists", { name: "" });
   await prewarmJsonRoute(
     page,
     "get",
-    `/api/bookmarks/membership?articleId=${encodeURIComponent(TEST_ARTICLE_ID)}`,
+    `/api/v1/articles/${encodeURIComponent(TEST_ARTICLE_ID)}/lists`,
   );
 
   const saveButton = page.getByRole("button", { name: "Save to reading list" });
   const savedResponse = page.waitForResponse(
     (response) =>
-      response.request().method() === "POST" &&
-      new URL(response.url()).pathname === "/api/bookmarks/toggle",
+      response.request().method() === "PUT" &&
+      new URL(response.url()).pathname === `/api/v1/articles/${encodeURIComponent(TEST_ARTICLE_ID)}/bookmark`,
     { timeout: 120_000 },
   );
   await saveButton.click();
   await expect(saveButton).toHaveAttribute("aria-pressed", "true");
   await expect((await savedResponse).status()).toBe(200);
 
-  const created = await page.request.post("/api/lists", {
+  const created = await page.request.post("/api/v1/lists", {
     data: { name: "E2E Saved Set" },
     timeout: 120_000,
   });
   const { list } = (await created.json()) as { list: { id: string } };
-  await prewarmJsonRoute(page, "post", `/api/lists/${list.id}/items`, {
-    articleId: "missing-article",
-  });
+  await prewarmJsonRoute(page, "put", `/api/v1/lists/${list.id}/items/missing-article`);
 
   await page.getByRole("button", { name: "Add to list" }).click();
   const namedList = page.getByRole("checkbox", { name: "E2E Saved Set" });
@@ -110,7 +108,7 @@ test("bookmark and named-list membership persist after reload", async ({
 test("admin moderation verdict persists after reload", async ({ adminPage: page }) => {
   await page.goto(`/admin/articles/${TEST_ARTICLE_ID}`);
   await expect(page.getByRole("heading", { name: "E2E Critical Reading Smoke Article" })).toBeVisible();
-  await prewarmJsonRoute(page, "post", `/api/admin/articles/${TEST_ARTICLE_ID}/review`, {});
+  await prewarmJsonRoute(page, "post", `/api/v1/admin/articles/${TEST_ARTICLE_ID}/review`, {});
 
   await selectDropdownOption(page, "Review verdict", "Approved");
   await page.getByRole("button", { name: "Save review" }).click();
@@ -126,7 +124,7 @@ test("teacher assignment created from the classroom UI persists after reload", a
   page,
 }) => {
   const { classroom } = await signInSeededTeacher(context);
-  const assignmentsEndpoint = `/api/classrooms/${classroom.id}/assignments`;
+  const assignmentsEndpoint = `/api/v1/classrooms/${classroom.id}/assignments`;
   await prewarmAssignmentRoutes(page, classroom.id);
 
   await page.goto(`/teacher/classrooms/${classroom.id}`);
@@ -172,7 +170,7 @@ test("org member role update + removal require lifecycle constraints and persist
   const demoteTeacherResponse = page.waitForResponse(
     (response) =>
       response.request().method() === "PATCH" &&
-      response.url().includes("/api/orgs/") &&
+      response.url().includes("/api/v1/orgs/") &&
       response.url().includes("/members/e2e-teacher"),
   );
   await selectDropdownOption(page, "Role for E2E Teacher", "Teacher");
@@ -193,7 +191,7 @@ test("org member role update + removal require lifecycle constraints and persist
   const promoteStudentResponse = page.waitForResponse(
     (response) =>
       response.request().method() === "PATCH" &&
-      response.url().includes("/api/orgs/") &&
+      response.url().includes("/api/v1/orgs/") &&
       response.url().includes("/members/e2e-student"),
   );
   await selectDropdownOption(page, "Role for E2E Student", "Teacher");
@@ -205,7 +203,7 @@ test("org member role update + removal require lifecycle constraints and persist
   const removeStudentResponse = page.waitForResponse(
     (response) =>
       response.request().method() === "DELETE" &&
-      response.url().includes("/api/orgs/") &&
+      response.url().includes("/api/v1/orgs/") &&
       response.url().includes("/members/e2e-student"),
   );
   await page.getByRole("button", { name: "Confirm remove" }).click();
@@ -260,7 +258,7 @@ test("teacher classroom roster removal requires confirmation and persists", asyn
   const removeResponse = page.waitForResponse(
     (response) =>
       response.request().method() === "DELETE" &&
-      response.url().includes(`/api/classrooms/${classroom.id}/members/`),
+      response.url().includes(`/api/v1/classrooms/${classroom.id}/members/`),
   );
   await page.getByRole("button", { name: "Confirm remove" }).click();
   await expect((await removeResponse).status()).toBe(200);
@@ -275,7 +273,7 @@ test("teacher assignment deletion requires confirmation and persists after reloa
   page,
 }) => {
   const { classroom } = await signInSeededTeacher(context);
-  const assignmentsEndpoint = `/api/classrooms/${classroom.id}/assignments`;
+  const assignmentsEndpoint = `/api/v1/classrooms/${classroom.id}/assignments`;
   await prewarmAssignmentRoutes(page, classroom.id);
 
   await page.goto(`/teacher/classrooms/${classroom.id}`);
@@ -304,7 +302,7 @@ test("teacher assignment deletion requires confirmation and persists after reloa
   const deleteResponse = page.waitForResponse(
     (response) =>
       response.request().method() === "DELETE" &&
-      response.url().includes("/api/assignments/"),
+      response.url().includes("/api/v1/assignments/"),
   );
   await page.getByRole("button", { name: "Confirm delete" }).click();
   await expect((await deleteResponse).status()).toBe(200);
@@ -318,7 +316,7 @@ test("offline-saved article remains available after navigation and reload", asyn
   readerPage: page,
 }) => {
   await gotoSeededArticle(page);
-  await prewarmJsonRoute(page, "get", `/api/reader/${TEST_ARTICLE_ID}/offline?meta=1`);
+  await prewarmJsonRoute(page, "get", `/api/v1/articles/${TEST_ARTICLE_ID}/offline/version`);
 
   await page.getByRole("button", { name: "Download for offline reading" }).click();
   await expect(

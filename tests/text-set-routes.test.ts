@@ -9,6 +9,7 @@ import { before, beforeEach, mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { type RouteHandler, deleteReq, getReq, jsonPatch, jsonPost, withParams } from "./support/route";
 import { type AuthState, fullAuthExports } from "./support/auth-mock";
+import { textSetDetail, textSetSummary } from "./support/classroom-fixtures";
 
 type Failure = { ok: false; status: number; reason: string };
 
@@ -16,8 +17,9 @@ let authState: AuthState = "ok";
 let calls: Array<{ fn: string; args: unknown[] }> = [];
 let failure: Failure | null = null;
 let auditEntries: Array<Record<string, unknown>> = [];
-let detail: Record<string, unknown> | null = { id: "ts1", title: "Unit" };
-let searchResult: unknown[] | null = [{ id: "a1" }];
+const ARTICLE_OPTION = { id: "a1", title: "A", source: null, difficulty: null };
+let detail: Record<string, unknown> | null = textSetDetail({ title: "Unit" });
+let searchResult: unknown[] | null = [ARTICLE_OPTION];
 
 function record(fn: string, args: unknown[]) {
   calls.push({ fn, args });
@@ -36,7 +38,7 @@ before(() => {
       TEXT_SET_VISIBILITIES: ["PRIVATE", "ORG"],
       listTextSetsForViewer: async (_viewer: unknown) => {
         record("list", [_viewer]);
-        return { mine: [{ id: "ts1" }], shared: [] };
+        return { mine: [textSetSummary()], shared: [] };
       },
       createTextSet: async (_viewer: unknown, orgId: string, input: unknown, audit: unknown) => {
         record("create", [orgId, input]);
@@ -78,25 +80,25 @@ beforeEach(() => {
   calls = [];
   failure = null;
   auditEntries = [];
-  detail = { id: "ts1", title: "Unit" };
-  searchResult = [{ id: "a1" }];
+  detail = textSetDetail({ title: "Unit" });
+  searchResult = [ARTICLE_OPTION];
 });
 
 async function routes() {
   return {
-    collection: (await import("@/app/api/text-sets/route")) as { GET: RouteHandler; POST: RouteHandler },
-    item: (await import("@/app/api/text-sets/[id]/route")) as {
+    collection: (await import("@/app/api/v1/text-sets/route")) as { GET: RouteHandler; POST: RouteHandler },
+    item: (await import("@/app/api/v1/text-sets/[id]/route")) as {
       GET: RouteHandler;
       PATCH: RouteHandler;
       DELETE: RouteHandler;
     },
-    duplicate: (await import("@/app/api/text-sets/[id]/duplicate/route")) as { POST: RouteHandler },
-    assign: (await import("@/app/api/text-sets/[id]/assign/route")) as { POST: RouteHandler },
-    options: (await import("@/app/api/text-sets/article-options/route")) as { GET: RouteHandler },
+    duplicate: (await import("@/app/api/v1/text-sets/[id]/duplicate/route")) as { POST: RouteHandler },
+    assign: (await import("@/app/api/v1/text-sets/[id]/assign/route")) as { POST: RouteHandler },
+    options: (await import("@/app/api/v1/text-sets/article-options/route")) as { GET: RouteHandler },
   };
 }
 
-const BASE = "http://test/api/text-sets";
+const BASE = "http://test/api/v1/text-sets";
 const params = withParams({ id: "ts1" });
 const BODY = {
   title: "Wildfire",
@@ -127,7 +129,7 @@ test("every text set route requires a session", async () => {
 test("list and create", async () => {
   const r = await routes();
   const list = await r.collection.GET(getReq(BASE));
-  assert.deepEqual(await list.json(), { mine: [{ id: "ts1" }], shared: [] });
+  assert.deepEqual(await list.json(), JSON.parse(JSON.stringify({ mine: [textSetSummary()], shared: [] })));
 
   const created = await r.collection.POST(jsonPost(BASE, { organizationId: "org-1", ...BODY }));
   assert.equal(created.status, 201);
@@ -177,7 +179,7 @@ test("domain failures map to their status and message", async () => {
 test("read, update, delete, duplicate, and assign succeed", async () => {
   const r = await routes();
   assert.deepEqual(await (await r.item.GET(getReq(`${BASE}/ts1`), params)).json(), {
-    textSet: { id: "ts1", title: "Unit" },
+    textSet: JSON.parse(JSON.stringify(textSetDetail({ title: "Unit" }))),
   });
   detail = null;
   assert.equal((await r.item.GET(getReq(`${BASE}/ts1`), params)).status, 404);
@@ -197,9 +199,14 @@ test("read, update, delete, duplicate, and assign succeed", async () => {
 test("article options require an organization and teaching access", async () => {
   const r = await routes();
   assert.equal((await r.options.GET(getReq(`${BASE}/article-options`))).status, 400);
-  const ok = await r.options.GET(getReq(`${BASE}/article-options?organizationId=org-1&q=${"x".repeat(150)}`));
-  assert.deepEqual(await ok.json(), { articles: [{ id: "a1" }] });
-  assert.equal((calls.at(-1)?.args[1] as string).length, 100, "query is capped");
+  assert.equal(
+    (await r.options.GET(getReq(`${BASE}/article-options?organizationId=org-1&q=${"x".repeat(150)}`))).status,
+    400,
+    "over-long queries are rejected",
+  );
+  const ok = await r.options.GET(getReq(`${BASE}/article-options?organizationId=org-1&q=wild`));
+  assert.deepEqual(await ok.json(), { articles: [ARTICLE_OPTION] });
+  assert.equal(calls.at(-1)?.args[1], "wild");
   searchResult = null;
   assert.equal((await r.options.GET(getReq(`${BASE}/article-options?organizationId=org-1`))).status, 403);
 });

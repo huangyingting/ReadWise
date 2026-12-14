@@ -134,7 +134,7 @@ export async function importArticleFromUrl(
     deps.recordSecurityEvent({
       type: SECURITY_EVENT_TYPES.importBlocked,
       severity: "high",
-      route: "/api/articles/import",
+      route: "/api/v1/imports",
       actorId: userId,
       ip: clientIp(req),
       meta: { reason: blocked.reason, target: blocked.target },

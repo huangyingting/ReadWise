@@ -4,15 +4,15 @@ import type { APIRequestContext } from "@playwright/test";
 const LIST_NAME = "Amsterdam";
 
 async function createNamedListWithArticle(request: APIRequestContext) {
-  const createResponse = await request.post("/api/lists", {
+  const createResponse = await request.post("/api/v1/lists", {
     data: { name: LIST_NAME },
   });
   expect(createResponse.ok()).toBe(true);
   const { list } = (await createResponse.json()) as { list: { id: string } };
 
-  const addResponse = await request.post(`/api/lists/${list.id}/items`, {
-    data: { articleId: TEST_ARTICLE_ID },
-  });
+  const addResponse = await request.put(
+    `/api/v1/lists/${list.id}/items/${encodeURIComponent(TEST_ARTICLE_ID)}`,
+  );
   expect(addResponse.ok()).toBe(true);
 
   return list;

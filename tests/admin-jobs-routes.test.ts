@@ -74,7 +74,18 @@ before(() => {
       JOB_ACTIONS: ["retry", "cancel", "archive"],
       listAdminJobs: async () => {
         listCalls++;
-        return { jobs: [], total: 0, page: 1, pageSize: 25, totalPages: 1 };
+        return {
+          jobs: [],
+          total: 0,
+          page: 1,
+          pageSize: 25,
+          totalPages: 1,
+          status: null,
+          type: null,
+          articleId: null,
+          failureReason: null,
+          stuck: false,
+        };
       },
       getJobDashboard: async () => ({
         byStatus: {},
@@ -140,42 +151,42 @@ beforeEach(() => {
   };
 });
 
-// ---- GET /api/admin/jobs -------------------------------------------------
+// ---- GET /api/v1/admin/jobs -------------------------------------------------
 
-test("GET /api/admin/jobs requires admin", async () => {
+test("GET /api/v1/admin/jobs requires admin", async () => {
   authState = "forbidden";
-  const { GET } = (await import("@/app/api/admin/jobs/route")) as { GET: RouteHandler };
-  const res = await GET(getReq("http://test/api/admin/jobs"));
+  const { GET } = (await import("@/app/api/v1/admin/jobs/route")) as { GET: RouteHandler };
+  const res = await GET(getReq("http://test/api/v1/admin/jobs"));
   assert.equal(res.status, 403);
   assert.equal(listCalls, 0);
 });
 
-test("GET /api/admin/jobs lists jobs for an admin", async () => {
-  const { GET } = (await import("@/app/api/admin/jobs/route")) as { GET: RouteHandler };
-  const res = await GET(getReq("http://test/api/admin/jobs?status=FAILED"));
+test("GET /api/v1/admin/jobs lists jobs for an admin", async () => {
+  const { GET } = (await import("@/app/api/v1/admin/jobs/route")) as { GET: RouteHandler };
+  const res = await GET(getReq("http://test/api/v1/admin/jobs?status=FAILED"));
   assert.equal(res.status, 200);
   assert.equal(listCalls, 1);
   const data = await readJson<{ dashboard: unknown }>(res);
   assert.ok("dashboard" in data);
 });
 
-// ---- POST /api/admin/jobs/[id] -------------------------------------------
+// ---- POST /api/v1/admin/jobs/[id] -------------------------------------------
 
-test("POST /api/admin/jobs/[id] requires admin", async () => {
+test("POST /api/v1/admin/jobs/[id] requires admin", async () => {
   authState = "forbidden";
-  const { POST } = (await import("@/app/api/admin/jobs/[id]/route")) as { POST: RouteHandler };
+  const { POST } = (await import("@/app/api/v1/admin/jobs/[id]/route")) as { POST: RouteHandler };
   const res = await POST(
-    jsonPost("http://test/api/admin/jobs/job-1", { action: "retry" }),
+    jsonPost("http://test/api/v1/admin/jobs/job-1", { action: "retry" }),
     withParams({ id: "job-1" }),
   );
   assert.equal(res.status, 403);
   assert.equal(actionCalls.length, 0);
 });
 
-test("POST /api/admin/jobs/[id] runs the action and audits it", async () => {
-  const { POST } = (await import("@/app/api/admin/jobs/[id]/route")) as { POST: RouteHandler };
+test("POST /api/v1/admin/jobs/[id] runs the action and audits it", async () => {
+  const { POST } = (await import("@/app/api/v1/admin/jobs/[id]/route")) as { POST: RouteHandler };
   const res = await POST(
-    jsonPost("http://test/api/admin/jobs/job-1", { action: "retry" }),
+    jsonPost("http://test/api/v1/admin/jobs/job-1", { action: "retry" }),
     withParams({ id: "job-1" }),
   );
   assert.equal(res.status, 200);
@@ -183,42 +194,42 @@ test("POST /api/admin/jobs/[id] runs the action and audits it", async () => {
   assert.equal(auditCalls.at(-1)?.action, "admin.job.retry");
 });
 
-test("POST /api/admin/jobs/[id] surfaces a guard failure as its status", async () => {
+test("POST /api/v1/admin/jobs/[id] surfaces a guard failure as its status", async () => {
   actionResult = { ok: false, status: 409, error: "Cannot retry a PENDING job" };
-  const { POST } = (await import("@/app/api/admin/jobs/[id]/route")) as { POST: RouteHandler };
+  const { POST } = (await import("@/app/api/v1/admin/jobs/[id]/route")) as { POST: RouteHandler };
   const res = await POST(
-    jsonPost("http://test/api/admin/jobs/job-1", { action: "retry" }),
+    jsonPost("http://test/api/v1/admin/jobs/job-1", { action: "retry" }),
     withParams({ id: "job-1" }),
   );
   assert.equal(res.status, 409);
 });
 
-test("POST /api/admin/jobs/[id] rejects an unknown action", async () => {
-  const { POST } = (await import("@/app/api/admin/jobs/[id]/route")) as { POST: RouteHandler };
+test("POST /api/v1/admin/jobs/[id] rejects an unknown action", async () => {
+  const { POST } = (await import("@/app/api/v1/admin/jobs/[id]/route")) as { POST: RouteHandler };
   const res = await POST(
-    jsonPost("http://test/api/admin/jobs/job-1", { action: "explode" }),
+    jsonPost("http://test/api/v1/admin/jobs/job-1", { action: "explode" }),
     withParams({ id: "job-1" }),
   );
   assert.equal(res.status, 400);
   assert.equal(actionCalls.length, 0);
 });
 
-// ---- POST /api/admin/jobs/backfill ---------------------------------------
+// ---- POST /api/v1/admin/jobs/backfill ---------------------------------------
 
-test("POST /api/admin/jobs/backfill requires admin", async () => {
+test("POST /api/v1/admin/jobs/backfill requires admin", async () => {
   authState = "forbidden";
-  const { POST } = (await import("@/app/api/admin/jobs/backfill/route")) as { POST: RouteHandler };
+  const { POST } = (await import("@/app/api/v1/admin/jobs/backfill/route")) as { POST: RouteHandler };
   const res = await POST(
-    jsonPost("http://test/api/admin/jobs/backfill", { features: ["tags"], reason: "x" }),
+    jsonPost("http://test/api/v1/admin/jobs/backfill", { features: ["tags"], reason: "x" }),
   );
   assert.equal(res.status, 403);
   assert.equal(backfillCalls.length, 0);
 });
 
-test("POST /api/admin/jobs/backfill runs the backfill with the operator id and audits", async () => {
-  const { POST } = (await import("@/app/api/admin/jobs/backfill/route")) as { POST: RouteHandler };
+test("POST /api/v1/admin/jobs/backfill runs the backfill with the operator id and audits", async () => {
+  const { POST } = (await import("@/app/api/v1/admin/jobs/backfill/route")) as { POST: RouteHandler };
   const res = await POST(
-    jsonPost("http://test/api/admin/jobs/backfill", {
+    jsonPost("http://test/api/v1/admin/jobs/backfill", {
       features: ["tags"],
       reason: "new prompts",
       dryRun: false,
@@ -232,19 +243,19 @@ test("POST /api/admin/jobs/backfill runs the backfill with the operator id and a
   assert.equal(auditCalls.at(-1)?.action, "admin.job.backfill");
 });
 
-test("POST /api/admin/jobs/backfill maps a BackfillError to its status", async () => {
+test("POST /api/v1/admin/jobs/backfill maps a BackfillError to its status", async () => {
   backfillThrows = true;
-  const { POST } = (await import("@/app/api/admin/jobs/backfill/route")) as { POST: RouteHandler };
+  const { POST } = (await import("@/app/api/v1/admin/jobs/backfill/route")) as { POST: RouteHandler };
   const res = await POST(
-    jsonPost("http://test/api/admin/jobs/backfill", { features: ["tags"], reason: "x" }),
+    jsonPost("http://test/api/v1/admin/jobs/backfill", { features: ["tags"], reason: "x" }),
   );
   assert.equal(res.status, 400);
 });
 
-test("POST /api/admin/jobs/backfill rejects a missing reason at validation", async () => {
-  const { POST } = (await import("@/app/api/admin/jobs/backfill/route")) as { POST: RouteHandler };
+test("POST /api/v1/admin/jobs/backfill rejects a missing reason at validation", async () => {
+  const { POST } = (await import("@/app/api/v1/admin/jobs/backfill/route")) as { POST: RouteHandler };
   const res = await POST(
-    jsonPost("http://test/api/admin/jobs/backfill", { features: ["tags"] }),
+    jsonPost("http://test/api/v1/admin/jobs/backfill", { features: ["tags"] }),
   );
   assert.equal(res.status, 400);
   assert.equal(backfillCalls.length, 0);

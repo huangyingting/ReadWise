@@ -86,7 +86,7 @@ async function callRoute(
   articleId = "a1",
 ): Promise<Response> {
   const { POST } = (await import(
-    "@/app/api/reader/[id]/reading-time/route"
+    "@/app/api/v1/articles/[id]/reading-time/route"
   )) as { POST: RouteHandler };
   return POST(
     jsonPost("http://test/api/reader/a1/reading-time", body),

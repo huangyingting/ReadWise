@@ -3,6 +3,7 @@
  * skill across enrolled students, with CSV export. Org admins (aggregate
  * view) see class totals only.
  */
+import { buildUrl, endpoints } from "@readwise/contracts";
 import Link from "next/link";
 import { Download } from "lucide-react";
 import {
@@ -41,7 +42,7 @@ export default function ReadingSkillsCard({
   classroomId: string;
   matrix: ClassroomSkillMatrix;
 }) {
-  const exportHref = `/api/classrooms/${encodeURIComponent(classroomId)}/skills?format=csv`;
+  const exportHref = buildUrl(endpoints.exportClassroomSkills, { params: { id: classroomId } });
   return (
     <Card>
       <CardHeader className="flex flex-wrap items-start justify-between gap-[var(--space-3)]">

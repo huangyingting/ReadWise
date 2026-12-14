@@ -16,7 +16,7 @@ Add a document here when the change affects who can sign up, sign in, hold a rol
 - `src/lib/account-admission/`, `src/lib/account-lifecycle/`
 - `src/lib/rbac.ts`, `src/lib/org/`, `src/lib/tenant-api.ts`
 - `src/lib/classroom/` (membership, join codes, assignment access)
-- `src/app/(app)/settings/`, `src/app/register/`, `src/app/invite/`, `src/app/api/admin/invitations/`
+- `src/app/(app)/settings/`, `src/app/register/`, `src/app/invite/`, `src/app/api/v1/admin/invitations/`
 
 ## Documents
 

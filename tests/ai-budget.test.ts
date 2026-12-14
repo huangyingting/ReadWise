@@ -383,14 +383,14 @@ test("getAiBudgetStatus aggregates ledger usage vs configured limits", async () 
 
 // ---- admin usage route ------------------------------------------------------
 
-test("GET /api/admin/ai/usage returns budget + usage for admins", async () => {
+test("GET /api/v1/admin/ai/usage returns budget + usage for admins", async () => {
   process.env.AI_QUOTA_GLOBAL_DAILY = "100";
   aggregateResult = {
     _count: { _all: 7 },
     _sum: { promptTokens: 70, completionTokens: 35, totalTokens: 105, estimatedCostUsd: 0.25 },
   };
-  const { GET } = await import("@/app/api/admin/ai/usage/route");
-  const res = await GET(new Request("http://test/api/admin/ai/usage?hours=12"));
+  const { GET } = await import("@/app/api/v1/admin/ai/usage/route");
+  const res = await GET(new Request("http://test/api/v1/admin/ai/usage?hours=12"));
   assert.equal(res.status, 200);
   const body = (await res.json()) as {
     budget: { totalUsed: number; global: { interactive: { limit: number } } };
@@ -403,12 +403,12 @@ test("GET /api/admin/ai/usage returns budget + usage for admins", async () => {
   assert.equal(body.usage.total.count, 7);
 });
 
-test("GET /api/admin/ai/usage is admin-gated (403 for non-admins)", async () => {
+test("GET /api/v1/admin/ai/usage is admin-gated (403 for non-admins)", async () => {
   adminAuth = async () => ({
     session: { user: { id: "u1", role: "Reader" } },
     error: NextResponse.json({ error: "Forbidden" }, { status: 403 }),
   });
-  const { GET } = await import("@/app/api/admin/ai/usage/route");
-  const res = await GET(new Request("http://test/api/admin/ai/usage"));
+  const { GET } = await import("@/app/api/v1/admin/ai/usage/route");
+  const res = await GET(new Request("http://test/api/v1/admin/ai/usage"));
   assert.equal(res.status, 403);
 });

@@ -1,16 +1,14 @@
 import { test, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import {
-  postJson,
-  getJson,
-  putJson,
-  patchJson,
-  deleteJson,
   requestJson,
   ApiResponseError,
   DEFAULT_TIMEOUT_MS,
   clientErrorMessage,
+  timedFetch,
 } from "@/lib/client-fetch";
+import { ApiError, endpoints } from "@readwise/contracts";
+import { api } from "@/lib/api-v1/web-client";
 
 type FetchCall = { url: string; init: RequestInit };
 
@@ -34,15 +32,6 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
-function assertJsonRequest(method: string, body: unknown): void {
-  assert.equal(calls[0].init.method, method);
-  assert.equal(calls[0].init.body, JSON.stringify(body));
-  assert.equal(
-    (calls[0].init.headers as Record<string, string>)["Content-Type"],
-    "application/json",
-  );
-}
-
 beforeEach(() => {
   calls = [];
 });
@@ -51,25 +40,10 @@ afterEach(() => {
   globalThis.fetch = realFetch;
 });
 
-test("postJson sends a JSON body and parses the JSON response", async () => {
-  stubFetch(async () => jsonResponse({ ok: true, value: 42 }));
-  const out = await postJson<{ ok: boolean; value: number }>("/api/x", { a: 1 });
-  assert.deepEqual(out, { ok: true, value: 42 });
-  assert.equal(calls.length, 1);
-  assertJsonRequest("POST", { a: 1 });
-});
-
-test("getJson issues a GET and parses the JSON response", async () => {
-  stubFetch(async () => jsonResponse({ items: [1, 2, 3] }));
-  const out = await getJson<{ items: number[] }>("/api/y");
-  assert.deepEqual(out, { items: [1, 2, 3] });
-  assert.equal(calls[0].init.method, "GET");
-});
-
 test("non-OK response throws ApiResponseError with status + server message", async () => {
   stubFetch(async () => jsonResponse({ error: "Nope" }, 409));
   await assert.rejects(
-    () => postJson("/api/z", {}),
+    () => requestJson("/api/z", { method: "POST", body: "{}" }),
     (err: unknown) => {
       assert.ok(err instanceof ApiResponseError);
       assert.equal(err.status, 409);
@@ -82,7 +56,7 @@ test("non-OK response throws ApiResponseError with status + server message", asy
 test("non-OK response without an error body falls back to a status message", async () => {
   stubFetch(async () => new Response("", { status: 500 }));
   await assert.rejects(
-    () => getJson("/api/z"),
+    () => requestJson("/api/z", { method: "GET" }),
     (err: unknown) => {
       assert.ok(err instanceof ApiResponseError);
       assert.equal(err.status, 500);
@@ -97,6 +71,30 @@ test("clientErrorMessage preserves controlled API messages", () => {
     clientErrorMessage(new ApiResponseError(422, "Choose at least one article."), "Try again"),
     "Choose at least one article.",
   );
+});
+
+test("clientErrorMessage also preserves /api/v1 contract error messages", () => {
+  assert.equal(clientErrorMessage(new ApiError(404, "Flashcard not found"), "Try again"), "Flashcard not found");
+});
+
+test("timedFetch forwards the request with a composed abort signal", async () => {
+  stubFetch(async () => jsonResponse({ ok: true }));
+  const caller = new AbortController();
+  const res = await timedFetch("/api/x", { method: "POST", signal: caller.signal });
+  assert.equal(res.status, 200);
+  assert.equal(calls[0].init.method, "POST");
+  assert.ok(calls[0].init.signal instanceof AbortSignal);
+  assert.notEqual(calls[0].init.signal, caller.signal, "the timeout signal wraps the caller's");
+  await timedFetch("/api/y");
+  assert.equal(calls[1]?.url, "/api/y");
+});
+
+test("the web /api/v1 client calls same-origin with the session cookie", async () => {
+  stubFetch(async () => jsonResponse({ ok: true }));
+  assert.deepEqual(await api.call(endpoints.unsaveWord, { body: { word: "reef" } }), { ok: true });
+  assert.equal(calls[0].url, "/api/v1/words/remove");
+  assert.equal(calls[0].init.credentials, "same-origin");
+  assert.equal(calls[0].init.body, JSON.stringify({ word: "reef" }));
 });
 
 test("clientErrorMessage hides arbitrary exception prose behind the fixed fallback", () => {
@@ -128,7 +126,7 @@ test("a caller-supplied aborted signal aborts the request", async () => {
   const controller = new AbortController();
   controller.abort();
   await assert.rejects(
-    () => getJson("/api/slow", { signal: controller.signal }),
+    () => requestJson("/api/slow", { method: "GET" }, { signal: controller.signal }),
     (err: unknown) => err instanceof DOMException && err.name === "AbortError",
   );
 });
@@ -137,41 +135,7 @@ test("DEFAULT_TIMEOUT_MS is a positive number", () => {
   assert.ok(DEFAULT_TIMEOUT_MS > 0);
 });
 
-test("putJson sends a PUT request with a JSON body", async () => {
-  stubFetch(async () => jsonResponse({ ok: true }));
-  const out = await putJson<{ ok: boolean }>("/api/put", { value: 1 });
-  assert.deepEqual(out, { ok: true });
-  assertJsonRequest("PUT", { value: 1 });
-});
-
-test("patchJson sends a PATCH request with a JSON body", async () => {
-  stubFetch(async () => jsonResponse({ ok: true }));
-  const out = await patchJson<{ ok: boolean }>("/api/patch", { value: 2 });
-  assert.deepEqual(out, { ok: true });
-  assertJsonRequest("PATCH", { value: 2 });
-});
-
-test("deleteJson omits Content-Type without a body and sets it with a body", async () => {
-  stubFetch(async () => jsonResponse({ ok: true }));
-  const noBody = await deleteJson<{ ok: boolean }>("/api/delete");
-  assert.deepEqual(noBody, { ok: true });
-  assert.equal(calls[0].init.method, "DELETE");
-  assert.equal(calls[0].init.body, undefined);
-  assert.equal(calls[0].init.headers, undefined);
-
-  stubFetch(async () => jsonResponse({ ok: true }));
-  const withBody = await deleteJson<{ ok: boolean }>("/api/delete", { force: true });
-  assert.deepEqual(withBody, { ok: true });
-  assert.equal(calls[0].init.method, "DELETE");
-  assert.equal(calls[0].init.body, JSON.stringify({ force: true }));
-  const headers = calls[0].init.headers as Record<string, string> | undefined;
-  assert.equal(
-    headers?.["Content-Type"],
-    "application/json",
-  );
-});
-
-test("requestJson is exported and works as the base request helper", async () => {
+test("requestJson sends the given init and parses the JSON response", async () => {
   stubFetch(async () => jsonResponse({ ok: true, method: "custom" }));
   const out = await requestJson<{ ok: boolean; method: string }>(
     "/api/base",
@@ -183,7 +147,7 @@ test("requestJson is exported and works as the base request helper", async () =>
 
 test("keepalive is passed through to fetch init", async () => {
   stubFetch(async () => jsonResponse({ ok: true }));
-  const out = await getJson<{ ok: boolean }>("/api/keepalive", { keepalive: true });
+  const out = await requestJson<{ ok: boolean }>("/api/keepalive", { method: "POST" }, { keepalive: true });
   assert.deepEqual(out, { ok: true });
   assert.equal(calls[0].init.keepalive, true);
 });

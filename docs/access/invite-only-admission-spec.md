@@ -21,8 +21,8 @@ We audited all **12 NextAuth repositories** under `/home/azadmin`, of which **8 
 | **`ReadWise`** *(Primary Reference)* | `^4.24.15` (`database` session) | `User`, `Account`, `Session`, `PasswordCredential`, `PendingRegistration`, `AccountInvitation`, `AccountEmailOutbox` | `authorizeSocialSignIn` in `callbacks.signIn` blocks uninvited OAuth sign-ups; allows existing linked `Account` or active-session email linking | **Strength:** Strictest `activeForEmail @unique` + SHA-256 `tokenHash @unique` + `Serializable` transaction claim |
 | **`HelloInterview`** | `^4.24.15` (`database` session) | `account_invitations`, `account_email_outbox`, `managed_accounts`, `managed_identities` | `admitSocialIdentity` in `callbacks.signIn` with `pg_advisory_xact_lock` | **Strength:** Auto-consumes a matching `PENDING` invitation when an invited user signs in directly via verified Google OAuth |
 | **`clueso`** | `^4.24.11` (`jwt` session) | `User`, `Account`, `Session`, `PasswordCredential`, `AccountInvitation`, `AccountEmailOutbox`, `AuditLog` | Multi-tenant workspace (`organizationId` + `role`) + `authorizeSocialSignIn` in `callbacks.signIn` | **Strength:** Supports both single-tenant and multi-tenant (`organizationId`, `role`) invitation claims |
-| **`Arcade`** | `^4.24.10` (`jwt` session) | `PasswordCredential`, `PendingRegistration`, `AccountInvitation`, `AccountEmailOutbox` | Cloned ReadWise `src/lib/account-admission/*`, `/invite/[token]`, `/api/admin/invitations/*` | **Gap:** `src/lib/auth.ts` `CredentialsProvider` was not wired to `PasswordCredential` / `authorizeSocialSignIn` |
-| **`readwise.io`** | `^4.24.15` (`jwt` session) | `AccountInvitation` (`tokenHash`, `role`, `status`, `expiresAt`) | `/invite/[token]` + `/admin/invitations` + `/api/auth/register` gate | **Gap:** `CredentialsProvider` needed strict `PasswordCredential` verification without auto-provisioning |
+| **`Arcade`** | `^4.24.10` (`jwt` session) | `PasswordCredential`, `PendingRegistration`, `AccountInvitation`, `AccountEmailOutbox` | Cloned ReadWise `src/lib/account-admission/*`, `/invite/[token]`, `/api/v1/admin/invitations/*` | **Gap:** `src/lib/auth.ts` `CredentialsProvider` was not wired to `PasswordCredential` / `authorizeSocialSignIn` |
+| **`readwise.io`** | `^4.24.15` (`jwt` session) | `AccountInvitation` (`tokenHash`, `role`, `status`, `expiresAt`) | `/invite/[token]` + `/admin/invitations` + `/api/v1/auth/register` gate | **Gap:** `CredentialsProvider` needed strict `PasswordCredential` verification without auto-provisioning |
 | **`UniLink`** | `5.0.0-beta.32` (`database` session) | `ClosedTestInvitation`, `PlanShareInvitation`, `AuthorizationAudit` | Wraps `adapter.createUser` (`createAdmittedUser`) + `authorizeAccountSignIn` | **Gap:** Stored raw `token` instead of SHA-256 `tokenHash`; custom model name (`ClosedTestInvitation`) |
 | **`Visdom`** | `^5.0.0-beta.32` (`jwt` session) | `InviteCode`, `InviteRedemption`, `PendingSignup` | Parks uninvited OAuth sign-ins in `PendingSignup` cookie and redirects to `/finish-signup`; checks Azure AD tenant pinning | **Strength:** `microsoftEmailTrusted()` tenant guard prevents multi-tenant Azure AD spoofing |
 | **`TextIQ`** | `^5.0.0-beta.32` (`jwt` session) | `WorkspaceInvite` (`isRevoked`, `expiresAt`, `maxUses`, `useCount`) | `evaluateInviteAccess()` pure policy evaluator for `/app/join/[token]` | **Strength:** Clean pure-function policy evaluation (`revoked`, `expired`, `exhausted`, `invalid-role`) |
@@ -35,7 +35,7 @@ We audited all **12 NextAuth repositories** under `/home/azadmin`, of which **8 
 
 1. **Fail-Closed Admission Mode (`ACCOUNT_ADMISSION_MODE`)**:
    - Defaults to `"invitation-only"` whenever `ACCOUNT_ADMISSION_MODE` is unset or anything other than `"public"`.
-   - In `"invitation-only"` mode, **neither** `POST /api/auth/register` **nor** NextAuth OAuth (`Google`, `AzureAD`, `GitHub`) **nor** `CredentialsProvider` may create a new `User` without a valid, non-expired `PENDING` `AccountInvitation`.
+   - In `"invitation-only"` mode, **neither** `POST /api/v1/auth/register` **nor** NextAuth OAuth (`Google`, `AzureAD`, `GitHub`) **nor** `CredentialsProvider` may create a new `User` without a valid, non-expired `PENDING` `AccountInvitation`.
 2. **Never Store Raw Tokens (`tokenHash`)**:
    - Invitations generate 32 bytes of cryptographic randomness encoded as `base64url` (`randomBytes(32).toString("base64url")`).
    - Only `tokenHash = sha256(token)` is persisted in `AccountInvitation.tokenHash`.
@@ -191,7 +191,7 @@ Instead, only the deployment operator with host/container shell access to the ap
   1. **Zero Public HTTP Surface**: There is no HTTP route that can create or promote an administrator without an existing authenticated `Admin` session.
   2. **Stdin-Safe Password Handling**: Reads the password from `stdin` (`--password-stdin`) so secrets never appear in shell history, process listings (`ps`), or HTTP logs.
   3. **Idempotent Atomic Upsert**: Inside a single Prisma `$transaction`, `bootstrapAdmin()` creates or promotes the `User` (`role = "Admin"`, `status = "active"`, `emailVerified = now`), upserts `PasswordCredential` (`passwordHash`, `passwordChangedAt = now`), and records an `AuditLog` (`system.admin.bootstrap`, `source: "cli"`).
-  4. **Subsequent Invitations via Admin Console**: Once bootstrapped via the deployment script, the Admin signs in at `/login` and issues one-time invitation links at `/admin/invitations` (`POST /api/admin/invitations`).
+  4. **Subsequent Invitations via Admin Console**: Once bootstrapped via the deployment script, the Admin signs in at `/login` and issues one-time invitation links at `/admin/invitations` (`POST /api/v1/admin/invitations`).
 
 ### Flow 1: Admin Invitation Lifecycle
 1. **Create (`createAccountInvitation`)**:
@@ -205,11 +205,11 @@ Instead, only the deployment operator with host/container shell access to the ap
    - Transitions `PENDING -> REVOKED`, sets `revokedAt = now`, and clears `activeForEmail = null` and `tokenHash = null`.
 
 ### Flow 2: Invitation Token Inspection & Password Registration
-1. **Inspect (`GET /api/auth/invitation?token=...`)**:
+1. **Inspect (`GET /api/v1/auth/invitation?token=...`)**:
    - Computes `tokenHash = hashOpaqueToken(token)`.
    - If `status === "PENDING"` and `expiresAt <= now`, transitions row to `EXPIRED` and clears `activeForEmail`/`tokenHash`.
    - Returns `{ id, status, email, maskedEmail, role, organizationName, expiresAt }`.
-2. **Accept & Register (`POST /api/auth/register` -> `registerWithInvitation`)**:
+2. **Accept & Register (`POST /api/v1/auth/register` -> `registerWithInvitation`)**:
    - If `accountAdmissionMode() === "invitation-only"` and `token` is missing, rejects with `403 invitation_required`.
    - Verifies `tokenHash` matches a `PENDING`, non-expired `AccountInvitation` and `invitation.normalizedEmail === normalizeAccountEmail(email)`.
    - Hashes the password and inside a transaction:
@@ -258,11 +258,11 @@ src/lib/account-admission/
 
 And the same 5 REST endpoints + 2 UI routes + 1 deployment CLI script:
 - `scripts/bootstrap-admin.ts` (`npm run bootstrap:admin -- --email <email> --password-stdin`) — Deployment-only CLI script to create/promote the root Admin account (no HTTP bootstrap endpoint is exposed)
-- `GET/POST /api/admin/invitations` — List & create invitations (requires authenticated `Admin` session)
-- `DELETE /api/admin/invitations/[id]` — Revoke pending invitation (requires authenticated `Admin` session)
-- `POST /api/admin/invitations/[id]/rotate` — Rotate token & extend expiry (requires authenticated `Admin` session)
-- `GET /api/auth/invitation?token=...` — Public token inspection
-- `POST /api/auth/register` — Invitation-gated registration
+- `GET/POST /api/v1/admin/invitations` — List & create invitations (requires authenticated `Admin` session)
+- `DELETE /api/v1/admin/invitations/[id]` — Revoke pending invitation (requires authenticated `Admin` session)
+- `POST /api/v1/admin/invitations/[id]/rotate` — Rotate token & extend expiry (requires authenticated `Admin` session)
+- `GET /api/v1/auth/invitation?token=...` — Public token inspection
+- `POST /api/v1/auth/register` — Invitation-gated registration
 - `/admin/invitations` — Admin Invitation Console UI
 - `/invite/[token]` — One-time Invitation Acceptance UI
 

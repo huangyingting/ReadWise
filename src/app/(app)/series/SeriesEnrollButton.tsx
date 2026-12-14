@@ -1,5 +1,7 @@
 "use client";
 
+import { endpoints } from "@readwise/contracts";
+import { api } from "@/lib/api-v1/web-client";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/Button";
@@ -10,16 +12,9 @@ interface SeriesEnrollButtonProps {
   enrolled: boolean;
 }
 
-function getEnrollmentRequest(seriesId: string, enrolled: boolean): RequestInit & { url: string } {
-  return {
-    url: `/api/series/${encodeURIComponent(seriesId)}/enroll`,
-    method: enrolled ? "DELETE" : "POST",
-  };
-}
-
 /**
  * Enroll / unenroll control for a curated reading series (#813). Calls the
- * access-checked `POST`/`DELETE /api/series/[id]/enroll` endpoints and refreshes
+ * access-checked `PUT`/`DELETE /api/v1/series/{id}/enrollment` endpoints and refreshes
  * the server component so the enrollment state re-renders. Carries no article
  * content — only the series id.
  */
@@ -32,11 +27,10 @@ export function SeriesEnrollButton({ seriesId, enrolled }: SeriesEnrollButtonPro
     if (busy) return;
     setBusy(true);
     try {
-      const { url, ...request } = getEnrollmentRequest(seriesId, enrolled);
-      const res = await fetch(url, request);
-      if (res.ok) {
-        startTransition(() => router.refresh());
-      }
+      await api.call(enrolled ? endpoints.leaveSeries : endpoints.enrollInSeries, { params: { id: seriesId } });
+      startTransition(() => router.refresh());
+    } catch {
+      // Leave the button as it was; the learner can try again.
     } finally {
       setBusy(false);
     }

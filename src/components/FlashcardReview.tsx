@@ -36,9 +36,9 @@ interface FlashcardReviewProps {
  *
  * States: idle → loading → session (flip/grade loop) → complete → idle.
  * Modes: "flashcard" (classic flip) | "cloze" (fill-in-the-blank).
- * Fetches cards from GET /api/study/flashcards (flashcard mode) or
- * GET /api/study/cloze (cloze mode).
- * Grades via POST /api/study/flashcards/grade (optimistic advance).
+ * Fetches cards from GET /api/v1/study/flashcards (flashcard mode) or
+ * GET /api/v1/study/cloze (cloze mode).
+ * Grades via POST /api/v1/study/flashcards/{id}/grade (optimistic advance).
  * Audio via browser SpeechSynthesis (no server call needed).
  *
  * Keyboard map:

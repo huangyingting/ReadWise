@@ -9,7 +9,7 @@
  *   └──────────────────────────────────┴─────┘
  *      Segment A: default-list toggle      Segment B: "Add to list…"
  *
- * Segment A: quick-toggle via POST /api/bookmarks/toggle. Optimistic fill
+ * Segment A: quick-toggle via PUT/DELETE /api/v1/articles/{id}/bookmark. Optimistic fill
  * swap; reverts on error and shows a role="status" inline message.
  *
  * Segment B: opens <ListPickerPopover> (a non-modal dialog) for per-list
@@ -18,9 +18,10 @@
  * Placed at the RIGHT end of .reader-meta via ml-auto.
  */
 
+import { endpoints } from "@readwise/contracts";
+import { api } from "@/lib/api-v1/web-client";
 import { useState, useRef, useId, useCallback } from "react";
 import { Bookmark, ListPlus } from "lucide-react";
-import { postJson } from "@/lib/client-fetch";
 import { cn, focusRing } from "@/lib/cn";
 import { Button, IconButton, Tooltip } from "@/components/ui";
 import ListPickerPopover from "@/components/ListPickerPopover";
@@ -82,8 +83,8 @@ export default function ReaderBookmarkCluster({
     setStatusMsg(null);
 
     try {
-      const data = await postJson<{ bookmarked: boolean }>("/api/bookmarks/toggle", {
-        articleId,
+      const data = await api.call(prev ? endpoints.unbookmarkArticle : endpoints.bookmarkArticle, {
+        params: { id: articleId },
       });
       setSaved(data.bookmarked);
       markBookmarkChanged(articleId);

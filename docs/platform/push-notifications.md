@@ -32,7 +32,7 @@ flowchart TD
 | Subscription health | `src/lib/push/subscription-health.ts` | Success/failure counters and dead-subscription pruning. |
 | Schemas | `src/lib/push/schemas.ts` | Route payload validation. |
 | Preferences | `src/lib/reminder-preferences.ts` | Enabled flag, preferred hour, quiet hours, timezone. |
-| API routes | `src/app/api/push/**` | VAPID key, subscribe/unsubscribe, preferences. |
+| API routes | `src/app/api/v1/push/**` | VAPID key, subscribe/unsubscribe, preferences. |
 | CLI | `scripts/push-reminders.ts` | Manual/scheduled reminder dispatch. |
 
 ## Configuration
@@ -146,5 +146,5 @@ in push payloads; push services are third parties.
 ## Tests
 
 Relevant coverage includes `tests/push.test.ts`, `tests/reminder-preferences.test.ts`,
-route tests for `src/app/api/push/**`, and worker/job tests for
+route tests for `src/app/api/v1/push/**`, and worker/job tests for
 `PUSH_REMINDER` jobs.

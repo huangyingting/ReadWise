@@ -1,20 +1,17 @@
 "use client";
 
+import { endpoints } from "@readwise/contracts";
+import { api } from "@/lib/api-v1/web-client";
 import { useMutation } from "@/hooks/useMutation";
-import { postJson } from "@/lib/client-fetch";
 import { Button } from "@/components/ui/Button";
 import { Field } from "@/components/ui/Field";
 
 const COMPLETED_STATUS = "COMPLETED";
 const IN_PROGRESS_STATUS = "IN_PROGRESS";
 
-function completionEndpoint(assignmentId: string) {
-  return `/api/assignments/${assignmentId}/completion`;
-}
-
 /**
  * Lets a student mark an assignment complete (RW-061). Posts the student's OWN
- * completion to `/api/assignments/[id]/completion` (the server takes the student
+ * completion to `/api/v1/assignments/[id]/completion` (the server takes the student
  * id from the session, never the body).
  *
  * A MANUAL completion (no quiz score) can be reverted back to in-progress —
@@ -32,9 +29,9 @@ export default function CompleteAssignmentButton({
 }) {
   const { busy, error, run } = useMutation("Failed to update");
 
-  async function setStatus(status: string) {
+  async function setStatus(status: typeof COMPLETED_STATUS | typeof IN_PROGRESS_STATUS) {
     await run(async () => {
-      await postJson(completionEndpoint(assignmentId), { status });
+      await api.call(endpoints.recordCompletion, { params: { id: assignmentId }, body: { status } });
     }, { refreshOnSuccess: true });
   }
 

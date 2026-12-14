@@ -1,7 +1,8 @@
 "use client";
 
+import { endpoints } from "@readwise/contracts";
+import { api } from "@/lib/api-v1/web-client";
 import { useState } from "react";
-import { postJson } from "@/lib/client-fetch";
 import { useMutation } from "@/hooks/useMutation";
 import ConfirmAction from "@/components/ConfirmAction";
 import { ActionOutcome } from "./ActionOutcome";
@@ -20,10 +21,7 @@ export default function ReopenAssignmentButton({
 
   async function reopen() {
     await run(async () => {
-      const { result } = await postJson<{ result: { reopened: number } }>(
-        `/api/assignments/${encodeURIComponent(assignmentId)}/reopen`,
-        {},
-      );
+      const { result } = await api.call(endpoints.reopenAssignment, { params: { id: assignmentId } });
       setSummary(
         `Re-opened for ${result.reopened} student${result.reopened === 1 ? "" : "s"}.`,
       );

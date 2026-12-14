@@ -30,8 +30,8 @@ flowchart TD
 | Classroom detail | `src/app/(app)/teacher/classrooms/[id]/page.tsx` | Roster, assignments, analytics, and classroom actions. |
 | Student assignments | `src/app/(app)/assignments/page.tsx` | Authenticated learner view of assigned readings. |
 | Join a class | `src/app/(app)/join-class/page.tsx`, Settings → Classes | Learner class-code entry. |
-| Classroom APIs | `/api/classrooms`, `/api/classrooms/[id]/members`, `/api/classrooms/[id]/join-code`, `/api/classrooms/join`, `/api/classrooms/[id]/assignments`, `/api/classrooms/[id]/analytics` | Create/manage classrooms, roster, assignments, analytics. |
-| Assignment API | `/api/assignments/[id]/completion` | Student completion/quiz-score status update. |
+| Classroom APIs | `/api/v1/classrooms`, `/api/v1/classrooms/[id]/members`, `/api/v1/classrooms/[id]/join-code`, `/api/v1/classrooms/join`, `/api/v1/classrooms/[id]/assignments`, `/api/v1/classrooms/[id]/analytics` | Create/manage classrooms, roster, assignments, analytics. |
+| Assignment API | `/api/v1/assignments/[id]/completion` | Student completion/quiz-score status update. |
 | Access model | `Organization`, `Membership`, `Classroom`, `ClassroomMembership`, `Assignment`, `AssignmentCompletion` | Tenant/classroom data model in Prisma. |
 | RBAC | `src/lib/rbac.ts`, `docs/access/rbac.md` | Tenant/classroom capability resolution. |
 | Tests | `tests/classroom*.test.ts`, `tests/assignment*.test.ts`, `e2e/teacher-classroom.spec.ts` | Authorization, route, query, progress, and e2e coverage. |
@@ -173,8 +173,8 @@ teachers. They must not leak:
 Aggregate teacher/admin visibility rules are documented in
 `analytics/tenant-reporting-privacy.md`.
 
-`GET /api/classrooms/[id]/analytics` accepts optional `assignmentId` and
-`studentId` filters. `GET /api/classrooms/[id]/analytics/export` accepts the
+`GET /api/v1/classrooms/[id]/analytics` accepts optional `assignmentId` and
+`studentId` filters. `GET /api/v1/classrooms/[id]/analytics/export` accepts the
 same filters plus `format=csv|json`. Classroom teachers and system admins receive
 the same per-student/drilldown fields visible in the UI. Filters require that
 individual-data access. Org admins receive aggregate-only exports with

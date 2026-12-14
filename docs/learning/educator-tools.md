@@ -87,13 +87,13 @@ flowchart TD
 
 | Method + path | Who |
 | --- | --- |
-| `POST /api/reader/[id]/lesson` | Educators (403 otherwise) |
-| `GET /api/reader/[id]/activities` (`?preview=1` for educators) | Readers of the article |
-| `POST /api/assignment-polls/[id]/vote` `{ optionIndex }` | Students in the assignment |
-| `POST /api/assignment-checks/[id]/answer` `{ selectedIndex }` | Students in the assignment |
-| `GET /api/assignments/[id]/activities` | Classroom managers |
-| `PUT`/`DELETE /api/assignments/[id]/poll` | Classroom managers |
-| `POST /api/assignments/[id]/checks`, `DELETE /api/assignment-checks/[id]` | Classroom managers |
+| `POST /api/v1/articles/[id]/lesson` | Educators (403 otherwise) |
+| `GET /api/v1/articles/[id]/activities` (`?preview=1` for educators) | Readers of the article |
+| `POST /api/v1/polls/[id]/vote` `{ optionIndex }` | Students in the assignment |
+| `POST /api/v1/checks/[id]/answer` `{ selectedIndex }` | Students in the assignment |
+| `GET /api/v1/assignments/[id]/activities` | Classroom managers |
+| `PUT`/`DELETE /api/v1/assignments/[id]/poll` | Classroom managers |
+| `POST /api/v1/assignments/[id]/checks`, `DELETE /api/v1/checks/[id]` | Classroom managers |
 
 ## Tests
 

@@ -14,7 +14,7 @@ Add a document here when the change adds logs, metrics, traces, alerts, or error
 ## Code ownership
 
 - `src/lib/observability/`, `src/lib/metrics/`
-- `src/lib/client-error-reporter.ts`, `src/app/api/client-errors/`
+- `src/lib/client-error-reporter.ts`, `src/app/api/v1/client-errors/`
 - `src/instrumentation.ts`
 
 ## Documents

@@ -161,9 +161,7 @@ test("a RETIRED source has no enabled actions (terminal)", () => {
 
 test("action component posts to the lifecycle endpoint and surfaces errors", () => {
   const src = readSrc("src/components/AdminDiscoverySourceActions.tsx");
-  assert.ok(src.includes("/api/admin/discovery-sources/"));
-  assert.ok(src.includes("/lifecycle"));
-  assert.ok(src.includes("postJson"));
+  assert.ok(src.includes("endpoints.adminApplySourceLifecycle"));
   assert.ok(src.includes('role="alert"'));
   assert.ok(src.includes("ConfirmAction"));
 });

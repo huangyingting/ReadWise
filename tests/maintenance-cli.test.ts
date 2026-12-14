@@ -12,6 +12,8 @@ const counts = {
   pendingRegistrations: 0,
   terminalInvitations: 0,
   resetTokens: 0,
+  deviceSessions: 0,
+  deviceAuthCodes: 0,
 };
 const deletes = {
   analytics: 0,
@@ -22,6 +24,8 @@ const deletes = {
   pendingRegistrations: 0,
   terminalInvitations: 0,
   resetTokens: 0,
+  deviceSessions: 0,
+  deviceAuthCodes: 0,
 };
 let auditCreates: Array<{ data: Record<string, unknown> }> = [];
 let transactionCalls = 0;
@@ -61,6 +65,14 @@ type PrismaMock = {
   passwordCredential: {
     count: (args: unknown) => Promise<number>;
     updateMany: (args: unknown) => Promise<{ count: number }>;
+  };
+  deviceSession: {
+    count: (args: unknown) => Promise<number>;
+    deleteMany: (args: unknown) => Promise<{ count: number }>;
+  };
+  deviceAuthCode: {
+    count: (args: unknown) => Promise<number>;
+    deleteMany: (args: unknown) => Promise<{ count: number }>;
   };
   $transaction: <T>(fn: (tx: PrismaMock) => Promise<T>) => Promise<T>;
   $disconnect: () => Promise<void>;
@@ -151,6 +163,26 @@ const prismaMock: PrismaMock = {
       return { count: deletes.resetTokens };
     },
   },
+  deviceSession: {
+    count: async (args: unknown) => {
+      countArgs.deviceSessions = [args];
+      return counts.deviceSessions;
+    },
+    deleteMany: async (args: unknown) => {
+      deleteArgs.deviceSessions = [args];
+      return { count: deletes.deviceSessions };
+    },
+  },
+  deviceAuthCode: {
+    count: async (args: unknown) => {
+      countArgs.deviceAuthCodes = [args];
+      return counts.deviceAuthCodes;
+    },
+    deleteMany: async (args: unknown) => {
+      deleteArgs.deviceAuthCodes = [args];
+      return { count: deletes.deviceAuthCodes };
+    },
+  },
   $transaction: async <T>(fn: (tx: typeof prismaMock) => Promise<T>) => {
     transactionCalls++;
     return fn(prismaMock);
@@ -173,6 +205,8 @@ beforeEach(() => {
   counts.pendingRegistrations = 6;
   counts.terminalInvitations = 7;
   counts.resetTokens = 8;
+  counts.deviceSessions = 1;
+  counts.deviceAuthCodes = 2;
   deletes.analytics = 20;
   deletes.ai = 30;
   deletes.audit = 40;
@@ -181,6 +215,8 @@ beforeEach(() => {
   deletes.pendingRegistrations = 60;
   deletes.terminalInvitations = 70;
   deletes.resetTokens = 80;
+  deletes.deviceSessions = 10;
+  deletes.deviceAuthCodes = 20;
   auditCreates = [];
   transactionCalls = 0;
   countArgs = {};
@@ -215,6 +251,7 @@ test("retention maintenance defaults to dry-run count output", async () => {
     ["audit", 4, 0],
     ["jobs", 5, 0],
     ["account-admission", 26, 0],
+    ["device-auth", 3, 0],
   ]);
   assert.deepEqual(deleteArgs, {});
   assert.match(errors[0]!, /Dry run only/);
@@ -246,8 +283,9 @@ test("retention maintenance executes all retention helpers when explicit", async
     ["audit", 40],
     ["jobs", 50],
     ["account-admission", 260],
+    ["device-auth", 30],
   ]);
-  assert.equal(Object.keys(deleteArgs).length, 8);
+  assert.equal(Object.keys(deleteArgs).length, 10);
   assert.deepEqual(errors, []);
 });
 

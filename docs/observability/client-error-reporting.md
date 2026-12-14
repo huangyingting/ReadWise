@@ -25,14 +25,14 @@ flowchart TD
 
 | Area | Code | Purpose |
 | --- | --- | --- |
-| API endpoint | `src/app/api/client-errors/route.ts` | Validates/scrubs browser error reports and returns `204`. |
+| API endpoint | `src/app/api/v1/client-errors/route.ts` | Validates/scrubs browser error reports and returns `204`. |
 | Browser reporter | `src/components/ClientErrorReporter.tsx` | Posts runtime errors/unhandled rejections from the client. |
 | Error aggregation | `src/lib/observability/errors.ts` | Fingerprinting, redaction, metrics, and alert hook. |
 | Rate limiting | `src/lib/security/rate-limit/index.ts` | IP-keyed public limiter for the endpoint. |
 
 ## Endpoint contract
 
-`POST /api/client-errors` accepts:
+`POST /api/v1/client-errors` accepts:
 
 | Field | Rule |
 | --- | --- |

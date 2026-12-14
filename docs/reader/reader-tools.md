@@ -1,7 +1,7 @@
 ---
 type: "design"
 status: "current"
-last_updated: "2026-11-17"
+last_updated: "2026-12-13"
 description: "Documents the ReaderTools surface and its Reader, AI, Speech, Learning, Offline, and Analytics subsystem boundaries. Covers vocabulary, quiz, tutor, dictation, pronunciation, grammar, and selection tools as mounted reader panels and Reader floating surfaces with graceful fallbacks."
 ---
 
@@ -39,7 +39,7 @@ flowchart LR
 | Dictation tab | `src/components/ArticleDictation.tsx`, `src/components/reader/study/useDictationPanel.ts`, `src/lib/dictation.ts` | Audio-range sentence playback plus local typed-word grading. |
 | Pronunciation tab | `src/components/ArticlePronunciation.tsx`, `src/components/pronunciation/*`, `src/components/reader/usePronunciationAssessment.ts` | Browser-side Azure Speech pronunciation assessment and feedback. |
 | Selection tools | `src/components/reader/ReaderFloatingSurface.tsx`, `src/components/reader/wordLookup/*`, `src/components/GrammarPopover.tsx`, `src/components/SentenceTranslatePopover.tsx` | Shared Reader surface semantics, dictionary, save word, highlights/notes, sentence translation, grammar explanation. |
-| APIs | `/api/reader/[id]/vocabulary`, `/quiz`, `/quiz/attempt`, `/quiz/history`, `/tutor`, `/grammar`, `/translate-sentence`, `/dictionary`, `/pronunciation/*`, `/speech/token` | Authenticated, access-checked routes backing the UI. |
+| APIs | `/api/v1/articles/[id]/vocabulary`, `/quiz`, `/quiz/attempt`, `/quiz/history`, `/tutor`, `/grammar`, `/translate-sentence`, `/dictionary`, `/pronunciation/*`, `/speech/token` | Authenticated, access-checked routes backing the UI. |
 | Offline | `src/lib/offline/sync-runtime.ts`, `src/lib/offline/registry.ts` | Quiz-attempt replay, progress/highlight/save-word queues, conflict handling. |
 | Print packets | `src/lib/reader/print.ts` (see [citations and print](citations-and-print.md)) | Prints the stored quiz and vocabulary on worksheets without calling AI; answer key for teachers only. |
 | Learning signals | `src/lib/learning/*`, `src/lib/pronunciation.ts`, `src/lib/quiz-grading.ts` | Mastery, SRS, skill evidence, pronunciation history, quiz attempts. |
@@ -74,10 +74,10 @@ refs, or duplicate focus/Escape handlers in individual Reader surfaces.
 
 ### Vocabulary
 
-The Words tab calls `POST /api/reader/[id]/vocabulary` lazily when first opened.
+The Words tab calls `POST /api/v1/articles/[id]/vocabulary` lazily when first opened.
 It displays generated `word`, `explanation`, `example`, saved state, and
-frequency tier. Save/unsave writes through `/api/vocabulary/save` and
-`/api/vocabulary/unsave`, scoped to the authenticated user.
+frequency tier. Save/unsave writes through `POST /api/v1/words` and
+`POST /api/v1/words/remove`, scoped to the authenticated user.
 
 The panel is separate from dictionary lookup: dictionary lookup is selection
 based and provider-backed, while article vocabulary is generated/cached article
@@ -86,8 +86,8 @@ same explicit user study list.
 
 ### Quiz
 
-The Quiz tab calls `POST /api/reader/[id]/quiz` and keeps answer state locally
-until submission. Attempts are sent to `POST /api/reader/[id]/quiz/attempt` with
+The Quiz tab calls `POST /api/v1/articles/[id]/quiz` and keeps answer state locally
+until submission. Attempts are sent to `POST /api/v1/articles/[id]/quiz/attempts` with
 a `clientMutationId` and `x-client-mutation-id` header. The server grades
 selected indices authoritatively against cached questions; the client score is
 only UI feedback. Each question carries a reading skill and, when the model
@@ -99,15 +99,15 @@ the server stores per-question outcomes with the attempt (see
 When the direct attempt write fails, the panel enqueues a `quiz.attempt` offline
 mutation. `QuizAttempt.clientMutationId` makes replay idempotent, so a flaky
 network cannot double-record a score. History is read from
-`GET /api/reader/[id]/quiz/history`; learner-level summary is exposed at
-`GET /api/quiz/mastery`.
+`GET /api/v1/articles/[id]/quiz/attempts`; learner-level summary is exposed at
+`GET /api/v1/stats/quiz`.
 
 ### Tutor
 
 The Ask tab is grounded to the current article and the learner profile. It loads
-conversation context from `GET /api/reader/[id]/tutor`, posts questions to
-`POST /api/reader/[id]/tutor`, and clears the per-article conversation through
-`DELETE /api/reader/[id]/tutor`.
+conversation context from `GET /api/v1/articles/[id]/tutor`, posts questions to
+`POST /api/v1/articles/[id]/tutor`, and clears the per-article conversation through
+`DELETE /api/v1/articles/[id]/tutor`.
 
 Only successful AI assistant responses are persisted. Fallback/unavailable turns
 are transient UI rows and are not stored. Assistant answers render through the
@@ -133,28 +133,28 @@ dictation audio or typed answer is persisted by the current implementation.
 ### Pronunciation
 
 Pronunciation is distinct from dictation. The browser requests a short-lived
-Azure Speech authorization token from `GET /api/speech/token`, runs Azure Speech
+Azure Speech authorization token from `GET /api/v1/speech/token`, runs Azure Speech
 SDK pronunciation assessment client-side, and posts only bounded scores and the
-reference text to `POST /api/pronunciation/attempt`.
+reference text to `POST /api/v1/pronunciation/attempts`.
 
 The server clamps `accuracyScore`, `fluencyScore`, `completenessScore`, and
 `pronScore` to integers in `0..100`, validates optional article access, drops
 unknown payload fields, and records pronunciation/listening skill evidence as a
 best-effort side effect. History is read from
-`GET /api/pronunciation/history?limit=N`.
+`GET /api/v1/pronunciation/attempts?limit=N`.
 
 ### Grammar and sentence translation
 
 The selection toolbar exposes Grammar for short phrases and sentence translation
-for selected text. Grammar calls `POST /api/reader/[id]/grammar`; sentence
-translation calls `POST /api/reader/[id]/translate-sentence`. Both are
+for selected text. Grammar calls `POST /api/v1/articles/[id]/grammar`; sentence
+translation calls `POST /api/v1/articles/[id]/sentence-translation`. Both are
 access-checked and cache-oriented. UI popovers render plain text results and
 surface graceful errors/fallbacks without logging selected text.
 
 ### Dictionary, save word, highlights, and notes
 
-Selection lookup uses `POST /api/dictionary`, save/unsave uses the vocabulary
-routes, and highlights/notes use the reader highlights APIs. These are detailed
+Selection lookup uses `POST /api/v1/dictionary`, save/unsave uses
+`POST /api/v1/words` and `POST /api/v1/words/remove`, and highlights/notes use the reader highlights APIs. These are detailed
 in `lexical-dictionary.md`, `annotations.md`, and `offline-sync.md`.
 
 ## Offline behavior

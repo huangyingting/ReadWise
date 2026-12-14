@@ -25,26 +25,12 @@ let streakResult = {
   ],
 };
 let reviewSummary = { dueCount: 5, totalSaved: 20 };
-let flashcards: { id: string; word: string; explanation: string | null; example: string | null }[] = [];
-let gradeResult: { dueAt: Date | null; intervalDays: number } | null = null;
 
 const routeRequest = (path: string) => new Request(`http://test${path}`);
 
 async function summaryGet() {
-  const { GET } = (await import("@/app/api/gamification/summary/route")) as { GET: RouteHandler };
+  const { GET } = (await import("@/app/api/v1/stats/route")) as { GET: RouteHandler };
   return GET(routeRequest("/api/gamification/summary"), undefined);
-}
-
-async function flashcardsGet() {
-  const { GET } = (await import("@/app/api/study/flashcards/route")) as { GET: RouteHandler };
-  return GET(routeRequest("/api/study/flashcards"), undefined);
-}
-
-async function gradePost(body: unknown) {
-  const { POST } = (await import("@/app/api/study/flashcards/grade/route")) as {
-    POST: RouteHandler;
-  };
-  return POST(gradeReq(body), undefined);
 }
 
 before(() => {
@@ -60,8 +46,6 @@ before(() => {
 
   mock.module("@/lib/learning/flashcards", {
     namedExports: {
-      getDueFlashcards: async () => flashcards,
-      gradeFlashcard: async (_uid: string, _id: string, _grade: string) => gradeResult,
       getReviewSummary: async () => reviewSummary,
     },
   });
@@ -69,8 +53,6 @@ before(() => {
 
 beforeEach(() => {
   authState = "ok";
-  flashcards = [];
-  gradeResult = { dueAt: new Date("2026-06-26T00:00:00Z"), intervalDays: 7 };
   reviewSummary = { dueCount: 5, totalSaved: 20 };
 });
 
@@ -98,70 +80,5 @@ test("GET gamification/summary includes streakShields in response", async () => 
 test("GET gamification/summary returns 401 when unauthenticated", async () => {
   authState = "unauth";
   const res = await summaryGet();
-  assert.equal(res.status, 401);
-});
-
-// ---- GET /api/study/flashcards -------------------------------------------
-
-test("GET study/flashcards returns empty cards when none are due", async () => {
-  const res = await flashcardsGet();
-  assert.equal(res.status, 200);
-  const body = await res.json();
-  assert.deepEqual(body.cards, []);
-  assert.equal(body.dueCount, 5);
-});
-
-test("GET study/flashcards returns due cards", async () => {
-  flashcards = [{ id: "sw-1", word: "ephemeral", explanation: "short-lived", example: null }];
-  const res = await flashcardsGet();
-  assert.equal(res.status, 200);
-  const body = await res.json();
-  assert.equal(body.cards.length, 1);
-  assert.equal(body.cards[0].word, "ephemeral");
-});
-
-test("GET study/flashcards returns 401 when unauthenticated", async () => {
-  authState = "unauth";
-  const res = await flashcardsGet();
-  assert.equal(res.status, 401);
-});
-
-// ---- POST /api/study/flashcards/grade ------------------------------------
-
-function gradeReq(body: unknown): Request {
-  return new Request("http://test/api/study/flashcards/grade", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(body),
-  });
-}
-
-test("POST flashcards/grade happy path returns dueAt and dueCount", async () => {
-  const res = await gradePost({ savedWordId: "sw-1", grade: "good" });
-  assert.equal(res.status, 200);
-  const body = await res.json();
-  assert.ok(body.dueAt); // ISO string
-  assert.equal(body.dueCount, 5);
-});
-
-test("POST flashcards/grade returns 400 for invalid grade", async () => {
-  const res = await gradePost({ savedWordId: "sw-1", grade: "perfect" });
-  assert.equal(res.status, 400);
-});
-
-test("POST flashcards/grade returns 400 when savedWordId is missing", async () => {
-  const res = await gradePost({ grade: "good" });
-  assert.equal(res.status, 400);
-});
-
-test("POST flashcards/grade returns 404 when card not found or not user's", async () => {
-  gradeResult = null;
-  const res = await gradePost({ savedWordId: "not-mine", grade: "easy" });
-  assert.equal(res.status, 404);
-});
-
-test("POST flashcards/grade returns 401 when unauthenticated", async () => {
-  authState = "unauth";
-  const res = await gradePost({ savedWordId: "sw-1", grade: "hard" });
   assert.equal(res.status, 401);
 });

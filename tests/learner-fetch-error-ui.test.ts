@@ -3,11 +3,11 @@
  *
  * These client islands used to fail closed or render hand-rolled static error
  * text. The assertions follow the repo convention: source-string checks for
- * shared primitives/a11y plus mocked client-fetch calls for exact endpoints.
+ * shared primitives, a11y, and the contract endpoints each island calls.
  */
 process.env.LOG_LEVEL = "error";
 
-import { before, beforeEach, mock, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve, join } from "node:path";
@@ -17,38 +17,6 @@ const WORKTREE = resolve(import.meta.dirname, "..");
 function readSrc(relPath: string): string {
   return readFileSync(join(WORKTREE, relPath), "utf8");
 }
-
-type GetCall = { url: string };
-let getCalls: GetCall[] = [];
-let clientFetch: typeof import("@/lib/client-fetch");
-
-before(async () => {
-  mock.module("@/lib/client-fetch", {
-    namedExports: {
-      getJson: async (url: string) => {
-        getCalls.push({ url });
-        return { lists: [], words: [], articles: {}, total: 0, page: 1, totalPages: 1, pageSize: 20 };
-      },
-      postJson: async () => ({ ok: true }),
-      deleteJson: async () => ({ ok: true }),
-    },
-  });
-  clientFetch = await import("@/lib/client-fetch");
-});
-
-beforeEach(() => {
-  getCalls = [];
-});
-
-test("mocked client-fetch records saved-words and list membership endpoints", async () => {
-  await clientFetch.getJson("/api/study/words?q=term");
-  await clientFetch.getJson("/api/bookmarks/membership?articleId=article-1");
-
-  assert.deepEqual(getCalls.map((call) => call.url), [
-    "/api/study/words?q=term",
-    "/api/bookmarks/membership?articleId=article-1",
-  ]);
-});
 
 test("VocabularyJournal wires useFilteredFetch errors to a retryable stale-results alert", () => {
   const src = readSrc("src/components/VocabularyJournal.tsx");
@@ -62,14 +30,14 @@ test("VocabularyJournal wires useFilteredFetch errors to a retryable stale-resul
   assert.ok(src.includes("<Button"), "uses the Button primitive for retry");
   assert.ok(src.includes("Retry"), "offers retry copy");
   assert.ok(src.includes("may be stale"), "labels stale results while keeping them visible");
-  assert.ok(src.includes("`/api/study/words?${queryString}`"), "retry uses the same query endpoint");
+  assert.ok(src.includes("endpoints.getWordJournal"), "retry uses the same journal endpoint");
 });
 
 test("ListPickerPopover replaces hand-rolled load states with panel primitives and retry", () => {
   const src = readSrc("src/components/ListPickerPopover.tsx");
 
   assert.ok(src.includes("loadMembership"), "extracts membership loading for retry");
-  assert.ok(src.includes("membershipEndpoint"), "reuses the same endpoint on retry");
+  assert.ok(src.includes("endpoints.getArticleListMembership"), "reuses the same endpoint on retry");
   assert.ok(src.includes("<PanelLoading"), "uses shared loading primitive");
   assert.ok(src.includes("<PanelFallback"), "uses shared fallback primitive");
   assert.ok(src.includes("<PanelError"), "uses shared error primitive");
@@ -83,8 +51,8 @@ test("LevelRecommendationBanner exposes fetch/update errors and token-driven acc
   const src = readSrc("src/components/LevelRecommendationBanner.tsx");
 
   assert.ok(src.includes("loadRecommendation"), "extracts recommendation fetch for retry");
-  assert.ok(src.includes('fetch("/api/level-recommendation")'), "keeps the recommendation endpoint");
-  assert.ok(src.includes('fetch("/api/profile"'), "keeps the profile update endpoint");
+  assert.ok(src.includes("endpoints.getLevelRecommendation"), "keeps the recommendation endpoint");
+  assert.ok(src.includes("endpoints.updateProfile"), "keeps the profile update endpoint");
   assert.ok(src.includes("loadError"), "tracks load errors");
   assert.ok(src.includes("applyError"), "tracks profile update errors");
   assert.ok(src.includes("<PanelError"), "uses shared error primitive");

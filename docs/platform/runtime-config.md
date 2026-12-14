@@ -158,7 +158,7 @@ The authoritative examples live in `.env.example`; the typed owners live in
 variable or changes a default.
 
 ReadWise-owned account email is encrypted and queued in PostgreSQL. The private
-GitHub Actions sender authenticates to `/api/account-mail/tick`; the application
+GitHub Actions sender authenticates to `/api/v1/account-mail/tick`; the application
 does not import an SMTP client or hold the shared DKIM private key.
 
 ### AI provider, ledger, budgets, and moderation

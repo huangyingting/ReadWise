@@ -1,5 +1,7 @@
 "use client";
 
+import { endpoints } from "@readwise/contracts";
+import { api } from "@/lib/api-v1/web-client";
 import { useState, useCallback, useMemo, useRef, useTransition } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { BookOpen } from "lucide-react";
@@ -16,7 +18,7 @@ import {
 } from "@/components/ui";
 import { WordTableRow } from "@/components/vocabulary/WordTableRow";
 import { JournalPagination } from "@/components/vocabulary/JournalPagination";
-import { clientErrorMessage, getJson, postJson } from "@/lib/client-fetch";
+import { clientErrorMessage } from "@/lib/client-fetch";
 import { useFilteredFetch } from "@/hooks/useFilteredFetch";
 
 export type WordEntry = {
@@ -149,7 +151,9 @@ export default function VocabularyJournal({
           startTransition(() => {
             router.replace(`/study/words?${queryString}`, { scroll: false });
           });
-          return getJson<JournalData>(`/api/study/words?${queryString}`, { signal });
+          const query = Object.fromEntries(new URLSearchParams(queryString));
+          const journal: JournalData = await api.call(endpoints.getWordJournal, { query }, { signal });
+          return journal;
         },
         onResult: (json) => {
           setData(json);
@@ -227,7 +231,7 @@ export default function VocabularyJournal({
     setBulkPending(true);
     setError(null);
     try {
-      await postJson("/api/vocabulary/unsave-batch", { words: Array.from(selected) });
+      await api.call(endpoints.removeWords, { body: { words: Array.from(selected) } });
       // Re-fetch current page (may shrink)
       fetchWords({});
     } catch (err) {

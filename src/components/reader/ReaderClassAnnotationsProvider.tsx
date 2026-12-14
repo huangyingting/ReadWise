@@ -15,8 +15,9 @@
  * the provider.
  */
 
+import { endpoints } from "@readwise/contracts";
+import { api } from "@/lib/api-v1/web-client";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { deleteJson, getJson, patchJson, postJson } from "@/lib/client-fetch";
 import type { GuideMark } from "@/components/reader/wordLookup/highlightMarks";
 import { ORIGINAL_LEVEL, type ReadingLevelKey } from "@/lib/article-levels/levels";
 
@@ -124,17 +125,16 @@ export function ReaderClassAnnotationsProvider({
 }) {
   const [data, setData] = useState<ContextPayload>(EMPTY);
   const [loaded, setLoaded] = useState(false);
-  const url = `/api/reader/${encodeURIComponent(articleId)}/annotations`;
-
   const reload = useCallback(async () => {
     try {
-      setData(await getJson<ContextPayload>(url));
+      const payload: ContextPayload = await api.call(endpoints.getArticleAnnotations, { params: { id: articleId } });
+      setData(payload);
     } catch {
       setData(EMPTY);
     } finally {
       setLoaded(true);
     }
-  }, [url]);
+  }, [articleId]);
 
   useEffect(() => {
     void reload();
@@ -142,30 +142,30 @@ export function ReaderClassAnnotationsProvider({
 
   const createGuide = useCallback(
     async (assignmentId: string, anchor: ClassAnchor, prompt: string) => {
-      await postJson(`/api/assignments/${encodeURIComponent(assignmentId)}/annotations`, { ...anchor, levelKey, prompt });
+      await api.call(endpoints.createGuidedPrompt, { params: { id: assignmentId }, body: { ...anchor, levelKey, prompt } });
       await reload();
     },
     [reload, levelKey],
   );
   const updateGuide = useCallback(
     async (id: string, prompt: string) => {
-      await patchJson(`/api/assignment-annotations/${encodeURIComponent(id)}`, { prompt });
+      await api.call(endpoints.updateGuidedPrompt, { params: { id }, body: { prompt } });
       await reload();
     },
     [reload],
   );
   const deleteGuide = useCallback(
     async (id: string) => {
-      await deleteJson(`/api/assignment-annotations/${encodeURIComponent(id)}`);
+      await api.call(endpoints.deleteGuidedPrompt, { params: { id } });
       await reload();
     },
     [reload],
   );
   const submitResponse = useCallback(
     async (assignmentId: string, input: SubmitResponseInput) => {
-      await postJson(`/api/assignments/${encodeURIComponent(assignmentId)}/annotation-responses`, {
-        ...input,
-        anchor: input.anchor ? { ...input.anchor, levelKey } : input.anchor,
+      await api.call(endpoints.submitAnnotationResponse, {
+        params: { id: assignmentId },
+        body: { ...input, anchor: input.anchor ? { ...input.anchor, levelKey } : input.anchor },
       });
       await reload();
     },
@@ -173,7 +173,7 @@ export function ReaderClassAnnotationsProvider({
   );
   const deleteResponse = useCallback(
     async (id: string) => {
-      await deleteJson(`/api/annotation-responses/${encodeURIComponent(id)}`);
+      await api.call(endpoints.deleteAnnotationResponse, { params: { id } });
       await reload();
     },
     [reload],

@@ -48,7 +48,7 @@ test("AdminArticleReview only enables the visibility control for PUBLIC/UNLISTED
 
 test("AdminArticleReview sends visibility in the review POST body only when editable", () => {
   const src = readSrc(FORM);
-  assert.ok(src.includes("/review`"));
+  assert.ok(src.includes("endpoints.adminReviewArticle"));
   assert.ok(src.includes("visibilityEditable ? { visibility } : {}"));
   assert.ok(src.includes("setVisibility"));
 });

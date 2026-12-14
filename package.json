@@ -53,6 +53,7 @@
     "schema:check-parity": "node --import ./scripts/register-ts.mjs --experimental-strip-types --no-warnings scripts/check-schema-parity.ts",
     "schema:validate": "DATABASE_URL=file:./dev.db prisma validate --schema prisma/schema.prisma && DATABASE_URL=postgresql://localhost:5432/readwise?schema=public prisma validate --schema prisma/postgresql/schema.prisma",
     "api-catalog": "node --experimental-strip-types --import ./scripts/register-ts.mjs --no-warnings scripts/generate-api-catalog.ts",
+    "openapi": "node --experimental-strip-types --import ./scripts/register-ts.mjs --no-warnings scripts/generate-openapi.ts",
     "docs:index": "node --experimental-strip-types --import ./scripts/register-ts.mjs --no-warnings scripts/docs-index.ts",
     "docs:check": "node --experimental-strip-types --import ./scripts/register-ts.mjs --no-warnings scripts/docs-index.ts --check",
     "dict:prune": "npm run node-ts -- scripts/prune-local-dictionary.ts",
@@ -94,7 +95,8 @@
     "sanitize-html": "^2.18.2",
     "tailwind-merge": "^3.7.0",
     "undici": "^8.12.4",
-    "web-push": "^3.6.7"
+    "web-push": "^3.6.7",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.0",

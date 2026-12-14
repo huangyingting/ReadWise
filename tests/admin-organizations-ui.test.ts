@@ -7,15 +7,13 @@
  * (role change / removal, REUSING the existing tenant routes) — backed by pure
  * helpers in `src/lib/admin/organizations/manage-ui.ts`.
  *
- * Mirrors the source-string + mocked-`client-fetch` convention of
- * tests/admin-series-article-manager-ui.test.ts (no jsdom / real DOM). The pure
- * endpoint/body builders are asserted directly (and via mocks); the islands are
- * verified by source-string. Backend behaviour stays covered by
- * tests/admin-organizations-routes.
+ * No jsdom / real DOM: the pure body builders and contract URLs are asserted
+ * directly; the islands are verified by source-string. Backend behaviour stays
+ * covered by tests/admin-organizations-routes.
  */
 process.env.LOG_LEVEL = "error";
 
-import { before, beforeEach, mock, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve, join } from "node:path";
@@ -23,12 +21,9 @@ import { resolve, join } from "node:path";
 import {
   ADMIN_ORG_MEMBER_ROLES,
   addOrganizationMemberBody,
-  adminOrganizationEndpoint,
-  adminOrganizationsEndpoint,
   createOrganizationBody,
-  orgMembersEndpoint,
-  orgMemberEndpoint,
 } from "@/lib/admin/organizations/manage-ui";
+import { CreateAdminOrganizationBody, OrgMemberBody, buildUrl, endpoints } from "@readwise/contracts";
 
 const WORKTREE = resolve(import.meta.dirname, "..");
 
@@ -36,55 +31,21 @@ function readSrc(relPath: string): string {
   return readFileSync(join(WORKTREE, relPath), "utf8");
 }
 
-type PostCall = { url: string; body: unknown };
-type PatchCall = { url: string; body: unknown };
-type DeleteCall = { url: string };
-let postCalls: PostCall[] = [];
-let patchCalls: PatchCall[] = [];
-let deleteCalls: DeleteCall[] = [];
-let clientFetch: typeof import("@/lib/client-fetch");
-
-before(async () => {
-  mock.module("@/lib/client-fetch", {
-    namedExports: {
-      postJson: async (url: string, body: unknown) => {
-        postCalls.push({ url, body });
-        return { ok: true };
-      },
-      patchJson: async (url: string, body: unknown) => {
-        patchCalls.push({ url, body });
-        return { ok: true };
-      },
-      deleteJson: async (url: string) => {
-        deleteCalls.push({ url });
-        return { ok: true };
-      },
-    },
-  });
-  clientFetch = await import("@/lib/client-fetch");
-});
-
-beforeEach(() => {
-  postCalls = [];
-  patchCalls = [];
-  deleteCalls = [];
-});
-
 // ---------------------------------------------------------------------------
-// Endpoint builders — exact strings
+// Endpoints — admin create/detail, tenant member routes reused
 // ---------------------------------------------------------------------------
 
-test("adminOrganizationsEndpoint is the admin collection route", () => {
-  assert.equal(adminOrganizationsEndpoint(), "/api/admin/organizations");
+test("organization create/detail live under the admin namespace", () => {
+  assert.equal(buildUrl(endpoints.adminCreateOrganization, {}), "/api/v1/admin/organizations");
+  assert.equal(buildUrl(endpoints.adminGetOrganization, { params: { id: "org-9" } }), "/api/v1/admin/organizations/org-9");
 });
 
-test("adminOrganizationEndpoint targets a single org under /admin", () => {
-  assert.equal(adminOrganizationEndpoint("org-9"), "/api/admin/organizations/org-9");
-});
-
-test("orgMemberEndpoint reuses the EXISTING tenant member route (not a duplicate under /admin)", () => {
-  assert.equal(orgMembersEndpoint("org-9"), "/api/orgs/org-9/members");
-  assert.equal(orgMemberEndpoint("org-9", "user-3"), "/api/orgs/org-9/members/user-3");
+test("member changes reuse the EXISTING tenant member routes (not a duplicate under /admin)", () => {
+  assert.equal(buildUrl(endpoints.addOrgMember, { params: { id: "org-9" } }), "/api/v1/orgs/org-9/members");
+  assert.equal(
+    buildUrl(endpoints.updateOrgMemberRole, { params: { id: "org-9", memberId: "user-3" } }),
+    "/api/v1/orgs/org-9/members/user-3",
+  );
 });
 
 // ---------------------------------------------------------------------------
@@ -116,38 +77,12 @@ test("addOrganizationMemberBody trims userId and keeps role", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Mocked client-fetch — the exact calls the islands make
+// Built bodies satisfy the endpoint contracts
 // ---------------------------------------------------------------------------
 
-test("postJson creates via the admin collection endpoint with exactly { name, slug?, ownerUserId }", async () => {
-  await clientFetch.postJson(
-    adminOrganizationsEndpoint(),
-    createOrganizationBody({ name: "Acme", ownerUserId: "user-1" }),
-  );
-  assert.equal(postCalls.length, 1);
-  assert.equal(postCalls[0]?.url, "/api/admin/organizations");
-  assert.deepEqual(postCalls[0]?.body, { name: "Acme", ownerUserId: "user-1" });
-});
-
-test("postJson adds a member via the tenant collection endpoint with exactly { userId, role }", async () => {
-  await clientFetch.postJson(
-    orgMembersEndpoint("org-1"),
-    addOrganizationMemberBody({ userId: "user-3", role: "Teacher" }),
-  );
-  assert.equal(postCalls.length, 1);
-  assert.equal(postCalls[0]?.url, "/api/orgs/org-1/members");
-  assert.deepEqual(postCalls[0]?.body, { userId: "user-3", role: "Teacher" });
-});
-
-test("patchJson changes a member role via the tenant member endpoint with { role }", async () => {
-  await clientFetch.patchJson(orgMemberEndpoint("org-1", "user-3"), { role: "Teacher" });
-  assert.equal(patchCalls[0]?.url, "/api/orgs/org-1/members/user-3");
-  assert.deepEqual(patchCalls[0]?.body, { role: "Teacher" });
-});
-
-test("deleteJson removes a member via the tenant member endpoint", async () => {
-  await clientFetch.deleteJson(orgMemberEndpoint("org-1", "user-3"));
-  assert.equal(deleteCalls[0]?.url, "/api/orgs/org-1/members/user-3");
+test("built bodies satisfy the create and add-member contracts", () => {
+  assert.equal(CreateAdminOrganizationBody.safeParse(createOrganizationBody({ name: "Acme", ownerUserId: "user-1" })).success, true);
+  assert.equal(OrgMemberBody.safeParse(addOrganizationMemberBody({ userId: "user-3", role: "Teacher" })).success, true);
 });
 
 // ---------------------------------------------------------------------------
@@ -157,8 +92,7 @@ test("deleteJson removes a member via the tenant member endpoint", async () => {
 test("AdminOrgCreate is a client island wired to the create endpoint + body builder", () => {
   const src = readSrc("src/components/admin/organizations/AdminOrgCreate.tsx");
   assert.ok(src.includes('"use client"'), "must be a client component");
-  assert.ok(src.includes("postJson"), "creates via postJson");
-  assert.ok(src.includes("adminOrganizationsEndpoint"), "builds the URL from the pure helper");
+  assert.ok(src.includes("endpoints.adminCreateOrganization"), "creates via the admin endpoint");
   assert.ok(src.includes("createOrganizationBody"), "builds the body from the pure helper");
   assert.ok(src.includes("useAdminAction"), "uses the shared admin action hook for busy/error/refresh");
   assert.ok(src.includes("ownerUserId"), "captures the owner user id (first OrgAdmin)");
@@ -170,13 +104,9 @@ test("AdminOrgCreate is a client island wired to the create endpoint + body buil
 test("AdminOrgMemberActions is a client island reusing the tenant member routes", () => {
   const src = readSrc("src/components/admin/organizations/AdminOrgMemberActions.tsx");
   assert.ok(src.includes('"use client"'), "must be a client component");
-  assert.ok(src.includes("patchJson"), "changes role via patchJson");
-  assert.ok(src.includes("deleteJson"), "removes via deleteJson");
-  assert.ok(src.includes("orgMemberEndpoint"), "builds the tenant member URL from the pure helper");
-  assert.ok(
-    !src.includes("/api/admin/organizations"),
-    "does NOT duplicate member mutations under /admin — reuses the tenant route",
-  );
+  assert.ok(src.includes("endpoints.updateOrgMemberRole"), "changes role via the tenant endpoint");
+  assert.ok(src.includes("endpoints.removeOrgMember"), "removes via the tenant endpoint");
+  assert.ok(!src.includes("endpoints.admin"), "does NOT duplicate member mutations under /admin");
   assert.ok(src.includes("ConfirmAction"), "confirms destructive removal");
   assert.ok(src.includes("<Select"), "composes from the Select primitive");
   assert.ok(src.includes("useAdminAction"), "uses the shared admin action hook");
@@ -185,8 +115,7 @@ test("AdminOrgMemberActions is a client island reusing the tenant member routes"
 test("AdminOrgAddMemberForm is a client island reusing the tenant add-member route", () => {
   const src = readSrc("src/components/admin/organizations/AdminOrgAddMemberForm.tsx");
   assert.ok(src.includes('"use client"'), "must be a client component");
-  assert.ok(src.includes("postJson"), "adds via postJson");
-  assert.ok(src.includes("orgMembersEndpoint"), "builds the tenant collection URL");
+  assert.ok(src.includes("endpoints.addOrgMember"), "adds via the tenant endpoint");
   assert.ok(src.includes("addOrganizationMemberBody"), "builds the exact POST body");
   assert.ok(src.includes("refreshOnSuccess"), "refreshes the server member list");
   assert.ok(src.includes("<Field"), "composes from the Field primitive");

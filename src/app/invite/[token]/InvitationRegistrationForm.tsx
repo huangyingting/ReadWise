@@ -1,5 +1,7 @@
 "use client";
 
+import { endpoints } from "@readwise/contracts";
+import { api } from "@/lib/api-v1/web-client";
 import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { UserPlus } from "lucide-react";
@@ -13,7 +15,7 @@ import {
   readConfirmedPassword,
 } from "@/components/auth/AuthFormParts";
 import { useMutation } from "@/hooks/useMutation";
-import { clientErrorMessage, postJson } from "@/lib/client-fetch";
+import { clientErrorMessage } from "@/lib/client-fetch";
 
 type InvitationView = {
   status: "pending" | "accepted" | "revoked" | "expired" | "invalid";
@@ -33,7 +35,8 @@ export default function InvitationRegistrationForm({
 
   useEffect(() => {
     let active = true;
-    postJson<{ invitation: InvitationView }>("/api/auth/invitation", { token })
+    api
+      .call(endpoints.inspectInvitation, { body: { token } })
       .then((response) => {
         if (active) setInvitation(response.invitation);
       })
@@ -58,11 +61,13 @@ export default function InvitationRegistrationForm({
     }
     await run(
       () =>
-        postJson("/api/auth/register", {
-          token,
-          name: String(form.get("name") ?? ""),
-          email: String(form.get("email") ?? ""),
-          password,
+        api.call(endpoints.register, {
+          body: {
+            token,
+            name: String(form.get("name") ?? ""),
+            email: String(form.get("email") ?? ""),
+            password,
+          },
         }),
       {
         onSuccess: () => {

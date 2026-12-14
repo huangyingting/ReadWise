@@ -205,7 +205,7 @@ beforeEach(() => {
 });
 
 async function joinCodeRoute() {
-  return (await import("@/app/api/classrooms/[id]/join-code/route")) as {
+  return (await import("@/app/api/v1/classrooms/[id]/join-code/route")) as {
     GET: RouteHandler;
     POST: RouteHandler;
     DELETE: RouteHandler;
@@ -213,11 +213,11 @@ async function joinCodeRoute() {
 }
 
 async function joinRoute() {
-  return (await import("@/app/api/classrooms/join/route")) as { POST: RouteHandler };
+  return (await import("@/app/api/v1/classrooms/join/route")) as { POST: RouteHandler };
 }
 
-const JOIN_CODE_URL = "http://test/api/classrooms/class-1/join-code";
-const JOIN_URL = "http://test/api/classrooms/join";
+const JOIN_CODE_URL = "http://test/api/v1/classrooms/class-1/join-code";
+const JOIN_URL = "http://test/api/v1/classrooms/join";
 const USER_KEY = "classroom-join:user:user-1";
 const IP_FAILURE_KEY = "classroom-join:failed:ip:203.0.113.10";
 const params = withParams({ id: "class-1" });
@@ -424,7 +424,7 @@ test("each failure reason maps to its status and message, with a security event 
       {
         type: "classroom.join_code.failed",
         severity: "low",
-        route: "/api/classrooms/join",
+        route: "/api/v1/classrooms/join",
         status: failure.status,
         actorId: "user-1",
         ip: null,

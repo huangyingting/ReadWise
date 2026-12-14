@@ -259,7 +259,7 @@ any existing provider module are required.
 ```
 
 Also inspect the provider's recent crawl-run summaries in the admin content
-sources UI or `GET /api/admin/sources/<providerKey>/crawl-runs`. The history is
+sources UI or `GET /api/v1/admin/sources/<providerKey>/crawl-runs`. The history is
 bounded per provider and stores only operational metadata: source, mode,
 duration, coarse outcome, counts, and a controlled `crawl_*` failure reason. It
 must never contain exception prose, URLs, article text, prompts, selected text,

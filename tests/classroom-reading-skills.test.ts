@@ -170,21 +170,26 @@ const MATRIX = {
   attemptCount: 2,
 };
 
+async function getSkillsCsv(url: string): Promise<Response> {
+  const { GET } = (await import("@/app/api/v1/classrooms/[id]/skills/export/route")) as { GET: RouteHandler };
+  return GET(getReq(url), withParams({ id: "c1" }));
+}
+
 async function getSkills(url: string): Promise<Response> {
-  const { GET } = (await import("@/app/api/classrooms/[id]/skills/route")) as { GET: RouteHandler };
+  const { GET } = (await import("@/app/api/v1/classrooms/[id]/skills/route")) as { GET: RouteHandler };
   return GET(getReq(url), withParams({ id: "c1" }));
 }
 
 test("skills route returns JSON with the viewer's role", async () => {
   scopedResult = { role: "teacher", matrix: MATRIX };
-  const res = await getSkills("http://test/api/classrooms/c1/skills");
+  const res = await getSkills("http://test/api/v1/classrooms/c1/skills");
   assert.equal(res.status, 200);
   assert.deepEqual(await res.json(), { role: "teacher", matrix: MATRIX });
 });
 
 test("skills route exports CSV with a class row", async () => {
   scopedResult = { role: "teacher", matrix: MATRIX };
-  const res = await getSkills("http://test/api/classrooms/c1/skills?format=csv");
+  const res = await getSkillsCsv("http://test/api/v1/classrooms/c1/skills/export");
   assert.equal(res.status, 200);
   assert.match(res.headers.get("content-type") ?? "", /text\/csv/);
   assert.match(res.headers.get("content-disposition") ?? "", /classroom-c1-reading-skills\.csv/);
@@ -196,7 +201,7 @@ test("skills route exports CSV with a class row", async () => {
   assert.equal(lines[4], "Class,,50% (1/2)");
 
   scopedResult = { role: "orgAdmin", matrix: { ...MATRIX, students: null } };
-  const aggregate = (await (await getSkills("http://test/api/classrooms/c1/skills?format=csv")).text())
+  const aggregate = (await (await getSkillsCsv("http://test/api/v1/classrooms/c1/skills/export")).text())
     .trim()
     .split(/\r?\n/);
   assert.equal(aggregate.length, 2, "org admins get only the header and class rows");
@@ -204,8 +209,8 @@ test("skills route exports CSV with a class row", async () => {
 
 test("skills route passes auth and access errors through", async () => {
   authState = "unauth";
-  assert.equal((await getSkills("http://test/api/classrooms/c1/skills")).status, 401);
+  assert.equal((await getSkills("http://test/api/v1/classrooms/c1/skills")).status, 401);
   authState = "ok";
   scopedError = new ApiError(403, "Forbidden");
-  assert.equal((await getSkills("http://test/api/classrooms/c1/skills")).status, 403);
+  assert.equal((await getSkills("http://test/api/v1/classrooms/c1/skills")).status, 403);
 });

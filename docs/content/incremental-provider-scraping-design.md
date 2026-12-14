@@ -826,7 +826,7 @@ flips lifecycle mode.
   (SHADOW→ACTIVE re-activates it) — AC3. The evaluation is no-throw: a
   degradation fault can never break the discovery loop (failure isolation).
 - **Capability-protected admin API.** Three routes under
-  `/api/admin/discovery-sources`, all gated on `sources.manage` via
+  `/api/v1/admin/discovery-sources`, all gated on `sources.manage` via
   `createCapabilityHandler` (deny-by-default 401/403, CSRF, and security-event
   recording handled by the wrapper — no hand-rolled auth), expose read + minimal
   lifecycle control without touching the schema's URL/secret columns:
@@ -1740,7 +1740,7 @@ provider selection and bounded limit (`ADMIN_SCRAPE_TRIGGER_DEFAULT_LIMIT = 5`,
 `ADMIN_SCRAPE_TRIGGER_MAX_LIMIT = 50`, reused from the legacy path), calls
 `requestIncrementalRun` per selected provider, and writes an AUDIT record with
 controlled machine fields only (mode, provider keys, counts, phase — never a URL
-or article content). `src/app/api/admin/scrape/trigger/route.ts` accepts an
+or article content). `src/app/api/v1/admin/scrape/trigger/route.ts` accepts an
 optional `mode` (`oneOf(TRIGGER_MODES)`, default `incremental`) alongside the
 existing `provider`/`all`/`limit`, maps trigger input/mode errors to `400`, and
 returns `{ ok, mode, results, totalSourcesRequested, note }`. The route keeps its
@@ -1749,7 +1749,7 @@ regenerated API catalog reflects the new `mode` field.
 
 ### Private single-URL intake stays separate (non-goal to remove)
 
-`src/app/api/admin/articles/ingest/route.ts` (the authorized single-URL private/
+`src/app/api/v1/admin/articles/ingest/route.ts` (the authorized single-URL private/
 user import via `scrapeAndSave(url, …)`) is DELIBERATELY untouched. It is not a
 public-provider workflow and is not routed through public candidate uniqueness or
 the baseline/candidate identity gate — direct private intake remains available.
@@ -2162,16 +2162,17 @@ cannot be added inside a transaction), matching the #1093 precedent.
 
 ### Capability-gated endpoints (all `sources.manage`, deny-by-default + CSRF)
 
-- `GET /api/admin/candidates` — filtered, paginated review queue (default
+- `GET /api/v1/admin/candidates` — filtered, paginated review queue (default
   `NEEDS_REVIEW`, also `SKIPPED_REVIEW`); sanitized provenance DTOs only.
-- `GET /api/admin/candidates/{id}` — one sanitized candidate + conflict history.
-- `POST /api/admin/candidates/{id}/review` — one idempotent approve/reject/
+- `GET /api/v1/admin/candidates/{id}` — one sanitized candidate + conflict history.
+- `POST /api/v1/admin/candidates/{id}/review` — one idempotent approve/reject/
   reactivate; outcome→HTTP: applied/noop `200`, not-found `404`, illegal/stale
-  `409` (`stale: true` for the stale-candidate UI state).
-- `POST /api/admin/candidates/review` — bounded batch (≤100, de-duplicated); a
+  `409` (error `code: "stale"` drives the stale-candidate UI state; `code:
+  "illegal"` carries the reason in `details.detail`).
+- `POST /api/v1/admin/candidates/review` — bounded batch (≤100, de-duplicated); a
   PARTIAL-BATCH per-item result array + summary (always `200`), each item
   processed independently.
-- `GET` / `POST /api/admin/discovery-sources/{id}/trust` — trust snapshot
+- `GET` / `POST /api/v1/admin/discovery-sources/{id}/trust` — trust snapshot
   (policy + evidence + REPORTED eligibility) and the explicit, version-scoped,
   reversible promote/demote.
 
@@ -2206,8 +2207,8 @@ change (non-goal).
 ### Trigger-mode decision (Option b — the normal trigger keeps rejecting)
 
 `backfill` is now IMPLEMENTED, but ONLY behind the dedicated
-`POST /api/admin/backfill` endpoint. The normal operator trigger
-(`/api/admin/scrape/trigger`) and the CLI keep `IMPLEMENTED_TRIGGER_MODES =
+`POST /api/v1/admin/backfill` endpoint. The normal operator trigger
+(`/api/v1/admin/scrape/trigger`) and the CLI keep `IMPLEMENTED_TRIGGER_MODES =
 ["incremental"]` and keep rejecting `backfill` with a `not-implemented` result
 whose message now points at the dedicated endpoint. This preserves the #1097
 "no-smuggle" invariant — a bounded, audited, high-permission operation can never
@@ -2295,13 +2296,13 @@ incremental candidates therefore continue ahead of historical backfill.
 
 ### Capability-gated endpoints (`sources.manage`, deny-by-default + CSRF)
 
-- `POST /api/admin/backfill` — create a bounded run, or (with `dryRun: true`)
+- `POST /api/v1/admin/backfill` — create a bounded run, or (with `dryRun: true`)
   return a metadata-only preview that creates no run/Job/body. A `reason` is
   mandatory; bounds are clamped by the pure policy; only a real creation writes a
   sanitized `adminBackfillCreate` audit entry.
-- `GET /api/admin/backfill` — filtered, paginated run list (sanitized DTOs).
-- `GET /api/admin/backfill/{id}` — one run's sanitized status/progress.
-- `POST /api/admin/backfill/{id}` — one idempotent pause/resume/cancel; outcome→
+- `GET /api/v1/admin/backfill` — filtered, paginated run list (sanitized DTOs).
+- `GET /api/v1/admin/backfill/{id}` — one run's sanitized status/progress.
+- `POST /api/v1/admin/backfill/{id}` — one idempotent pause/resume/cancel; outcome→
   HTTP: applied/noop `200`, not-found `404`, illegal/stale `409`. Only a
   state-CHANGING outcome writes an `adminBackfillControl` audit entry.
 
@@ -2329,9 +2330,9 @@ updates, recreates, or revives a known public Article.
 ### Trigger-mode decision (the normal trigger keeps rejecting)
 
 `force-rescrape` stays OUT of `IMPLEMENTED_TRIGGER_MODES = ["incremental"]`. The
-normal operator trigger (`/api/admin/scrape/trigger`) and the CLI keep rejecting
+normal operator trigger (`/api/v1/admin/scrape/trigger`) and the CLI keep rejecting
 it with a `not-implemented` result whose message now points at the dedicated
-`POST /api/admin/articles/{id}/force-rescrape` endpoint (exactly as #1101 did for
+`POST /api/v1/admin/articles/{id}/force-rescrape` endpoint (exactly as #1101 did for
 `backfill`). This is the AC3 "no-smuggle" invariant: a known Article can never be
 refreshed through the ordinary trigger, even after rediscovering a changed
 `lastmod`/ETag/body. A regression test (`tests/db/force-rescrape.test.ts`) proves
@@ -2428,7 +2429,7 @@ gate.
 
 ### Capability-gated endpoint (`sources.manage`, deny-by-default + CSRF)
 
-- `POST /api/admin/articles/{id}/force-rescrape` — request a refresh, or (with
+- `POST /api/v1/admin/articles/{id}/force-rescrape` — request a refresh, or (with
   `dryRun: true`) return a metadata-only preview that creates no version and
   fetches no body. A `reason` is mandatory; `SCRAPER_FORCE_RESCRAPE=false`
   hard-disables the endpoint (`503`) before any read/write (a kill-switch
@@ -2437,7 +2438,7 @@ gate.
   (controlled failure) — actor, reason, version ids, and failure code only, never
   a URL or article content. Outcome→HTTP: activated/failed `200`, concurrent
   conflict `409`, not-found `404`, other ineligible `409`.
-- `GET /api/admin/articles/{id}/force-rescrape` — one Article's sanitized
+- `GET /api/v1/admin/articles/{id}/force-rescrape` — one Article's sanitized
   force-rescrape status: its `ACTIVE` + `PENDING` versions, a bounded newest-first
   history, and the reader-annotation count that gates activation — all metadata
   only (no content/title/URL).
@@ -2693,7 +2694,7 @@ Only a state-CHANGING outcome writes a sanitized audit entry
 
 ### Deletion → permanent DELETED outcome (AC2)
 
-Deleting an Article (`deleteArticle` → `DELETE /api/admin/articles/{id}`, gated
+Deleting an Article (`deleteArticle` → `DELETE /api/v1/admin/articles/{id}`, gated
 `articles.manage`) now stamps the producing candidate(s) INSIDE the same
 transaction, BEFORE `tx.article.delete`, via `markArticleCandidatesDeletedInTx`
 (leaf module `candidate-deletion-stamp.ts`): a guarded `updateMany`
@@ -2710,7 +2711,7 @@ keeping the change dual-engine-free.
 ### Explicit audited recovery = re-admission, not content restore (AC2)
 
 `recoverDeletedCandidate(candidateId)` →
-`POST /api/admin/deleted-articles/{id}/recover` is the ONLY way a deleted identity
+`POST /api/v1/admin/deleted-articles/{id}/recover` is the ONLY way a deleted identity
 re-enters ingestion, and it is an explicit operator action. Eligible **only** when
 the candidate is a DELETED outcome (`articleDeletedAt` set AND `articleId` null); a
 candidate still linking a live Article is never touched. Inside a guarded
@@ -2728,7 +2729,7 @@ rediscovered. A second concurrent recovery fails safely (guarded `updateMany`
 Withdrawal, takedown, unpublish, and archive are the **reversible soft states**
 served by the EXISTING `applyTakedown` model (`takedownState` ∈
 active/unpublished/archived/takedown; non-active forces `DRAFT` out of public feeds;
-audited) via the existing `POST /api/admin/articles/{id}/takedown` route (gated
+audited) via the existing `POST /api/v1/admin/articles/{id}/takedown` route (gated
 `content.moderate`). Phase 3.5 adds **no new governance route** — it guarantees (and
 tests) that these state changes never erase the producing `CrawlCandidate` identity
 or its `ContentReview` history, so the discovery ledger stays intact. Upstream
@@ -2743,11 +2744,11 @@ All new routes use `createCapabilityHandler(CAPABILITIES.sourcesManage, …)`
 
 | Method + path | Body / params | Success | Notes |
 | --- | --- | --- | --- |
-| `GET /api/admin/canonical-conflicts` | query: `status?`, `providerKey?`, `offset?`, `limit?` | `200` `CanonicalConflictPage` | Defaults to OPEN; RESOLVED/DISMISSED inspectable. |
-| `GET /api/admin/canonical-conflicts/{id}` | params: `id` | `200` `CanonicalConflictDetailDto` / `404` | Per-Article dependent-data counts. |
-| `POST /api/admin/canonical-conflicts/{id}/resolve` | body: EXACTLY ONE of `survivingArticleId` (Type A) or `canonical: "incumbent"\|"challenger"` (Type B); plus `reason`, `confirm: true`, `migrateReaderData?` (Type A only) | `200` applied/applied-type-b/noop | `confirm:false` / neither-or-both selector / non-participant → 400; wrong-selector-for-kind (`wrong-conflict-type`), missing incumbent/challenger candidate, `no-participants`, stale → 409. Type A: `migrateReaderData:true` (opt-in, default false) migrates reader data onto the survivor and returns per-model `migration` counts. Type B: promotes/keeps a candidate (challenger-win archives + retains the incumbent's Article). Audited `admin.canonical_conflict.resolve` on a state change only. |
-| `GET /api/admin/deleted-articles` | query: `providerKey?`, `offset?`, `limit?` | `200` `DeletedCandidatePage` | Most-recently-deleted first. |
-| `POST /api/admin/deleted-articles/{id}/recover` | body: `reason`, `confirm: true` (`{id}` = candidate id) | `200` recovered | `confirm:false` → 400; ineligible → 409; concurrent → 409 `stale`. Audited `admin.article.recover` on success only. |
+| `GET /api/v1/admin/canonical-conflicts` | query: `status?`, `providerKey?`, `offset?`, `limit?` | `200` `CanonicalConflictPage` | Defaults to OPEN; RESOLVED/DISMISSED inspectable. |
+| `GET /api/v1/admin/canonical-conflicts/{id}` | params: `id` | `200` `CanonicalConflictDetailDto` / `404` | Per-Article dependent-data counts. |
+| `POST /api/v1/admin/canonical-conflicts/{id}/resolve` | body: EXACTLY ONE of `survivingArticleId` (Type A) or `canonical: "incumbent"\|"challenger"` (Type B); plus `reason`, `confirm: true`, `migrateReaderData?` (Type A only) | `200` applied/applied-type-b/noop | `confirm:false` / neither-or-both selector / non-participant → 400; wrong-selector-for-kind (`wrong-conflict-type`), missing incumbent/challenger candidate, `no-participants`, stale → 409. Type A: `migrateReaderData:true` (opt-in, default false) migrates reader data onto the survivor and returns per-model `migration` counts. Type B: promotes/keeps a candidate (challenger-win archives + retains the incumbent's Article). Audited `admin.canonical_conflict.resolve` on a state change only. |
+| `GET /api/v1/admin/deleted-articles` | query: `providerKey?`, `offset?`, `limit?` | `200` `DeletedCandidatePage` | Most-recently-deleted first. |
+| `POST /api/v1/admin/deleted-articles/{id}/recover` | body: `reason`, `confirm: true` (`{id}` = candidate id) | `200` recovered | `confirm:false` → 400; ineligible → 409 (`code: "ineligible"`); concurrent → 409 (`code: "conflict"`). Audited `admin.article.recover` on success only. |
 
 Destructive actions REQUIRE both a non-empty `reason` (schema-enforced) and an
 explicit `confirm: true` (handler returns 400 otherwise), are idempotent, and write
@@ -2832,13 +2833,13 @@ The following phases build on the Phase 1 ledger and are documented as they land
   state, idempotent approve/reject/reactivate, and drift auto-demotion that
   preserves candidate history; the admin UI is delivered separately. Bounded
   low-priority historical backfill #1101 has landed — see "Phase 3.2" above: the
-  dedicated high-permission `POST /api/admin/backfill` endpoint, the `BackfillRun`
+  dedicated high-permission `POST /api/v1/admin/backfill` endpoint, the `BackfillRun`
   checkpoint model, dry-run preview, clamped bounds, low-priority pausable jobs
   with hostname reservation, and reactivation that honors the governing invariant;
   `SKIPPED_OUTSIDE_WINDOW` persistence + backfill reactivation has since landed in
   follow-up #1127. Audited
   force-rescrape with Article content versions #1102 has landed — see "Phase 3.3"
-  above: the dedicated high-permission `POST /api/admin/articles/{id}/force-rescrape`
+  above: the dedicated high-permission `POST /api/v1/admin/articles/{id}/force-rescrape`
   endpoint, the `ArticleContentVersion` ledger with DB-enforced at-most-one
   pending/active slots, validate-before-activate with a deterministic failure
   taxonomy, atomic in-place activation preserving Article identity + reading

@@ -15,8 +15,8 @@ const DISMISS: TerminalReportStatus = "DISMISSED";
  *
  * Replaces the dead `_method`-hidden POST forms (Next.js App Router never
  * translates `_method`, so the old Resolve/Dismiss submits hit the PATCH-only
- * route as a raw POST → 405). This issues a real `PATCH /api/admin/reports/{id}`
- * with `{ status }` (CSRF + credentials via `patchJson`), disables the controls
+ * route as a raw POST → 405). This issues a real `PATCH /api/v1/admin/reports/{id}`
+ * with `{ status }` (same-origin session via `api.call`), disables the controls
  * while busy, surfaces an inline error, and refreshes the server component so
  * the row moves to its terminal state.
  */

@@ -71,21 +71,21 @@ function buildSnapshot(): MetricsSnapshot {
         labels: { feature: "quiz", outcome: "error", status_class: "5xx" },
         value: 1,
       },
-      // /api/feed availability: all 2xx (no 5xx) → availability 1.0.
+      // /api/v1/feed availability: all 2xx (no 5xx) → availability 1.0.
       {
         name: "readwise_api_requests_total",
         help: "",
-        labels: { method: "GET", route: "/api/feed", status: "200", status_class: "2xx" },
+        labels: { method: "GET", route: "/api/v1/feed", status: "200", status_class: "2xx" },
         value: 10,
       },
     ],
     gauges: [],
     histograms: [
-      // /api/feed latency: only 1 of 10 under 1000ms → 0.1 < 0.95 → breaching.
+      // /api/v1/feed latency: only 1 of 10 under 1000ms → 0.1 < 0.95 → breaching.
       {
         name: "readwise_api_request_duration_ms",
         help: "",
-        labels: { method: "GET", route: "/api/feed", status_class: "2xx" },
+        labels: { method: "GET", route: "/api/v1/feed", status_class: "2xx" },
         buckets: [
           { le: 100, count: 0 },
           { le: 500, count: 0 },
@@ -135,7 +135,7 @@ test("evaluateSlos reports all no_data for an empty snapshot", () => {
   assert.equal(report.breaching, 0);
 });
 
-test("reader latency SLI matches the /api/reader/* route prefix", () => {
+test("reader latency SLI matches the /api/v1/articles/* route prefix", () => {
   const snapshot: MetricsSnapshot = {
     counters: [],
     gauges: [],
@@ -143,7 +143,7 @@ test("reader latency SLI matches the /api/reader/* route prefix", () => {
       {
         name: "readwise_api_request_duration_ms",
         help: "",
-        labels: { method: "POST", route: "/api/reader/[id]/progress", status_class: "2xx" },
+        labels: { method: "PUT", route: "/api/v1/articles/[id]/progress", status_class: "2xx" },
         buckets: [
           { le: 500, count: 8 },
           { le: 2500, count: 10 },

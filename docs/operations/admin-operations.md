@@ -1,7 +1,7 @@
 ---
 type: "runbook"
 status: "current"
-last_updated: "2026-11-17"
+last_updated: "2026-12-13"
 description: "Documents Operations-owned admin surfaces, persistent job queue, worker lifecycle, processing state, scripts, and audit-log relationships. Captures current job statuses, retries, locking, backfill/rebuild/repair workflows, dashboards, metrics, source operations, and operator checklists."
 ---
 
@@ -40,16 +40,16 @@ flowchart TD
 
 | Surface | Route / API | Capability / guard | Purpose |
 | --- | --- | --- | --- |
-| Admin dashboard | `/admin`, `GET /api/admin/stats` | `admin.access` | System overview counts. |
-| Articles | `/admin/articles`, `/admin/articles/[id]`, `/api/admin/articles/**` | `articles.manage`, `content.moderate` for review/takedown | Search, inspect, delete, rebuild AI, review, takedown, ingest. |
-| Sources | `/admin/sources`, `/api/admin/sources/**` | `sources.manage` | Sync provider registry, toggle providers, inspect health/counters. |
-| Incremental governance | `/api/admin/canonical-conflicts/**`, `/api/admin/deleted-articles/**` | `sources.manage` | Resolve canonical-identity conflicts, list/recover deleted-Article candidates (see [incremental scraping design § Phase 3.5](../content/incremental-provider-scraping-design.md)). |
-| Tags | `/admin/tags`, `/api/admin/tags/**` | `tags.manage` | Rename/merge/delete global tags. |
-| Members | `/admin/members`, `/admin/members/[id]`, `/api/admin/members/**` | `members.manage`, `support.assist` for support actions | Manage roles, support tooling, session revocation, export/repair helpers. |
-| Jobs | `/admin/jobs`, `/api/admin/jobs/**` | `jobs.manage` | Queue dashboard, retry/cancel/archive, enqueue backfills. |
-| Analytics | `/admin/analytics`, `/admin/analytics/ai`, `/api/admin/analytics/**`, `/api/admin/ai/usage` | `analytics.view` | Product analytics, AI ledger, processing health, exports. |
-| Security | `/admin/security`, `/api/admin/security/events`, `/api/admin/audit-logs` | `security.view` | Security events and durable audit log reads. |
-| Metrics/SLO | `/api/admin/metrics`, `/api/admin/slo` | `security.view` | Prometheus-style metrics and SLO evaluation. |
+| Admin dashboard | `/admin`, `GET /api/v1/admin/stats` | `admin.access` | System overview counts. |
+| Articles | `/admin/articles`, `/admin/articles/[id]`, `/api/v1/admin/articles/**` | `articles.manage`, `content.moderate` for review/takedown | Search, inspect, delete, rebuild AI, review, takedown, ingest. |
+| Sources | `/admin/sources`, `/api/v1/admin/sources/**` | `sources.manage` | Sync provider registry, toggle providers, inspect health/counters. |
+| Incremental governance | `/api/v1/admin/canonical-conflicts/**`, `/api/v1/admin/deleted-articles/**` | `sources.manage` | Resolve canonical-identity conflicts, list/recover deleted-Article candidates (see [incremental scraping design § Phase 3.5](../content/incremental-provider-scraping-design.md)). |
+| Tags | `/admin/tags`, `/api/v1/admin/tags/**` | `tags.manage` | Rename/merge/delete global tags. |
+| Members | `/admin/members`, `/admin/members/[id]`, `/api/v1/admin/members/**` | `members.manage`, `support.assist` for support actions | Manage roles, support tooling, session revocation, export/repair helpers. |
+| Jobs | `/admin/jobs`, `/api/v1/admin/jobs/**` | `jobs.manage` | Queue dashboard, retry/cancel/archive, enqueue backfills. |
+| Analytics | `/admin/analytics`, `/admin/analytics/ai`, `/api/v1/admin/analytics/**`, `/api/v1/admin/ai/usage` | `analytics.view` | Product analytics, AI ledger, processing health, exports. |
+| Security | `/admin/security`, `/api/v1/admin/security/events`, `/api/v1/admin/audit-logs` | `security.view` | Security events and durable audit log reads. |
+| Metrics/SLO | `/api/v1/admin/metrics`, `/api/v1/admin/slo` | `security.view` | Prometheus-style metrics and SLO evaluation. |
 
 Admin pages are rendered inside `src/app/admin/layout.tsx`, which requires admin
 access and shows `AdminNav`: sections grouped as Insights, Content, People, and
@@ -307,7 +307,8 @@ npm run maintenance:retention -- --execute --analytics-days 400 --ai-days 365 --
 ```
 
 The CLI and authenticated endpoint share one orchestration module. It dispatches
-analytics, AI-ledger, audit-log, terminal-job, and Account Admission retention.
+analytics, AI-ledger, audit-log, terminal-job, Account Admission, and
+device-auth (expired mobile device sessions and hand-off codes) retention.
 Both surfaces emit metadata-only JSON: area, retention window, matched count,
 and deleted count. They never read or log prompts, article text, selected text,
 definitions, translations, tokens, cookies, or credentials.
@@ -316,7 +317,8 @@ definitions, translations, tokens, cookies, or credentials.
 dead-letter jobs (90 days when unset). `--jobs-days` overrides that value for
 one CLI run. `ACCOUNT_ADMISSION_RETENTION_DAYS` controls terminal invitation
 retention; expired pending registrations and password-reset hashes are also
-cleaned by the Account Admission maintenance area.
+cleaned by the Account Admission maintenance area, and the same window applies
+to expired device sessions and hand-off codes.
 
 ### Reconcile stamped-but-unclaimed force-rescrape regeneration
 
@@ -653,7 +655,7 @@ Step vocabulary is derived from the feature registry (`PROCESSING_STEPS`), so
 the dashboard and pipeline always agree on step names without a separate
 mapping.
 
-### Metrics and SLO (`/api/admin/metrics`, `/api/admin/slo`)
+### Metrics and SLO (`/api/v1/admin/metrics`, `/api/v1/admin/slo`)
 
 Operations emits Prometheus-style metrics via `recordJobQueueEvent` and
 `recordWorkerJob` (`src/lib/metrics`). Current metric events:
@@ -710,7 +712,7 @@ attaches session actor fields, trusted client IP, user agent, and request id.
 `tryRecordAuditLog(...)` is reserved for best-effort denied-access paths where an
 audit persistence failure must not change the auth response.
 
-`GET /api/admin/audit-logs` lists audit rows with `page`, `pageSize`, `action`,
+`GET /api/v1/admin/audit-logs` lists audit rows with `page`, `pageSize`, `action`,
 `actorId`, and `targetType` filters. Reading audit logs is itself audited as
 `admin.audit_logs.read`.
 
@@ -754,7 +756,7 @@ Health derives from counters:
 
 Each recorded crawl also emits ingestion metrics and stores a bounded recent
 `CrawlRun` summary for provider-drift triage. `/admin/sources` shows the latest
-runs per provider; `GET /api/admin/sources/<providerKey>/crawl-runs?limit=N`
+runs per provider; `GET /api/v1/admin/sources/<providerKey>/crawl-runs?limit=N`
 returns the same privacy-safe summaries for tooling. Summaries include source,
 mode, duration, outcome, counts, and a controlled `crawl_*` failure reason only
 — never URLs, article text, prompts, selected text, definitions, translations,
@@ -762,7 +764,7 @@ exception prose, or private content.
 
 ### Provider trigger — explicit incremental mode (#1097)
 
-The admin provider trigger (`POST /api/admin/scrape/trigger`, capability
+The admin provider trigger (`POST /api/v1/admin/scrape/trigger`, capability
 `scrape`/`sources`, audited as `admin.scrape.trigger`) and the provider CLI
 (`scripts/scrape-provider.ts`) NO LONGER synchronously discover + scrape URLs.
 That legacy path could re-fetch and re-save a KNOWN public Article, violating the
@@ -791,7 +793,7 @@ synchronous behavior. Request body: `{ provider?, all?, limit?, mode? }` with
 controlled machine fields (mode, provider keys, counts, phase) — never URLs or
 content.
 
-**Private single-URL import is separate.** `POST /api/admin/articles/ingest`
+**Private single-URL import is separate.** `POST /api/v1/admin/articles/ingest`
 (single-URL private/user import) is NOT a public-provider workflow and is
 deliberately left on its direct path — it is not routed through public candidate
 uniqueness or baseline identity.

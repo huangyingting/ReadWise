@@ -14,10 +14,9 @@
  * via `import type` (erased at runtime), so the UI stays type-safe; only the Date
  * fields are widened to the ISO strings the JSON API actually serializes.
  */
-import { ApiResponseError, clientErrorMessage } from "@/lib/client-fetch";
 import { parseBoundedInt } from "@/lib/search-params";
 import type { DeletedCandidateDto } from "@/lib/scraper/incremental/deleted-article-recovery";
-import { errorBodyReason, type BadgeVariant } from "./review-ui-shared";
+import { errorBodyReason, mutationErrorParts, type BadgeVariant } from "./review-ui-shared";
 
 // Shared review-queue presentation helpers, re-exported for one import surface.
 export type { BadgeVariant } from "./review-ui-shared";
@@ -147,11 +146,8 @@ export function recoverErrorFrom(
 
 /** Classifies a caught recovery error into a {@link RecoverError}. */
 export function classifyRecoverError(err: unknown): RecoverError {
-  if (err instanceof ApiResponseError) {
-    return recoverErrorFrom(err.status, err.cause, err.message);
-  }
-  const message = clientErrorMessage(err, "Recovery failed.");
-  return recoverErrorFrom(null, null, message);
+  const { status, body, message } = mutationErrorParts(err, "Recovery failed.");
+  return recoverErrorFrom(status, body, message);
 }
 
 /** True when a classified recovery error should prompt the operator to refresh. */

@@ -8,10 +8,10 @@
  * push scheduler deep-link (#803) are covered in their own suites; this file
  * adds the regressions that were still missing:
  *
- *   - POST /api/today/read-complete 404s when the feature is disabled (the
+ *   - POST /api/v1/today/read-complete 404s when the feature is disabled (the
  *     route previously processed the request unconditionally) and is reachable
  *     when enabled.
- *   - POST /api/today/reflection 404s when the feature is disabled and is
+ *   - POST /api/v1/today/reflection 404s when the feature is disabled and is
  *     reachable when enabled.
  *   - The Dashboard Today card degrades away cleanly: the dashboard view model
  *     yields `todaySummary: null` (so the card is never rendered) and never
@@ -88,7 +88,7 @@ const TODAY_VM_SENTINEL = {
 } as const;
 
 before(() => {
-  // ---- Route mocks (POST /api/today/read-complete) ------------------------
+  // ---- Route mocks (POST /api/v1/today/read-complete) ------------------------
   mock.module("@/lib/api-auth", {
     namedExports: sessionAuthExports(() => authState),
   });
@@ -213,15 +213,15 @@ afterEach(() => {
 });
 
 // ---------------------------------------------------------------------------
-// POST /api/today/read-complete respects the kill switch
+// POST /api/v1/today/read-complete respects the kill switch
 // ---------------------------------------------------------------------------
 
-describe("POST /api/today/read-complete disabled-state", () => {
+describe("POST /api/v1/today/read-complete disabled-state", () => {
   async function POST(body: unknown = {}) {
     const { POST: handler } = (await import(
-      "@/app/api/today/read-complete/route"
+      "@/app/api/v1/today/read-complete/route"
     )) as { POST: RouteHandler };
-    return handler(jsonPost("http://localhost/api/today/read-complete", body));
+    return handler(jsonPost("http://localhost/api/v1/today/read-complete", body));
   }
 
   test("returns 404 when the feature flag is disabled", async () => {
@@ -241,15 +241,15 @@ describe("POST /api/today/read-complete disabled-state", () => {
 });
 
 // ---------------------------------------------------------------------------
-// POST /api/today/reflection respects the kill switch
+// POST /api/v1/today/reflection respects the kill switch
 // ---------------------------------------------------------------------------
 
-describe("POST /api/today/reflection disabled-state", () => {
+describe("POST /api/v1/today/reflection disabled-state", () => {
   async function POST(body: unknown = {}) {
     const { POST: handler } = (await import(
-      "@/app/api/today/reflection/route"
+      "@/app/api/v1/today/reflection/route"
     )) as { POST: RouteHandler };
-    return handler(jsonPost("http://localhost/api/today/reflection", body));
+    return handler(jsonPost("http://localhost/api/v1/today/reflection", body));
   }
 
   test("returns 404 when the feature flag is disabled", async () => {

@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Inbox, Search, Sparkles, X } from "lucide-react";
-import { useCallback, useState, useTransition } from "react";
+import { useCallback, useRef, useState, useTransition } from "react";
+import { MATURITY_BANDS, READING_SKILLS as SKILL_KEYS, endpoints, isCefrLevel, isOneOf } from "@readwise/contracts";
 import type { ListingArticle } from "@/lib/article-library";
 import type { ProgressSummary } from "@/lib/engagement";
 import { CATEGORIES } from "@/lib/categories";
@@ -13,6 +14,8 @@ import { cn, focusRing } from "@/lib/cn";
 import ArticleListingGrid from "@/components/ArticleListingGrid";
 import { EmptyState } from "@/components/ui";
 import { useLoadMoreList } from "@/hooks/useLoadMoreList";
+import { api } from "@/lib/api-v1/web-client";
+import { toListingPage, type ListingPage } from "@/lib/api-v1/listing-page";
 import { normalizeBrowseQuery } from "@/lib/browse-query";
 import { FILTERABLE_MATURITY_BANDS, MATURITY_BAND_LABELS } from "@/lib/article-library/maturity";
 import { READING_SKILLS } from "@/lib/learning/reading-skills";
@@ -28,8 +31,8 @@ type CategoryBrowserProps = {
   activeView: BrowseView;
   initialArticles: ListingArticle[];
   initialProgress: Record<string, ProgressSummary>;
-  initialHasMore: boolean;
-  initialOffset: number;
+  /** Cursor for the page after the SSR articles; null when there are no more. */
+  initialCursor: string | null;
   heading: string;
   /** SSR initial set of saved article ids — for the card bookmark overlay. */
   initialSavedIds?: string[];
@@ -51,12 +54,23 @@ type BrowseFilters = {
   skill: string | null;
 };
 
-type FeedResponse = {
-  articles?: ListingArticle[];
-  progress?: Record<string, ProgressSummary>;
-  hasMore?: boolean;
-  offset?: number;
-};
+function oneOf<T extends string>(values: readonly T[], value: string | null): T | undefined {
+  return isOneOf(values, value) ? value : undefined;
+}
+
+/** `/api/v1/articles` query for a view and its URL filters. */
+function listQuery(view: BrowseView, filters: BrowseFilters, cursor: string | undefined) {
+  return {
+    view: view === "picks" ? ("picks" as const) : undefined,
+    category: view !== "picks" && view !== "all" ? view : undefined,
+    level: isCefrLevel(filters.level) ? filters.level : undefined,
+    q: normalizeBrowseQuery(filters.query) ?? undefined,
+    maturity: oneOf(MATURITY_BANDS, filters.maturity),
+    skill: oneOf(SKILL_KEYS, filters.skill),
+    cursor,
+    limit: PAGE_SIZE,
+  };
+}
 
 function appendViewParam(params: URLSearchParams, view: BrowseView) {
   if (view === "picks") {
@@ -94,12 +108,6 @@ function buildTabs(filters: BrowseFilters): Tab[] {
   ];
 }
 
-function queryFor(view: BrowseView, offset: number, filters: BrowseFilters): string {
-  const params = new URLSearchParams({ offset: String(offset), limit: String(PAGE_SIZE) });
-  appendViewParam(params, view);
-  appendFilterParams(params, filters);
-  return params.toString();
-}
 
 /**
  * Category browsing homepage feed. Renders the category tab bar (each tab is a
@@ -114,8 +122,7 @@ export default function CategoryBrowser({
   activeView,
   initialArticles,
   initialProgress,
-  initialHasMore,
-  initialOffset,
+  initialCursor,
   heading,
   initialSavedIds,
   initialLevel,
@@ -135,23 +142,22 @@ export default function CategoryBrowser({
   const filters: BrowseFilters = { level, query, maturity, skill };
   const tabs = buildTabs(filters);
 
-  const fetchPage = useCallback(
-    async (nextOffset: number): Promise<FeedResponse> => {
-      const res = await fetch(
-        `/api/articles?${queryFor(activeView, nextOffset, { level, query, maturity, skill })}`,
-      );
-      if (!res.ok) throw new Error("fetch failed");
-      return (await res.json()) as FeedResponse;
-    },
-    [activeView, level, query, maturity, skill],
-  );
+  // Pages are addressed by opaque cursor; the shared hook's offset is unused.
+  const cursorRef = useRef(initialCursor);
+  const fetchPage = useCallback(async (): Promise<ListingPage> => {
+    const page = await api.call(endpoints.listArticles, {
+      query: listQuery(activeView, { level, query, maturity, skill }, cursorRef.current ?? undefined),
+    });
+    cursorRef.current = page.nextCursor;
+    return toListingPage(page);
+  }, [activeView, level, query, maturity, skill]);
 
   const { articles, progress, hasMore, loading, loadError, loadMore } =
     useLoadMoreList({
       initialArticles,
       initialProgress,
-      initialHasMore,
-      initialOffset,
+      initialHasMore: initialCursor !== null,
+      initialOffset: initialArticles.length,
       fetchPage,
     });
 

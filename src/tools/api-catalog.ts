@@ -45,6 +45,8 @@
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { resolve, join, relative, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { z } from "zod";
+import { endpoints, type Endpoint } from "@readwise/contracts";
 import type { AuthMode } from "@/lib/api-handler";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -1089,7 +1091,49 @@ function extractHandlerWindow(source: string, matchIndex: number): string {
   );
 }
 
+/** Top-level keys of an object schema, sorted; null for any other schema. */
+function schemaKeys(schema: z.ZodType | undefined): string[] | null {
+  return schema instanceof z.ZodObject ? Object.keys(schema.shape).sort() : null;
+}
+
+/**
+ * `/api/v1` handlers are built from a contract endpoint
+ * (`defineV1Route(endpoints.X, …)`), so the entry comes from the endpoint's
+ * declared auth, capability, schemas, status, and response shape.
+ */
+function contractMethodEntry(method: string, source: string): MethodEntry | null {
+  const match = new RegExp(
+    `export\\s+const\\s+${method}\\s*=\\s*defineV1(?:File)?Route\\s*\\(\\s*endpoints\\.(\\w+)`,
+  ).exec(source);
+  if (!match) return null;
+  const endpoint = (endpoints as Record<string, Endpoint>)[match[1] ?? ""];
+  if (!endpoint) return null;
+
+  const authMode: CatalogAuthMode =
+    endpoint.auth === "public" ? "public" : endpoint.capability ? "capability" : "session";
+  const isFile = endpoint.responseKind === "file";
+  return {
+    method,
+    authMode,
+    capability: endpoint.capability ?? null,
+    hasBodySchema: endpoint.body !== undefined,
+    hasParamsSchema: endpoint.params !== undefined,
+    hasQuerySchema: endpoint.query !== undefined,
+    responseFormat: isFile ? detectResponseFormat(extractHandlerWindow(source, match.index), source) : "json",
+    notes: [
+      `contract: ${endpoint.id}`,
+      ...(endpoint.capability ? [`capability: ${endpoint.capability}`] : []),
+    ],
+    successStatus: endpoint.successStatus ?? 200,
+    responseKeys: isFile ? null : schemaKeys(endpoint.response),
+    queryParamNames: schemaKeys(endpoint.query),
+    bodyFieldNames: schemaKeys(endpoint.body),
+  };
+}
+
 function extractMethodEntry(method: string, source: string): MethodEntry | null {
+  const contractEntry = contractMethodEntry(method, source);
+  if (contractEntry) return contractEntry;
   // Match: export const METHOD = createXxxHandler(...)
   const wrapperRe = new RegExp(
     `export\\s+const\\s+${method}\\s*=\\s*(create(?:Admin|Public|Capability)?Handler)\\s*\\(`,

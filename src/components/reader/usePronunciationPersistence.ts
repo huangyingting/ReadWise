@@ -1,5 +1,7 @@
 "use client";
 
+import { endpoints } from "@readwise/contracts";
+import { api } from "@/lib/api-v1/web-client";
 import { useCallback, useRef, useState } from "react";
 import type {
   AssessResult,
@@ -37,15 +39,9 @@ function isNewBestScore(score: number, priorBest: number | null) {
 async function savePronunciationAttempt(
   payload: ReturnType<typeof buildAttemptPayload>,
 ) {
-  const res = await fetch("/api/pronunciation/attempt", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-  if (!res.ok) throw new Error("save failed");
-
-  const data = (await res.json()) as { attempt: PronunciationAttemptSummary };
-  return data.attempt;
+  const data = await api.call(endpoints.recordPronunciationAttempt, { body: payload });
+  const attempt: PronunciationAttemptSummary = data.attempt;
+  return attempt;
 }
 
 export function usePronunciationPersistence() {

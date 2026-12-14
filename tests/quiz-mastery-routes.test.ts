@@ -215,7 +215,7 @@ function quizHistoryRequest(id = "a1"): Request {
 describe("POST /api/reader/[id]/quiz/attempt", () => {
   test("→ 401 when unauthenticated", async () => {
     authState = "unauth";
-    const { POST } = await import("@/app/api/reader/[id]/quiz/attempt/route");
+    const { POST } = await import("@/app/api/v1/articles/[id]/quiz/attempts/route");
     const res = await POST(
       quizAttemptRequest(ALL_CORRECT_ANSWERS),
       quizRouteContext(),
@@ -226,7 +226,7 @@ describe("POST /api/reader/[id]/quiz/attempt", () => {
   test("→ 404 when article not found", async () => {
     articleExists = false;
     maxAggResult = { _max: { scorePct: null } };
-    const { POST } = await import("@/app/api/reader/[id]/quiz/attempt/route");
+    const { POST } = await import("@/app/api/v1/articles/[id]/quiz/attempts/route");
     const res = await POST(
       quizAttemptRequest([{ index: 0, selectedIndex: 1 }], { id: "missing" }),
       quizRouteContext("missing"),
@@ -236,7 +236,7 @@ describe("POST /api/reader/[id]/quiz/attempt", () => {
 
   test("→ 400 when submitted answer count != cached quiz length", async () => {
     maxAggResult = { _max: { scorePct: null } };
-    const { POST } = await import("@/app/api/reader/[id]/quiz/attempt/route");
+    const { POST } = await import("@/app/api/v1/articles/[id]/quiz/attempts/route");
     const res = await POST(
       quizAttemptRequest([{ index: 0, selectedIndex: 1 }]),
       quizRouteContext(),
@@ -246,7 +246,7 @@ describe("POST /api/reader/[id]/quiz/attempt", () => {
 
   test("→ 400 when an unknown question index is submitted", async () => {
     maxAggResult = { _max: { scorePct: null } };
-    const { POST } = await import("@/app/api/reader/[id]/quiz/attempt/route");
+    const { POST } = await import("@/app/api/v1/articles/[id]/quiz/attempts/route");
     const res = await POST(
       quizAttemptRequest([
         { index: 0, selectedIndex: 1 },
@@ -261,7 +261,7 @@ describe("POST /api/reader/[id]/quiz/attempt", () => {
   test("→ 400 when quiz unavailable (fallback)", async () => {
     quizFallback = true;
     quizQuestions = [];
-    const { POST } = await import("@/app/api/reader/[id]/quiz/attempt/route");
+    const { POST } = await import("@/app/api/v1/articles/[id]/quiz/attempts/route");
     const res = await POST(
       quizAttemptRequest([{ index: 0, selectedIndex: 0 }]),
       quizRouteContext(),
@@ -273,7 +273,7 @@ describe("POST /api/reader/[id]/quiz/attempt", () => {
     quizAttemptCreateError = new Error(
       "database failure included private quiz or provider detail",
     );
-    const { POST } = await import("@/app/api/reader/[id]/quiz/attempt/route");
+    const { POST } = await import("@/app/api/v1/articles/[id]/quiz/attempts/route");
     const res = await POST(
       quizAttemptRequest(ALL_CORRECT_ANSWERS),
       quizRouteContext(),
@@ -287,7 +287,7 @@ describe("POST /api/reader/[id]/quiz/attempt", () => {
 
   test("→ server-grades all-correct answers (scorePct 100)", async () => {
     maxAggResult = { _max: { scorePct: 100 } };
-    const { POST } = await import("@/app/api/reader/[id]/quiz/attempt/route");
+    const { POST } = await import("@/app/api/v1/articles/[id]/quiz/attempts/route");
     const res = await POST(
       quizAttemptRequest(ALL_CORRECT_ANSWERS),
       quizRouteContext(),
@@ -301,7 +301,7 @@ describe("POST /api/reader/[id]/quiz/attempt", () => {
 
   test("→ attributes delayed comprehension to the queued local date", async () => {
     maxAggResult = { _max: { scorePct: 100 } };
-    const { POST } = await import("@/app/api/reader/[id]/quiz/attempt/route");
+    const { POST } = await import("@/app/api/v1/articles/[id]/quiz/attempts/route");
     const res = await POST(
       quizAttemptRequest(ALL_CORRECT_ANSWERS, {
         extraBody: {
@@ -322,7 +322,7 @@ describe("POST /api/reader/[id]/quiz/attempt", () => {
 
   test("→ a forged high count cannot inflate the score (server-graded)", async () => {
     maxAggResult = { _max: { scorePct: 0 } };
-    const { POST } = await import("@/app/api/reader/[id]/quiz/attempt/route");
+    const { POST } = await import("@/app/api/v1/articles/[id]/quiz/attempts/route");
     const res = await POST(
       quizAttemptRequest(
         [
@@ -343,7 +343,7 @@ describe("POST /api/reader/[id]/quiz/attempt", () => {
 
   test("→ partial answers graded correctly (2/3 → 67%)", async () => {
     maxAggResult = { _max: { scorePct: 67 } };
-    const { POST } = await import("@/app/api/reader/[id]/quiz/attempt/route");
+    const { POST } = await import("@/app/api/v1/articles/[id]/quiz/attempts/route");
     const res = await POST(
       quizAttemptRequest([
         { index: 0, selectedIndex: 1 },
@@ -360,7 +360,7 @@ describe("POST /api/reader/[id]/quiz/attempt", () => {
 
   test("→ replayed mutation ids do not repeat completion side effects", async () => {
     maxAggResult = { _max: { scorePct: 100 } };
-    const { POST } = await import("@/app/api/reader/[id]/quiz/attempt/route");
+    const { POST } = await import("@/app/api/v1/articles/[id]/quiz/attempts/route");
     const request = () =>
       quizAttemptRequest(ALL_CORRECT_ANSWERS, {
         extraBody: { clientMutationId: "offline-replay-key" },
@@ -388,7 +388,7 @@ describe("POST /api/reader/[id]/quiz/attempt", () => {
 describe("GET /api/reader/[id]/quiz/history", () => {
   test("→ 401 when unauthenticated", async () => {
     authState = "unauth";
-    const { GET } = await import("@/app/api/reader/[id]/quiz/history/route");
+    const { GET } = await import("@/app/api/v1/articles/[id]/quiz/attempts/route");
     const res = await GET(
       quizHistoryRequest(),
       quizRouteContext(),
@@ -398,7 +398,7 @@ describe("GET /api/reader/[id]/quiz/history", () => {
 
   test("→ 404 when article not found", async () => {
     articleExists = false;
-    const { GET } = await import("@/app/api/reader/[id]/quiz/history/route");
+    const { GET } = await import("@/app/api/v1/articles/[id]/quiz/attempts/route");
     const res = await GET(
       quizHistoryRequest("missing"),
       quizRouteContext("missing"),
@@ -410,7 +410,7 @@ describe("GET /api/reader/[id]/quiz/history", () => {
     findManyRows = [
       { id: "atmp1", correctCount: 3, totalQuestions: 5, scorePct: 60, completedAt: new Date("2026-01-01") },
     ];
-    const { GET } = await import("@/app/api/reader/[id]/quiz/history/route");
+    const { GET } = await import("@/app/api/v1/articles/[id]/quiz/attempts/route");
     const res = await GET(
       quizHistoryRequest(),
       quizRouteContext(),
@@ -431,7 +431,7 @@ describe("GET /api/reader/[id]/quiz/history", () => {
 describe("GET /api/quiz/mastery", () => {
   test("→ 401 when unauthenticated", async () => {
     authState = "unauth";
-    const { GET } = await import("@/app/api/quiz/mastery/route");
+    const { GET } = await import("@/app/api/v1/stats/quiz/route");
     const res = await GET(new Request("http://localhost/api/quiz/mastery"));
     assert.equal(res.status, 401);
   });
@@ -444,7 +444,7 @@ describe("GET /api/quiz/mastery", () => {
       { completedAt: new Date("2026-01-02"), scorePct: 60 },
       { completedAt: new Date("2026-01-01"), scorePct: 60 },
     ];
-    const { GET } = await import("@/app/api/quiz/mastery/route");
+    const { GET } = await import("@/app/api/v1/stats/quiz/route");
     const res = await GET(new Request("http://localhost/api/quiz/mastery"));
     assert.equal(res.status, 200);
     const body = await res.json();

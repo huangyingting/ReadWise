@@ -1,5 +1,7 @@
 "use client";
 
+import { endpoints } from "@readwise/contracts";
+import { api } from "@/lib/api-v1/web-client";
 import { FormEvent, useState } from "react";
 import { signIn } from "next-auth/react";
 import { KeyRound, Link2 } from "lucide-react";
@@ -16,7 +18,7 @@ import {
   Input,
   Stack,
 } from "@/components/ui";
-import { clientErrorMessage, putJson } from "@/lib/client-fetch";
+import { clientErrorMessage } from "@/lib/client-fetch";
 import {
   NewPasswordFields,
   PASSWORD_MISMATCH_MESSAGE,
@@ -63,9 +65,8 @@ export default function AuthenticationSettings({
 
     setPending(true);
     try {
-      const result = await putJson<{ created: boolean }>("/api/account/auth-methods", {
-        currentPassword: hasPassword ? String(form.get("currentPassword") ?? "") : undefined,
-        password,
+      const result = await api.call(endpoints.setPassword, {
+        body: { currentPassword: hasPassword ? String(form.get("currentPassword") ?? "") : undefined, password },
       });
       setHasPassword(true);
       setMessage(

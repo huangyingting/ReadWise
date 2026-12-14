@@ -35,6 +35,12 @@ let stubUserLists: { id: string }[] = [];
 // Used by readingListItem.findMany (getBookmarkedArticleIds)
 let stubBookmarkedItems: { articleId: string }[] = [];
 
+// Used by readingListItem.count (isBookmarked) and findMany with `include`
+// (listBookmarkedArticles); the last call's args are captured.
+let stubItemCount = 0;
+let stubSavedRows: { article: Record<string, unknown> }[] = [];
+let itemCalls: Array<{ op: string; args: unknown }> = [];
+
 function listFixture(overrides: Partial<StubList> = {}): StubList {
   return {
     id: "list-1",
@@ -85,17 +91,28 @@ before(() => {
         },
         readingListItem: {
           findUnique: async () => stubItemExists,
-          findMany: async () => stubBookmarkedItems,
+          findMany: async (args: { include?: unknown }) => {
+            if (!args.include) return stubBookmarkedItems;
+            itemCalls.push({ op: "findMany", args });
+            return stubSavedRows;
+          },
+          count: async (args: unknown) => {
+            itemCalls.push({ op: "count", args });
+            return stubItemCount;
+          },
           create: async (args: { data: { listId: string; articleId: string } }) => ({
             id: "item-1",
             ...args.data,
           }),
           delete: async () => ({}),
-          deleteMany: async () => ({}),
-          upsert: async (args: { create: { listId: string; articleId: string } }) => ({
-            id: "item-1",
-            ...args.create,
-          }),
+          deleteMany: async (args: unknown) => {
+            itemCalls.push({ op: "deleteMany", args });
+            return {};
+          },
+          upsert: async (args: { create: { listId: string; articleId: string } }) => {
+            itemCalls.push({ op: "upsert", args });
+            return { id: "item-1", ...args.create };
+          },
         },
         article: {
           findUnique: async () => stubArticle,
@@ -131,6 +148,9 @@ beforeEach(() => {
   stubArticle = { id: "a1" };
   stubUserLists = [];
   stubBookmarkedItems = [];
+  stubItemCount = 0;
+  stubSavedRows = [];
+  itemCalls = [];
 });
 
 // ---------------------------------------------------------------------------
@@ -323,4 +343,67 @@ test("getArticleListMembership returns null when the article is not viewable", a
   const { getArticleListMembership } = await import("@/lib/article-library/collections/membership");
   const result = await getArticleListMembership("user-1", "draft-1");
   assert.equal(result, null);
+});
+
+// ---------------------------------------------------------------------------
+// setBookmark / isBookmarked / listBookmarkedArticles (/api/v1 bookmarks)
+// ---------------------------------------------------------------------------
+
+test("setBookmark adds to or removes from the default list idempotently", async () => {
+  stubDefaultList = defaultListFixture();
+  stubListById = defaultListFixture();
+  const { setBookmark } = await import("@/lib/article-library/collections/commands");
+
+  assert.deepEqual(await setBookmark("user-1", "a1", true), { ok: true, bookmarked: true });
+  assert.deepEqual(await setBookmark("user-1", "a1", false), { ok: true, bookmarked: false });
+  assert.deepEqual(itemCalls.map((call) => call.op), ["upsert", "deleteMany"]);
+});
+
+test("setBookmark returns 404 when the article is not viewable", async () => {
+  stubDefaultList = defaultListFixture();
+  stubListById = defaultListFixture();
+  stubArticle = null;
+  const { setBookmark } = await import("@/lib/article-library/collections/commands");
+  assertCommandFailure((await setBookmark("user-1", "hidden", true)) as CommandResult, 404);
+  assert.equal(itemCalls.length, 0);
+});
+
+test("isBookmarked counts the article in the user's default list only", async () => {
+  const { isBookmarked } = await import("@/lib/article-library/collections/read-models");
+  assert.equal(await isBookmarked("user-1", "a1"), false);
+  stubItemCount = 1;
+  assert.equal(await isBookmarked("user-1", "a1"), true);
+  assert.deepEqual(itemCalls[0]?.args, { where: { articleId: "a1", list: { userId: "user-1", isDefault: true } } });
+});
+
+test("listBookmarkedArticles pages newest-first and reports whether more remain", async () => {
+  const article = (id: string) => ({
+    id,
+    title: `T ${id}`,
+    author: null,
+    source: null,
+    category: null,
+    difficulty: "B1",
+    readingMinutes: 3,
+    publishedAt: null,
+    heroImage: null,
+    content: null,
+    wordCount: null,
+  });
+  stubSavedRows = [{ article: article("a1") }, { article: article("a2") }, { article: article("a3") }];
+  const { listBookmarkedArticles } = await import("@/lib/article-library/collections/read-models");
+
+  const page = await listBookmarkedArticles("user-1", { offset: 4, limit: 2 });
+  assert.deepEqual(page.articles.map((a) => a.id), ["a1", "a2"]);
+  assert.equal(page.hasMore, true);
+  assert.deepEqual(itemCalls[0]?.args, {
+    where: { list: { userId: "user-1", isDefault: true } },
+    orderBy: [{ addedAt: "desc" }, { id: "asc" }],
+    skip: 4,
+    take: 3,
+    include: { article: true },
+  });
+
+  stubSavedRows = [{ article: article("a9") }];
+  assert.equal((await listBookmarkedArticles("user-1", { offset: 0, limit: 2 })).hasMore, false);
 });

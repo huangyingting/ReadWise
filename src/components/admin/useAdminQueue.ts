@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { getJson } from "@/lib/client-fetch";
+import type { Endpoint } from "@readwise/contracts";
+import { api } from "@/lib/api-v1/web-client";
 import { classifyAdminFetchError, type AdminFetchErrorState } from "@/lib/admin/admin-fetch-state";
 
 export type AdminQueueState<P> =
@@ -13,7 +14,7 @@ export type AdminQueueState<P> =
 /**
  * Filter + fetch state for a paginated admin review queue. Filters are mirrored
  * into the URL (`router.replace`, no scroll) so a reload or shared link restores
- * the same view; every filter change refetches `endpoint?{buildQuery(filters)}`.
+ * the same view; every filter change refetches `endpoint` with the same query.
  *
  * `buildQuery` and `onLoaded` must be stable (module-level or memoized).
  */
@@ -23,7 +24,8 @@ export function useAdminQueue<F extends { offset: number }, P>({
   buildQuery,
   onLoaded,
 }: {
-  endpoint: string;
+  /** A GET list endpoint whose response is the page type `P`. */
+  endpoint: Endpoint & { method: "GET" };
   initialFilters: F;
   buildQuery: (filters: F) => string;
   /** Called after each successful load (e.g. to clear a row selection). */
@@ -38,7 +40,8 @@ export function useAdminQueue<F extends { offset: number }, P>({
     async (f: F) => {
       setData({ status: "loading" });
       try {
-        const page = await getJson<P>(`${endpoint}?${buildQuery(f)}`);
+        const query = Object.fromEntries(new URLSearchParams(buildQuery(f)));
+        const page = (await api.call(endpoint, { query } as never)) as P;
         setData({ status: "ready", page });
         onLoaded?.();
       } catch (err) {

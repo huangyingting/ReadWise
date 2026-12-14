@@ -28,7 +28,9 @@ import {
 import type { SupportedLanguage } from "@/lib/supported-languages";
 import { STORAGE_KEYS } from "@/lib/storage-keys";
 import { t } from "@/lib/i18n";
-import { clientErrorMessage, postJson } from "@/lib/client-fetch";
+import { endpoints } from "@readwise/contracts";
+import { clientErrorMessage } from "@/lib/client-fetch";
+import { api } from "@/lib/api-v1/web-client";
 
 const BILINGUAL_PREFS_KEY = STORAGE_KEYS.BILINGUAL_PREFS;
 const BILINGUAL_TRANSLATION_SELECTOR = ".bilingual-translation";
@@ -130,9 +132,9 @@ export default function BilingualBody({
       setLoading(true);
       setError(null);
       try {
-        const data = await postJson<TranslationData>(
-          `/api/reader/${articleId}/translate`,
-          { lang: targetLang },
+        const data: TranslationData = await api.call(
+          endpoints.translateArticle,
+          { params: { id: articleId }, body: { lang: targetLang } },
           { signal, timeoutMs: TRANSLATION_TIMEOUT_MS },
         );
         setTranslation(data);

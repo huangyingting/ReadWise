@@ -40,7 +40,6 @@ export const BACKFILL_RUN_STATUSES = [
   BackfillRunStatus.CANCELLED,
   BackfillRunStatus.FAILED,
 ] as const;
-export type BackfillRunStatusFilter = (typeof BACKFILL_RUN_STATUSES)[number];
 
 /** Scope of a backfill scan: one provider, optionally one discovery source. */
 export type BackfillScanScope = {

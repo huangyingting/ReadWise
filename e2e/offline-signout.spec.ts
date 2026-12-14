@@ -50,7 +50,7 @@ async function saveSeededArticleOffline(page: Page): Promise<void> {
       name: "E2E Critical Reading Smoke Article",
     }),
   ).toBeVisible();
-  await page.request.get(`/api/reader/${TEST_ARTICLE_ID}/offline?meta=1`, {
+  await page.request.get(`/api/v1/articles/${TEST_ARTICLE_ID}/offline/version`, {
     timeout: 120_000,
   });
   await page.getByRole("button", {

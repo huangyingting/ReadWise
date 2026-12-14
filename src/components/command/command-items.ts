@@ -127,7 +127,7 @@ export type ArticleSelectable = {
   ariaId: string;
   article: ListingArticle;
 };
-export type MoreSelectable = { kind: "more"; ariaId: string; offset: number };
+export type MoreSelectable = { kind: "more"; ariaId: string; cursor: string };
 export type SelectableItem =
   | PageSelectable
   | ActionSelectable

@@ -1,7 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { clientErrorMessage, postJson } from "@/lib/client-fetch";
+import { endpoints } from "@readwise/contracts";
+import { clientErrorMessage } from "@/lib/client-fetch";
+import { api } from "@/lib/api-v1/web-client";
 
 export type VocabularyItem = {
   word: string;
@@ -31,8 +33,12 @@ export type UseArticleVocabularyPanelResult = {
   retry: () => void;
 };
 
-function getSavedMutationEndpoint(saved: boolean): string {
-  return saved ? "/api/vocabulary/unsave" : "/api/vocabulary/save";
+function toggleSavedWord(item: VocabularyItem, articleId: string) {
+  return item.saved
+    ? api.call(endpoints.unsaveWord, { body: { word: item.word } })
+    : api.call(endpoints.saveWord, {
+        body: { word: item.word, explanation: item.explanation, example: item.example, articleId },
+      });
 }
 
 /**
@@ -58,10 +64,7 @@ export function useArticleVocabularyPanel(
     setLoading(true);
     setError(null);
     try {
-      const data = await postJson<VocabularyResponse>(
-        `/api/reader/${articleId}/vocabulary`,
-        {},
-      );
+      const data: VocabularyResponse = await api.call(endpoints.getArticleVocabulary, { params: { id: articleId } });
       setItems(data.items);
       setFallback(data.fallback);
       setLoaded(true);
@@ -83,12 +86,7 @@ export function useArticleVocabularyPanel(
       if (pending) return;
       setPending(item.word);
       setError(null);
-      void postJson(getSavedMutationEndpoint(item.saved), {
-        word: item.word,
-        explanation: item.explanation,
-        example: item.example,
-        articleId,
-      })
+      void toggleSavedWord(item, articleId)
         .then(() => {
           setItems((prev) =>
             prev.map((it) =>

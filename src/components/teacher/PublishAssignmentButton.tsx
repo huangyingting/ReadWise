@@ -1,6 +1,7 @@
 "use client";
 
-import { patchJson } from "@/lib/client-fetch";
+import { endpoints } from "@readwise/contracts";
+import { api } from "@/lib/api-v1/web-client";
 import { useMutation } from "@/hooks/useMutation";
 import { Button } from "@/components/ui/Button";
 
@@ -17,9 +18,7 @@ export default function PublishAssignmentButton({
 
   async function publishAssignment() {
     await run(async () => {
-      await patchJson(`/api/assignments/${encodeURIComponent(assignmentId)}`, {
-        publishState: "PUBLISHED",
-      });
+      await api.call(endpoints.updateAssignment, { params: { id: assignmentId }, body: { publishState: "PUBLISHED" } });
     }, { refreshOnSuccess: true });
   }
 

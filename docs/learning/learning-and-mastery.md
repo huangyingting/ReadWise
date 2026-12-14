@@ -156,9 +156,9 @@ The final `comprehensionScore` is clamped to 0-1.
 ## Today comprehension feedback
 
 Today's lightweight comprehension self-check is separate from full quiz history.
-`GET /api/today/comprehension` selects zero or one cached `QuizQuestion` for the
+`GET /api/v1/today/comprehension` selects zero or one cached `QuizQuestion` for the
 day's primary article and returns display text/options only; `correctIndex` is
-never sent to the client. `POST /api/today/comprehension` accepts:
+never sent to the client. `POST /api/v1/today/comprehension` accepts:
 
 - `selfRating`: `confident`, `partial`, or `confused`;
 - optional `questionId` and `selectedIndex`, graded server-side;
@@ -265,7 +265,7 @@ aggregate skill lines only. Study Plan consumes
 `coachMemorySkillConfidences(userId)` and falls back to `SkillMastery` when no
 memory rows exist, so cold-start behavior is unchanged.
 
-Learners can clear memory with `DELETE /api/coach-memory`; this hard-deletes
+Learners can clear memory with `DELETE /api/v1/me/coach-memory`; this hard-deletes
 `LearnerCoachMemory` rows for the authenticated user and leaves `SkillMastery`
 intact as the source of truth.
 
@@ -373,7 +373,7 @@ Reading placement is documented in [`placement.md`](./placement.md). It is a
 privacy-preserving cold-start/retake flow that stores only counts and controlled
 level values in `PlacementResult`.
 
-Gamification widgets and `GET /api/gamification/summary` are documented in
+Gamification widgets and `GET /api/v1/stats` are documented in
 [`gamification.md`](./gamification.md). They expose streak, shield, daily-goal,
 last-seven-day, and due-count metadata without duplicating mastery state.
 

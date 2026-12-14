@@ -19,6 +19,7 @@ import assert from "node:assert/strict";
 
 import { getReq, jsonPost, readJson, type RouteHandler, withParams } from "./support/route";
 import { type AuthState, fullAuthExports } from "./support/auth-mock";
+import { contentVersion, type V1ErrorBody } from "./support/admin-fixtures";
 
 type AuditCall = { action: string; metadata?: Record<string, unknown>; targetId?: string; targetType?: string };
 
@@ -36,7 +37,7 @@ let rescrapeOutcome: Record<string, unknown> = {
 };
 let statusResult: unknown = {
   articleId: "art-1",
-  activeVersion: { id: "ver-1", status: "ACTIVE", isActive: true, isPending: false },
+  activeVersion: contentVersion(),
   pendingVersion: null,
   annotationCount: 0,
   versions: [],
@@ -101,7 +102,7 @@ beforeEach(() => {
   };
   statusResult = {
     articleId: "art-1",
-    activeVersion: { id: "ver-1", status: "ACTIVE", isActive: true, isPending: false },
+    activeVersion: contentVersion(),
     pendingVersion: null,
     annotationCount: 0,
     versions: [],
@@ -109,11 +110,11 @@ beforeEach(() => {
 });
 
 const importPost = async () =>
-  ((await import("@/app/api/admin/articles/[id]/force-rescrape/route")) as { POST: RouteHandler }).POST;
+  ((await import("@/app/api/v1/admin/articles/[id]/force-rescrape/route")) as { POST: RouteHandler }).POST;
 const importGet = async () =>
-  ((await import("@/app/api/admin/articles/[id]/force-rescrape/route")) as { GET: RouteHandler }).GET;
+  ((await import("@/app/api/v1/admin/articles/[id]/force-rescrape/route")) as { GET: RouteHandler }).GET;
 
-const postUrl = "http://test/api/admin/articles/art-1/force-rescrape";
+const postUrl = "http://test/api/v1/admin/articles/art-1/force-rescrape";
 const params = withParams({ id: "art-1" });
 
 // ---- POST auth gating (AC3: only the gated endpoint reaches the runner) ----
@@ -148,8 +149,8 @@ test("POST is hard-disabled by SCRAPER_FORCE_RESCRAPE=false (503, no runner call
   const POST = await importPost();
   const res = await POST(jsonPost(postUrl, { reason: "legal correction" }), params);
   assert.equal(res.status, 503);
-  const data = await readJson<{ reason?: string }>(res);
-  assert.equal(data.reason, "disabled");
+  const data = await readJson<V1ErrorBody>(res);
+  assert.equal(data.code, "disabled");
   assert.equal(requestCalls.length, 0);
   assert.equal(auditCalls.length, 0);
 });
@@ -160,7 +161,14 @@ test("POST dry-run returns a preview and writes NO audit", async () => {
   rescrapeOutcome = {
     ok: true,
     kind: "dry-run",
-    preview: { articleId: "art-1", annotationCount: 2, migratorWired: false, wouldActivate: false },
+    preview: {
+      articleId: "art-1",
+      activeVersion: null,
+      annotationCount: 2,
+      migratorWired: false,
+      annotationGate: { pass: false, reason: "annotation-migration-required" },
+      wouldActivate: false,
+    },
   };
   const POST = await importPost();
   const res = await POST(jsonPost(postUrl, { reason: "preview", dryRun: true }), params);
@@ -225,9 +233,8 @@ test("POST concurrent conflict returns 409 and writes NO audit", async () => {
   const POST = await importPost();
   const res = await POST(jsonPost(postUrl, { reason: "refresh" }), params);
   assert.equal(res.status, 409);
-  const data = await readJson<{ reason: string; concurrent: boolean }>(res);
-  assert.equal(data.reason, "conflict");
-  assert.equal(data.concurrent, true);
+  const data = await readJson<V1ErrorBody>(res);
+  assert.equal(data.code, "conflict");
   assert.equal(auditCalls.length, 0);
 });
 
@@ -246,8 +253,8 @@ test("POST an ineligible (non-public) target returns 409 (no audit)", async () =
   const POST = await importPost();
   const res = await POST(jsonPost(postUrl, { reason: "refresh" }), params);
   assert.equal(res.status, 409);
-  const data = await readJson<{ reason: string }>(res);
-  assert.equal(data.reason, "not-public");
+  const data = await readJson<V1ErrorBody>(res);
+  assert.equal(data.code, "not-public");
   assert.equal(auditCalls.length, 0);
 });
 

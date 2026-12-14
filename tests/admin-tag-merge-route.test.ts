@@ -1,5 +1,5 @@
 /**
- * Route tests for POST /api/admin/tags/[id]/merge (issue #995).
+ * Route tests for POST /api/v1/admin/tags/[id]/merge (issue #995).
  *
  * Covers: auth/capability, source/target validation, self-merge,
  * transactional reassignment/delete/audit semantics, conflict/not-found.
@@ -29,14 +29,14 @@ let auditInputs: Array<Record<string, unknown>> = [];
 let securityEvents: Array<{ type: string }> = [];
 let cacheRevalidated = false;
 
-const MERGE_URL = "http://test/api/admin/tags/source-tag-1/merge";
+const MERGE_URL = "http://test/api/v1/admin/tags/source-tag-1/merge";
 
 function mergeRequest(body: unknown) {
   return jsonPost(MERGE_URL, body);
 }
 
 async function loadPost(): Promise<RouteHandler> {
-  const { POST } = (await import("@/app/api/admin/tags/[id]/merge/route")) as {
+  const { POST } = (await import("@/app/api/v1/admin/tags/[id]/merge/route")) as {
     POST: RouteHandler;
   };
   return POST;
@@ -133,14 +133,14 @@ beforeEach(() => {
 // Auth / capability
 // ---------------------------------------------------------------------------
 
-test("POST /api/admin/tags/[id]/merge returns 401 when unauthenticated", async () => {
+test("POST /api/v1/admin/tags/[id]/merge returns 401 when unauthenticated", async () => {
   authState = "unauth";
   const POST = await loadPost();
   const res = await POST(mergeRequest({ targetId: "target-1" }), withParams({ id: "source-1" }));
   assert.equal(res.status, 401);
 });
 
-test("POST /api/admin/tags/[id]/merge returns 403 when lacking capability", async () => {
+test("POST /api/v1/admin/tags/[id]/merge returns 403 when lacking capability", async () => {
   authState = "forbidden";
   const POST = await loadPost();
   const res = await POST(mergeRequest({ targetId: "target-1" }), withParams({ id: "source-1" }));
@@ -151,13 +151,13 @@ test("POST /api/admin/tags/[id]/merge returns 403 when lacking capability", asyn
 // Input validation
 // ---------------------------------------------------------------------------
 
-test("POST /api/admin/tags/[id]/merge returns 400 for missing targetId", async () => {
+test("POST /api/v1/admin/tags/[id]/merge returns 400 for missing targetId", async () => {
   const POST = await loadPost();
   const res = await POST(mergeRequest({}), withParams({ id: "source-1" }));
   assert.equal(res.status, 400);
 });
 
-test("POST /api/admin/tags/[id]/merge returns 400 for empty targetId", async () => {
+test("POST /api/v1/admin/tags/[id]/merge returns 400 for empty targetId", async () => {
   const POST = await loadPost();
   const res = await POST(mergeRequest({ targetId: "" }), withParams({ id: "source-1" }));
   assert.equal(res.status, 400);
@@ -167,7 +167,7 @@ test("POST /api/admin/tags/[id]/merge returns 400 for empty targetId", async () 
 // Self-merge
 // ---------------------------------------------------------------------------
 
-test("POST /api/admin/tags/[id]/merge returns error for self-merge", async () => {
+test("POST /api/v1/admin/tags/[id]/merge returns error for self-merge", async () => {
   mergeResult = { ok: false, error: "Cannot merge a tag into itself", status: 400 };
   const POST = await loadPost();
   const res = await POST(mergeRequest({ targetId: "source-1" }), withParams({ id: "source-1" }));
@@ -180,14 +180,14 @@ test("POST /api/admin/tags/[id]/merge returns error for self-merge", async () =>
 // Not found
 // ---------------------------------------------------------------------------
 
-test("POST /api/admin/tags/[id]/merge returns 404 when source not found", async () => {
+test("POST /api/v1/admin/tags/[id]/merge returns 404 when source not found", async () => {
   mergeResult = { ok: false, error: "Source tag not found", status: 404 };
   const POST = await loadPost();
   const res = await POST(mergeRequest({ targetId: "target-1" }), withParams({ id: "missing" }));
   assert.equal(res.status, 404);
 });
 
-test("POST /api/admin/tags/[id]/merge returns 404 when target not found", async () => {
+test("POST /api/v1/admin/tags/[id]/merge returns 404 when target not found", async () => {
   mergeResult = { ok: false, error: "Target tag not found", status: 404 };
   const POST = await loadPost();
   const res = await POST(mergeRequest({ targetId: "missing" }), withParams({ id: "source-1" }));
@@ -198,7 +198,7 @@ test("POST /api/admin/tags/[id]/merge returns 404 when target not found", async 
 // Success / transactional reassignment
 // ---------------------------------------------------------------------------
 
-test("POST /api/admin/tags/[id]/merge returns success with moved count", async () => {
+test("POST /api/v1/admin/tags/[id]/merge returns success with moved count", async () => {
   mergeResult = { ok: true, moved: 3 };
   const POST = await loadPost();
   const res = await POST(mergeRequest({ targetId: "target-1" }), withParams({ id: "source-1" }));
@@ -209,7 +209,7 @@ test("POST /api/admin/tags/[id]/merge returns success with moved count", async (
   assert.ok(cacheRevalidated);
 });
 
-test("POST /api/admin/tags/[id]/merge passes correct source and target ids", async () => {
+test("POST /api/v1/admin/tags/[id]/merge passes correct source and target ids", async () => {
   const POST = await loadPost();
   await POST(mergeRequest({ targetId: "target-42" }), withParams({ id: "src-99" }));
   assert.deepEqual(mergeCallArgs, { sourceId: "src-99", targetId: "target-42" });
@@ -219,7 +219,7 @@ test("POST /api/admin/tags/[id]/merge passes correct source and target ids", asy
 // Audit callback
 // ---------------------------------------------------------------------------
 
-test("POST /api/admin/tags/[id]/merge invokes audit callback with merge metadata", async () => {
+test("POST /api/v1/admin/tags/[id]/merge invokes audit callback with merge metadata", async () => {
   mergeResult = { ok: true, moved: 8 };
   const POST = await loadPost();
   await POST(mergeRequest({ targetId: "target-1" }), withParams({ id: "source-1" }));
@@ -233,7 +233,7 @@ test("POST /api/admin/tags/[id]/merge invokes audit callback with merge metadata
   assert.equal(meta.moved, 8);
 });
 
-test("POST /api/admin/tags/[id]/merge audit metadata contains no private content", async () => {
+test("POST /api/v1/admin/tags/[id]/merge audit metadata contains no private content", async () => {
   mergeResult = { ok: true, moved: 2 };
   const POST = await loadPost();
   await POST(mergeRequest({ targetId: "target-1" }), withParams({ id: "source-1" }));
@@ -245,14 +245,14 @@ test("POST /api/admin/tags/[id]/merge audit metadata contains no private content
   assert.ok(!("tagName" in meta));
 });
 
-test("POST /api/admin/tags/[id]/merge does not invoke audit callback on failure", async () => {
+test("POST /api/v1/admin/tags/[id]/merge does not invoke audit callback on failure", async () => {
   mergeResult = { ok: false, error: "Source tag not found", status: 404 };
   const POST = await loadPost();
   await POST(mergeRequest({ targetId: "target-1" }), withParams({ id: "missing" }));
   assert.equal(auditInputs.length, 0);
 });
 
-test("POST /api/admin/tags/[id]/merge does not revalidate cache on failure", async () => {
+test("POST /api/v1/admin/tags/[id]/merge does not revalidate cache on failure", async () => {
   mergeResult = { ok: false, error: "Source tag not found", status: 404 };
   const POST = await loadPost();
   await POST(mergeRequest({ targetId: "target-1" }), withParams({ id: "missing" }));

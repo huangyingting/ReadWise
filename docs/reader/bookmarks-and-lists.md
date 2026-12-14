@@ -30,7 +30,7 @@ flowchart TD
 | Read models | `src/lib/article-library/collections/read-models.ts` | User list summaries and list detail with articles. |
 | Membership read model | `src/lib/article-library/collections/membership.ts` | Which user lists contain a visible article. |
 | Schemas | `src/lib/article-library/collections/schemas.ts` | Route payload validation. |
-| API routes | `src/app/api/lists/**`, `src/app/api/bookmarks/**` | Authenticated user-scoped list/bookmark routes. |
+| API routes | `src/app/api/v1/lists/**`, `src/app/api/v1/bookmarks/**` | Authenticated user-scoped list/bookmark routes. |
 
 ## Data model
 

@@ -41,10 +41,7 @@ const MODULES: ModuleConfig[] = [
     dir: resolve(ROOT_DIR, "src/lib/push"),
     expectedExports: [
       "isPushConfigured",
-      "rawObjectBody",
-      "subscribeBody",
       "subscribePush",
-      "unsubscribeBody",
       "unsubscribePush",
       "vapidPublicKey",
     ],

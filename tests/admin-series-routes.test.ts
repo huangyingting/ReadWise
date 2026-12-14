@@ -53,9 +53,9 @@ let auditCalls: Array<{
   metadata?: Record<string, unknown> | null;
 }> = [];
 
-const COLLECTION_URL = "http://test/api/admin/series";
-const DETAIL_URL = "http://test/api/admin/series/series-1";
-const REORDER_URL = "http://test/api/admin/series/series-1/reorder";
+const COLLECTION_URL = "http://test/api/v1/admin/series";
+const DETAIL_URL = "http://test/api/v1/admin/series/series-1";
+const REORDER_URL = "http://test/api/v1/admin/series/series-1/reorder";
 
 function makeSeries(id: string, status: "draft" | "active" | "archived" = "draft"): SeriesDetail {
   return {
@@ -88,7 +88,8 @@ before(() => {
       },
       getSeriesForAdmin: async (id: string) => {
         detailCalls.push(id);
-        return detailRow;
+        // The detail read model also resolves member titles.
+        return detailRow ? { ...detailRow, articles: [] } : detailRow;
       },
       createReadingSeries: async (body: Record<string, unknown>) => {
         createCalls.push(body);
@@ -171,11 +172,11 @@ beforeEach(() => {
 });
 
 async function loadCollectionHandlers(): Promise<{ GET: RouteHandler; POST: RouteHandler }> {
-  return import("@/app/api/admin/series/route") as Promise<{ GET: RouteHandler; POST: RouteHandler }>;
+  return import("@/app/api/v1/admin/series/route") as Promise<{ GET: RouteHandler; POST: RouteHandler }>;
 }
 
 async function loadDetailHandlers(): Promise<{ GET: RouteHandler; PATCH: RouteHandler; DELETE: RouteHandler }> {
-  return import("@/app/api/admin/series/[id]/route") as Promise<{
+  return import("@/app/api/v1/admin/series/[id]/route") as Promise<{
     GET: RouteHandler;
     PATCH: RouteHandler;
     DELETE: RouteHandler;
@@ -183,11 +184,11 @@ async function loadDetailHandlers(): Promise<{ GET: RouteHandler; PATCH: RouteHa
 }
 
 async function loadReorderHandler(): Promise<RouteHandler> {
-  const mod = await import("@/app/api/admin/series/[id]/reorder/route") as { POST: RouteHandler };
+  const mod = await import("@/app/api/v1/admin/series/[id]/reorder/route") as { POST: RouteHandler };
   return mod.POST;
 }
 
-test("GET /api/admin/series enforces auth/capability and returns list payloads", async () => {
+test("GET /api/v1/admin/series enforces auth/capability and returns list payloads", async () => {
   const { GET } = await loadCollectionHandlers();
 
   authState = "unauth";
@@ -213,7 +214,7 @@ test("GET /api/admin/series enforces auth/capability and returns list payloads",
   assert.equal(body.series[1]?.status, "archived");
 });
 
-test("POST /api/admin/series validates payload and maps success/conflict", async () => {
+test("POST /api/v1/admin/series validates payload and maps success/conflict", async () => {
   const { POST } = await loadCollectionHandlers();
 
   let res = await POST(jsonPost(COLLECTION_URL, {}), undefined);
@@ -250,7 +251,7 @@ test("POST /api/admin/series validates payload and maps success/conflict", async
   assert.equal(auditCalls.at(-1)?.metadata?.articleCount, 2);
 });
 
-test("GET/PATCH/DELETE /api/admin/series/[id] cover not-found, validation, mutation, and conflicts", async () => {
+test("GET/PATCH/DELETE /api/v1/admin/series/[id] cover not-found, validation, mutation, and conflicts", async () => {
   const { GET, PATCH, DELETE } = await loadDetailHandlers();
 
   let res = await GET(getReq(DETAIL_URL), withParams({ id: "series-1" }));
@@ -314,7 +315,7 @@ test("GET/PATCH/DELETE /api/admin/series/[id] cover not-found, validation, mutat
   assert.equal(auditCalls.at(-1)?.targetId, "series-1");
 });
 
-test("POST /api/admin/series/[id]/reorder validates body and maps edge-case errors", async () => {
+test("POST /api/v1/admin/series/[id]/reorder validates body and maps edge-case errors", async () => {
   const POST = await loadReorderHandler();
 
   let res = await POST(

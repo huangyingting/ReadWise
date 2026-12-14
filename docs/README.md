@@ -50,13 +50,14 @@ docs/
 | [Access and tenancy](./access/README.md) | Who may use ReadWise and with what authority: account admission and lifecycle, capability-based RBAC, organizations, memberships, classrooms, and tenant privacy. | 5 |
 | [AI](./ai/README.md) | AI provider abstraction, prompt registry and versions, safety and structured output, evaluations, and the invocation ledger with budgets. | 6 |
 | [Analytics](./analytics/README.md) | Product analytics event stream and retention, domain reporting read models, and tenant reporting privacy bounds. | 3 |
-| [Architecture Decision Records](./architecture/README.md) | Architecture decision records: durable choices for the database, article access, audit logs, rate limiting, jobs, the AI ledger, media storage, tenancy, capabilities, and subsystem boundaries, with context and consequences. | 11 |
+| [Architecture Decision Records](./architecture/README.md) | Architecture decision records: durable choices for the database, article access, audit logs, rate limiting, jobs, the AI ledger, media storage, tenancy, capabilities, and subsystem boundaries, with context and consequences. | 12 |
 | [Content ingestion and policy](./content/README.md) | How articles enter and are governed: scraper providers and incremental discovery, extraction quality, the article library access policy, content policy, reporting, and legal content. | 8 |
 | [Learning](./learning/README.md) | Learner experience and evidence: Today sessions, mastery and SRS, placement and levels, study plans, gamification, reading series, and teacher and classroom learning tools. | 16 |
 | [Media](./media/README.md) | Media asset ownership and lifecycle, and local or Azure object storage. | 2 |
+| [Mobile](./mobile/README.md) | The native iOS and Android learner app (Expo / React Native in apps/mobile): code map, sign-in, screens, reader web view, configuration, testing, and builds. | 1 |
 | [Observability](./observability/README.md) | Structured logging, tracing, metrics, SLOs, client error reporting, and the investigation workflow. | 3 |
 | [Operations](./operations/README.md) | Running ReadWise: the job queue and worker, admin operations, releases and VM deployment, incident response, capacity, provider operations, and performance tuning. | 9 |
-| [Platform](./platform/README.md) | Shared infrastructure: API handler and catalog, authentication foundation, database and runbooks, CI, runtime config, health, push, i18n, primitives, testing data, and supply chain. | 16 |
+| [Platform](./platform/README.md) | Shared infrastructure: the /api/v1 contract and OpenAPI document, API handler and catalog, authentication foundation, database and runbooks, CI, runtime config, health, push, i18n, primitives, testing data, and supply chain. | 18 |
 | [Reader](./reader/README.md) | The reading experience: annotations, bookmarks and lists, imports, dictionary, translation, playback, reading levels, reader tools, offline sync, search, recommendations, and citations. | 12 |
 | [Security](./security/README.md) | Request protections, abuse prevention, and the data classification and retention matrix. | 3 |
 | [Speech](./speech/README.md) | Narration generation (cloud TTS and on-device), word timing, and pronunciation practice. | 3 |

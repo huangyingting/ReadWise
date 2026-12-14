@@ -56,25 +56,25 @@ const EXPECTED: Array<{
 }> = [
   {
     type: "today.skip",
-    endpoint: "/api/today/skip",
+    endpoint: "/api/v1/today/skip",
     key: "today-skip-user-1-2026-06-27",
     dedupe: "append-only",
   },
   {
     type: "today.read-complete",
-    endpoint: "/api/today/read-complete",
+    endpoint: "/api/v1/today/read-complete",
     key: "today-read-user-1-2026-06-27",
     dedupe: "latest-wins",
   },
   {
     type: "today.comprehension",
-    endpoint: "/api/today/comprehension",
+    endpoint: "/api/v1/today/comprehension",
     key: "today-comp-user-1-2026-06-27",
     dedupe: "latest-wins",
   },
   {
     type: "today.word-review-complete",
-    endpoint: "/api/today/word-review-complete",
+    endpoint: "/api/v1/today/word-review-complete",
     key: "today-review-user-1-2026-06-27",
     dedupe: "latest-wins",
   },

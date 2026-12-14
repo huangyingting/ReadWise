@@ -208,7 +208,7 @@ version columns were added — conflict resolution reuses each model's existing
 The search is tiered for resilience to sanitiser/whitespace reflow: exact
 offset slice → prefix/suffix context match → plain `indexOf` →
 whitespace-tolerant regex (`tokens.join("\\s+")`). The GET highlights route
-(`/api/reader/[id]/highlights`) annotates each returned highlight with its
+(`/api/v1/articles/[id]/highlights`) annotates each returned highlight with its
 anchor status via `annotateHighlightAnchors`.
 
 ### Note conflict UX
@@ -220,7 +220,7 @@ optimistic text and announces the merge; `InlineNoteEditor` enqueues the PATCH
 on failure and keeps the user's text.
 
 Pending highlight creates use anchor-addressed PATCH/DELETE operations on
-`/api/reader/:articleId/highlights`. Note updates carry the note from the
+`/api/v1/articles/:articleId/highlights`. Note updates carry the note from the
 original create as their base value, allowing the server to preserve both texts
 if another device changed the row before replay.
 
@@ -238,10 +238,10 @@ localDate)` pair, so **no article/word ids or content ever enter the queue**.
 
 | Type | Endpoint | Method | Idempotency key | Dedupe |
 | --- | --- | --- | --- | --- |
-| `today.skip` | `/api/today/skip` | `POST` | `today-skip-{userId}-{localDate}` | append-only |
-| `today.read-complete` | `/api/today/read-complete` | `POST` | `today-read-{userId}-{localDate}` | latest-wins |
-| `today.comprehension` | `/api/today/comprehension` | `POST` | `today-comp-{userId}-{localDate}` | latest-wins |
-| `today.word-review-complete` | `/api/today/word-review-complete` | `POST` | `today-review-{userId}-{localDate}` | latest-wins |
+| `today.skip` | `/api/v1/today/skip` | `POST` | `today-skip-{userId}-{localDate}` | append-only |
+| `today.read-complete` | `/api/v1/today/read-complete` | `POST` | `today-read-{userId}-{localDate}` | latest-wins |
+| `today.comprehension` | `/api/v1/today/comprehension` | `POST` | `today-comp-{userId}-{localDate}` | latest-wins |
+| `today.word-review-complete` | `/api/v1/today/word-review-complete` | `POST` | `today-review-{userId}-{localDate}` | latest-wins |
 
 The idempotency key is derived from the mutation type, the **authenticated
 `userId`** (never read from the payload), and the learner's local date, so a
@@ -328,7 +328,7 @@ mirrored there manually and must stay in sync).
 | `OFFLINE_PAYLOAD_VERSION` | `2` | Schema version of the cached article payload. |
 | `SW_CACHE_VERSION` | `"v5"` | Service-worker cache-name suffix. |
 
-`/api/reader/[id]/offline` returns `version` (`OFFLINE_PAYLOAD_VERSION:updatedAt:contentHash`)
+`/api/v1/articles/[id]/offline` returns `version` (`OFFLINE_PAYLOAD_VERSION:updatedAt:contentHash`)
 and a `contentHash` (FNV-1a over sanitized content). `?meta=1` returns just the
 metadata so a client can cheaply check staleness without re-downloading.
 
@@ -400,7 +400,7 @@ Pure helpers:
 their local hour, and **suppresses** sends outside the preferred time / inside
 quiet hours (reported via `ReminderResult.suppressed`; surfaced by
 `scripts/push-reminders.ts`). Preferences are read/written through
-`GET|PUT /api/push/preferences`; the UI is `ReminderPreferencesForm` in the
+`GET|PUT /api/v1/push/preferences`; the UI is `ReminderPreferencesForm` in the
 settings Notifications card.
 
 ---

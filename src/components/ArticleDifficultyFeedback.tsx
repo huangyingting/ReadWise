@@ -5,13 +5,14 @@
  *
  * A quick "How was the difficulty?" widget rendered at the end of each reader
  * article. Three buttons: Too Easy / Just Right / Too Hard. Clicking saves
- * the vote via POST /api/reader/[id]/difficulty-feedback and thanks the user.
+ * the vote via PUT /api/v1/articles/{id}/difficulty-vote and thanks the user.
  * After voting the widget is replaced by a "You rated: …" message.
  */
 
 import { useState } from "react";
 import { useMutation } from "@/hooks/useMutation";
-import { postJson } from "@/lib/client-fetch";
+import { endpoints } from "@readwise/contracts";
+import { api } from "@/lib/api-v1/web-client";
 import { Button } from "@/components/ui";
 
 type Vote = "too_easy" | "just_right" | "too_hard";
@@ -38,9 +39,7 @@ const VOTE_LABEL: Record<Vote, string> = {
 
 async function saveDifficultyFeedback(articleId: string, selectedVote: Vote) {
   try {
-    await postJson(`/api/reader/${articleId}/difficulty-feedback`, {
-      vote: selectedVote,
-    });
+    await api.call(endpoints.voteArticleDifficulty, { params: { id: articleId }, body: { vote: selectedVote } });
   } catch {
     throw new Error(FEEDBACK_ERROR_MESSAGE);
   }

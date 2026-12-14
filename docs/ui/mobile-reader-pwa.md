@@ -106,7 +106,7 @@ On **activate** the SW calls `self.clients.claim()` and purges all stale `readwi
 ### Saving an article
 
 1. Reader opens an article at `/reader/:id`.
-2. The toolbar's **Offline** button triggers `POST /api/reader/:id/offline` (implemented in `src/app/api/reader/[id]/offline/route.ts`), which returns the article content as JSON.
+2. The toolbar's **Offline** button triggers `POST /api/v1/articles/:id/offline` (implemented in `src/app/api/v1/articles/[id]/offline/route.ts`), which returns the article content as JSON.
 3. The article is stored in IndexedDB (`readwise-offline` database, `articles` object store) via `src/lib/offline/article-store.ts`.
 4. Articles expire after **30 days** (enforced client-side in the Offline Library UI).
 

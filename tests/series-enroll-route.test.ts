@@ -1,8 +1,8 @@
 /**
  * Route tests for the curated series enrollment API (#813):
- *   POST   /api/series/[id]/enroll
- *   DELETE /api/series/[id]/enroll
- *   GET    /api/series
+ *   PUT    /api/v1/series/[id]/enrollment
+ *   DELETE /api/v1/series/[id]/enrollment
+ *   GET    /api/v1/series
  *
  * Verifies the auth gate (401 unauthenticated) and the 404 for a missing or
  * non-public series. The series module is mocked so only the route wiring is
@@ -42,20 +42,20 @@ beforeEach(() => {
 });
 
 async function POST(id: string) {
-  const { POST: handler } = await import("@/app/api/series/[id]/enroll/route");
+  const { PUT: handler } = await import("@/app/api/v1/series/[id]/enrollment/route");
   return handler(
-    new Request(`http://localhost/api/series/${id}/enroll`, { method: "POST" }),
+    new Request(`http://localhost/api/v1/series/${id}/enrollment`, { method: "PUT" }),
     withParams({ id }),
   );
 }
 
 async function DELETE(id: string) {
-  const { DELETE: handler } = await import("@/app/api/series/[id]/enroll/route");
+  const { DELETE: handler } = await import("@/app/api/v1/series/[id]/enrollment/route");
   return handler(deleteReq(`http://localhost/api/series/${id}/enroll`), withParams({ id }));
 }
 
 async function GET() {
-  const { GET: handler } = await import("@/app/api/series/route");
+  const { GET: handler } = await import("@/app/api/v1/series/route");
   return handler(getReq("http://localhost/api/series"), withParams({}));
 }
 
@@ -85,6 +85,12 @@ test("DELETE unenroll: 401 when unauthenticated", async () => {
   authState = "unauth";
   const res = await DELETE("s1");
   assert.equal(res.status, 401);
+});
+
+test("DELETE unenroll: 200 leaves an enrolled series", async () => {
+  const res = await DELETE("s1");
+  assert.equal(res.status, 200);
+  assert.deepEqual(await readJson(res), { ok: true });
 });
 
 test("DELETE unenroll: 404 for a missing or non-public series", async () => {

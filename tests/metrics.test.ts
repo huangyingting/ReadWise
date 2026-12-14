@@ -31,8 +31,8 @@ function counterValue(name: string, labels: Record<string, string>): number {
 
 test("routeGroupFromPath replaces dynamic segments", () => {
   assert.equal(routeGroupFromPath("/api/reader/cma1234567890abcdef/progress"), "/api/reader/[id]/progress");
-  assert.equal(routeGroupFromPath("/api/admin/articles/550e8400-e29b-41d4-a716-446655440000/rebuild"), "/api/admin/articles/[id]/rebuild");
-  assert.equal(routeGroupFromPath("/api/admin/articles/ingest"), "/api/admin/articles/ingest");
+  assert.equal(routeGroupFromPath("/api/v1/admin/articles/550e8400-e29b-41d4-a716-446655440000/rebuild"), "/api/v1/admin/articles/[id]/rebuild");
+  assert.equal(routeGroupFromPath("/api/v1/admin/articles/ingest"), "/api/v1/admin/articles/ingest");
   assert.equal(routeGroupFromPath("/api/lists/list-id-short/items/a1"), "/api/lists/[id]/items/[id]");
   assert.equal(routeGroupFromPath("/dashboard/abc"), "/other");
 });

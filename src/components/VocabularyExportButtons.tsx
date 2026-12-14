@@ -1,17 +1,18 @@
 "use client";
 
+import { buildUrl, endpoints } from "@readwise/contracts";
 import { buttonVariants } from "@/components/ui/Button";
 import { Tooltip } from "@/components/ui";
 
 const EXPORT_LINKS = [
   {
-    href: "/api/vocabulary/export?format=csv",
+    href: buildUrl(endpoints.exportWords, { query: { format: "csv" } }),
     label: "CSV",
     title:
       "Download a CSV spreadsheet — columns: word, definition, example sentence, article, date saved, next review date.",
   },
   {
-    href: "/api/vocabulary/export?format=anki",
+    href: buildUrl(endpoints.exportWords, { query: { format: "anki" } }),
     label: "Anki deck",
     title:
       "Download a tab-separated file you can import into Anki (a free flashcard app) — fields: word, definition, example sentence.",

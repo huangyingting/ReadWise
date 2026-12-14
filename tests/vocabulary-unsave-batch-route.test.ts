@@ -30,7 +30,7 @@ function unsaveRequest(body: unknown) {
 }
 
 async function loadPost(): Promise<RouteHandler> {
-  const { POST } = (await import("@/app/api/vocabulary/unsave-batch/route")) as {
+  const { POST } = (await import("@/app/api/v1/words/remove-batch/route")) as {
     POST: RouteHandler;
   };
   return POST;

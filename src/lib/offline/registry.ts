@@ -35,7 +35,7 @@ export type DedupeBehavior = "latest-wins" | "append-only";
 export interface MutationRegistration {
   type: OfflineMutationType;
   /** Default HTTP method for this mutation type. */
-  method: "POST" | "PATCH" | "DELETE";
+  method: "POST" | "PUT" | "PATCH" | "DELETE";
   /** API path prefix(es) this type is allowed to target. */
   endpointPrefixes: readonly string[];
   /**
@@ -59,43 +59,43 @@ export interface MutationRegistration {
 export const OFFLINE_MUTATION_REGISTRY: readonly MutationRegistration[] = [
   {
     type: "progress",
-    method: "POST",
-    endpointPrefixes: ["/api/progress"],
+    method: "PUT",
+    endpointPrefixes: ["/api/v1/articles/"],
   },
   {
     type: "saveWord",
     method: "POST",
-    endpointPrefixes: ["/api/saved-words"],
+    endpointPrefixes: ["/api/v1/words"],
   },
   {
     type: "removeWord",
-    method: "DELETE",
-    endpointPrefixes: ["/api/saved-words"],
+    method: "POST",
+    endpointPrefixes: ["/api/v1/words/remove"],
   },
   {
     type: "highlight.create",
     method: "POST",
-    endpointPrefixes: ["/api/highlights"],
+    endpointPrefixes: ["/api/v1/articles/", "/api/v1/highlights/"],
   },
   {
     type: "highlight.color",
     method: "PATCH",
-    endpointPrefixes: ["/api/highlights"],
+    endpointPrefixes: ["/api/v1/articles/", "/api/v1/highlights/"],
   },
   {
     type: "highlight.note",
     method: "PATCH",
-    endpointPrefixes: ["/api/highlights"],
+    endpointPrefixes: ["/api/v1/articles/", "/api/v1/highlights/"],
   },
   {
     type: "highlight.delete",
     method: "DELETE",
-    endpointPrefixes: ["/api/highlights"],
+    endpointPrefixes: ["/api/v1/articles/", "/api/v1/highlights/"],
   },
   {
     type: "quiz.attempt",
     method: "POST",
-    endpointPrefixes: ["/api/quiz"],
+    endpointPrefixes: ["/api/v1/articles/"],
   },
   // ── Today Session offline mutations (#811) ───────────────────────────────
   // Replayed into the existing, idempotent Today API routes. Payloads carry
@@ -105,7 +105,7 @@ export const OFFLINE_MUTATION_REGISTRY: readonly MutationRegistration[] = [
   {
     type: "today.skip",
     method: "POST",
-    endpointPrefixes: ["/api/today/skip"],
+    endpointPrefixes: ["/api/v1/today/skip"],
     idempotencyKeyTemplate: "today-skip-{userId}-{localDate}",
     // Each skip is its own action; never collapse skips together.
     dedupe: "append-only",
@@ -113,21 +113,21 @@ export const OFFLINE_MUTATION_REGISTRY: readonly MutationRegistration[] = [
   {
     type: "today.read-complete",
     method: "POST",
-    endpointPrefixes: ["/api/today/read-complete"],
+    endpointPrefixes: ["/api/v1/today/read-complete"],
     idempotencyKeyTemplate: "today-read-{userId}-{localDate}",
     dedupe: "latest-wins",
   },
   {
     type: "today.comprehension",
     method: "POST",
-    endpointPrefixes: ["/api/today/comprehension"],
+    endpointPrefixes: ["/api/v1/today/comprehension"],
     idempotencyKeyTemplate: "today-comp-{userId}-{localDate}",
     dedupe: "latest-wins",
   },
   {
     type: "today.word-review-complete",
     method: "POST",
-    endpointPrefixes: ["/api/today/word-review-complete"],
+    endpointPrefixes: ["/api/v1/today/word-review-complete"],
     idempotencyKeyTemplate: "today-review-{userId}-{localDate}",
     dedupe: "latest-wins",
   },
@@ -173,10 +173,10 @@ export type TodayOfflineMutationType =
 
 /** Canonical Today endpoint for each Today mutation type. */
 export const TODAY_ENDPOINT_BY_TYPE: Record<TodayOfflineMutationType, string> = {
-  "today.skip": "/api/today/skip",
-  "today.read-complete": "/api/today/read-complete",
-  "today.comprehension": "/api/today/comprehension",
-  "today.word-review-complete": "/api/today/word-review-complete",
+  "today.skip": "/api/v1/today/skip",
+  "today.read-complete": "/api/v1/today/read-complete",
+  "today.comprehension": "/api/v1/today/comprehension",
+  "today.word-review-complete": "/api/v1/today/word-review-complete",
 };
 
 /** Idempotency-key prefix for each Today mutation type. */

@@ -6,14 +6,14 @@
  * delete (editors only).
  */
 
+import { endpoints } from "@readwise/contracts";
+import { api } from "@/lib/api-v1/web-client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Copy, Send, X } from "lucide-react";
 import ConfirmAction from "@/components/ConfirmAction";
-import { clientErrorMessage, deleteJson, postJson } from "@/lib/client-fetch";
+import { clientErrorMessage } from "@/lib/client-fetch";
 import { Button, Field, IconButton, Input, PanelError, Sheet } from "@/components/ui";
-
-type AssignResponse = { classrooms: Array<{ classroomId: string; created: number; failed: number }> };
 
 interface TextSetActionsProps {
   textSetId: string;
@@ -24,7 +24,7 @@ interface TextSetActionsProps {
 
 export default function TextSetActions({ textSetId, canEdit, classrooms }: TextSetActionsProps) {
   const router = useRouter();
-  const base = `/api/text-sets/${encodeURIComponent(textSetId)}`;
+  const params = { id: textSetId };
   const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
   const [dueDate, setDueDate] = useState("");
@@ -40,9 +40,9 @@ export default function TextSetActions({ textSetId, canEdit, classrooms }: TextS
     setPending("assign");
     setError(null);
     try {
-      const result = await postJson<AssignResponse>(`${base}/assign`, {
-        classroomIds: selected,
-        ...(dueDate ? { dueDate } : {}),
+      const result = await api.call(endpoints.assignTextSet, {
+        params,
+        body: { classroomIds: selected, ...(dueDate ? { dueDate } : {}) },
       });
       const created = result.classrooms.reduce((total, row) => total + row.created, 0);
       const failed = result.classrooms.reduce((total, row) => total + row.failed, 0);
@@ -64,7 +64,7 @@ export default function TextSetActions({ textSetId, canEdit, classrooms }: TextS
     setPending("duplicate");
     setError(null);
     try {
-      const copy = await postJson<{ id: string }>(`${base}/duplicate`, {});
+      const copy = await api.call(endpoints.duplicateTextSet, { params });
       router.push(`/teacher/text-sets/${encodeURIComponent(copy.id)}`);
     } catch (err) {
       setError(clientErrorMessage(err, "Couldn’t duplicate the text set."));
@@ -73,7 +73,7 @@ export default function TextSetActions({ textSetId, canEdit, classrooms }: TextS
   }
 
   async function remove() {
-    await deleteJson(base);
+    await api.call(endpoints.deleteTextSet, { params });
     router.push("/teacher/text-sets");
     router.refresh();
   }

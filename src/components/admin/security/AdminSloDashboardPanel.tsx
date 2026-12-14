@@ -1,10 +1,11 @@
 "use client";
 
+import { endpoints } from "@readwise/contracts";
+import { api } from "@/lib/api-v1/web-client";
 import { useCallback, useEffect, useState } from "react";
 
 import { AdminTableWrap } from "@/components/admin";
 import { Badge, Button, Card, EmptyState } from "@/components/ui";
-import { getJson } from "@/lib/client-fetch";
 import { formatDateTime } from "@/lib/display-format";
 import {
   classifyAdminFetchError,
@@ -16,7 +17,6 @@ import {
   formatSloPercent,
   sliCatalogByKey,
   sloStatusBadgeVariant,
-  sloStatusEndpoint,
   type SloDashboardResponse,
 } from "@/lib/admin/security/slo-ui";
 import { PanelErrorState, PanelSkeleton } from "../panel-states";
@@ -27,7 +27,7 @@ type LoadState =
   | { status: "ready"; data: SloDashboardResponse };
 
 /**
- * Read-only SLO dashboard (#1187). Fetches the point-in-time `/api/admin/slo`
+ * Read-only SLO dashboard (#1187). Fetches the point-in-time `/api/v1/admin/slo`
  * snapshot and renders loading, empty, denied/error, and ready states with only
  * aggregated metrics — never request bodies, article text, prompts, or secrets.
  */
@@ -37,7 +37,7 @@ export default function AdminSloDashboardPanel() {
   const load = useCallback(async () => {
     setData({ status: "loading" });
     try {
-      const response = await getJson<SloDashboardResponse>(sloStatusEndpoint());
+      const response = await api.call(endpoints.adminGetSlo, {});
       setData({ status: "ready", data: response });
     } catch (err) {
       setData({ status: "error", error: classifyAdminFetchError(err) });

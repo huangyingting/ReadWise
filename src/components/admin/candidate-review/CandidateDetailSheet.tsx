@@ -1,8 +1,9 @@
 "use client";
 
+import { endpoints } from "@readwise/contracts";
+import { api } from "@/lib/api-v1/web-client";
 import { Badge } from "@/components/ui";
 import { AdminDetailSheet, DetailRow, useAdminDetail } from "@/components/admin/AdminDetailSheet";
-import { getJson } from "@/lib/client-fetch";
 import { formatDateTime } from "@/lib/display-format";
 import {
   candidateStatusBadge,
@@ -19,14 +20,14 @@ interface CandidateDetailSheetProps {
 }
 
 async function fetchCandidateDetail(id: string): Promise<ReviewCandidateDetail> {
-  const body = await getJson<{ candidate: ReviewCandidateDetail }>(`/api/admin/candidates/${encodeURIComponent(id)}`);
+  const body = await api.call(endpoints.adminGetCandidate, { params: { id } });
   return body.candidate;
 }
 
 /**
  * Read-only detail drawer for one review candidate (#1100). Fetches the sanitized
  * detail DTO (provenance + canonical-conflict history) from
- * `/api/admin/candidates/{id}` and renders loading / error / ready states. Shows
+ * `/api/v1/admin/candidates/{id}` and renders loading / error / ready states. Shows
  * only sanitized metadata — never a URL, body, secret, or article content.
  */
 export default function CandidateDetailSheet({ candidateId, onClose }: CandidateDetailSheetProps) {

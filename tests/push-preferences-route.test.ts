@@ -4,7 +4,7 @@
  * Covers: auth, GET returns current preference, PUT validates body,
  * PUT upserts preference, error on invalid input.
  *
- * Mocks: @/lib/api-auth, @/lib/reminder-preferences, @/lib/push/schemas,
+ * Mocks: @/lib/api-auth, @/lib/reminder-preferences,
  *        @/lib/security/events, @/lib/security/client-ip.
  * No DB, no real auth, no network.
  */
@@ -71,17 +71,6 @@ before(() => {
     },
   });
 
-  mock.module("@/lib/push/schemas", {
-    namedExports: {
-      rawObjectBody: (value: unknown) => {
-        if (value === null || typeof value !== "object" || Array.isArray(value)) {
-          return { ok: false, error: "body must be an object" };
-        }
-        return { ok: true, value };
-      },
-    },
-  });
-
   mock.module("@/lib/security/audit", {
     namedExports: {
       AUDIT_ACTIONS: { securityAdminAccessDenied: "security.admin_access_denied" },
@@ -135,12 +124,12 @@ beforeEach(() => {
 const PREF_URL = "http://test/api/push/preferences";
 
 async function loadGet(): Promise<RouteHandler> {
-  const { GET } = (await import("@/app/api/push/preferences/route")) as { GET: RouteHandler };
+  const { GET } = (await import("@/app/api/v1/push/preferences/route")) as { GET: RouteHandler };
   return GET;
 }
 
 async function loadPut(): Promise<RouteHandler> {
-  const { PUT } = (await import("@/app/api/push/preferences/route")) as { PUT: RouteHandler };
+  const { PUT } = (await import("@/app/api/v1/push/preferences/route")) as { PUT: RouteHandler };
   return PUT;
 }
 

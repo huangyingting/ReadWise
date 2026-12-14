@@ -114,7 +114,7 @@ Each `Article` carries rights metadata:
 ### Applying a takedown
 
 Use the **Rights & takedown** panel on `/admin/articles/[id]` (gated on
-`content.moderate`) or `POST /api/admin/articles/[id]/takedown`
+`content.moderate`) or `POST /api/v1/admin/articles/[id]/takedown`
 (`{ state, note?, rightsNote? }`). The action (`src/lib/article-library/moderation.ts`
 `applyTakedown`):
 

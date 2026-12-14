@@ -131,22 +131,19 @@ export async function getFilteredSavedWords(
 
   const now = new Date();
 
+  // Search and the due filter are both OR groups, so they are ANDed
+  // explicitly; spreading them into one object would let one overwrite the other.
+  const conditions = [
+    ...(search
+      ? [{ OR: [{ word: { contains: search } }, { explanation: { contains: search } }] }]
+      : []),
+    ...(filter === "due" ? [{ OR: [{ dueAt: null }, { dueAt: { lte: now } }] }] : []),
+    ...(filter === "new" ? [{ dueAt: null }] : []),
+  ];
   const where = {
     userId,
-    ...(search
-      ? {
-          OR: [
-            { word: { contains: search } },
-            { explanation: { contains: search } },
-          ],
-        }
-      : {}),
     ...(articleId ? { articleId } : {}),
-    ...(filter === "due"
-      ? { OR: [{ dueAt: null }, { dueAt: { lte: now } }] }
-      : filter === "new"
-        ? { dueAt: null }
-        : {}),
+    ...(conditions.length > 0 ? { AND: conditions } : {}),
   };
 
   const [total, words] = await Promise.all([
@@ -205,6 +202,16 @@ export async function saveWord(
   });
 }
 
+/** One saved word by its text, or null when the user has not saved it. */
+export async function getSavedWordByWord(userId: string, word: string): Promise<SavedWordView | null> {
+  const trimmed = normalizeSavedWord(word);
+  if (!trimmed) return null;
+  return prisma.savedWord.findUnique({
+    where: { userId_word: { userId, word: trimmed } },
+    select: SAVED_WORD_SELECT,
+  });
+}
+
 /** Removes a word from the user's study list. No-op if it isn't saved. */
 export async function unsaveWord(userId: string, word: string): Promise<void> {
   const trimmed = normalizeSavedWord(word);
@@ -212,6 +219,14 @@ export async function unsaveWord(userId: string, word: string): Promise<void> {
     return;
   }
   await prisma.savedWord.deleteMany({ where: { userId, word: trimmed } });
+}
+
+/** Removes several saved words at once; returns how many were removed. */
+export async function unsaveWords(userId: string, words: string[]): Promise<number> {
+  const normalized = [...new Set(words.map(normalizeSavedWord).filter((word): word is string => Boolean(word)))];
+  if (normalized.length === 0) return 0;
+  const { count } = await prisma.savedWord.deleteMany({ where: { userId, word: { in: normalized } } });
+  return count;
 }
 
 /**

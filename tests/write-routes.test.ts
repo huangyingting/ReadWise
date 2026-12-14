@@ -20,6 +20,33 @@ let failure: Failure | null = null;
 let calls: Array<{ fn: string; args: unknown[] }> = [];
 let auditInputs: Array<Record<string, unknown>> = [];
 
+/** A write submission as the domain returns it. */
+function submissionRow(status: "DRAFT" | "SUBMITTED") {
+  return {
+    id: "w1",
+    assignmentId: null,
+    status,
+    body: "  keep spacing  ",
+    wordCount: 2,
+    prompt: "P",
+    rubricScores: {},
+    teacherFeedback: null,
+    revisionCount: 0,
+    submittedAt: null,
+    gradedAt: null,
+    updatedAt: "2026-12-01T00:00:00.000Z",
+  };
+}
+
+const LISTED_ASSIGNMENT = {
+  id: "as1",
+  classroomId: "c1",
+  classroomName: "Class",
+  articleId: "a1",
+  articleTitle: "Coral",
+  prompt: "P",
+};
+
 before(() => {
   mock.module("@/lib/api-auth", { namedExports: fullAuthExports(() => authState) });
   mock.module("@/lib/reader/route-guard", {
@@ -38,15 +65,15 @@ before(() => {
       },
       saveWriteDraft: async (userId: string, article: { id: string }, input: unknown) => {
         calls.push({ fn: "draft", args: [userId, article.id, input] });
-        return failure ?? { ok: true, submission: { id: "w1", status: "DRAFT" } };
+        return failure ?? { ok: true, submission: submissionRow("DRAFT") };
       },
       submitWriteResponse: async (userId: string, article: { id: string }, input: unknown) => {
         calls.push({ fn: "submit", args: [userId, article.id, input] });
-        return failure ?? { ok: true, submission: { id: "w1", status: "SUBMITTED" } };
+        return failure ?? { ok: true, submission: submissionRow("SUBMITTED") };
       },
       listAssignmentSubmissions: async (assignmentId: string) => {
         calls.push({ fn: "list", args: [assignmentId] });
-        return failure ?? { ok: true, assignment: { id: assignmentId }, submissions: [] };
+        return failure ?? { ok: true, assignment: { ...LISTED_ASSIGNMENT, id: assignmentId }, submissions: [] };
       },
       reviewWriteSubmission: async (
         id: string,
@@ -56,7 +83,7 @@ before(() => {
       ) => {
         calls.push({ fn: "review", args: [id, input] });
         auditInputs.push(audit({ action: "write_submission.grade", metadata: { assignmentId: "as1" } }));
-        return failure ?? { ok: true, submission: { id, status: "GRADED" } };
+        return failure ?? { ok: true, submission: { ...submissionRow("SUBMITTED"), id, status: "GRADED" } };
       },
     },
   });
@@ -72,14 +99,14 @@ beforeEach(() => {
 
 async function routes() {
   return {
-    write: (await import("@/app/api/reader/[id]/write/route")) as { GET: RouteHandler; PUT: RouteHandler },
-    submit: (await import("@/app/api/reader/[id]/write/submit/route")) as { POST: RouteHandler },
-    list: (await import("@/app/api/assignments/[id]/submissions/route")) as { GET: RouteHandler },
-    review: (await import("@/app/api/write-submissions/[id]/review/route")) as { POST: RouteHandler },
+    write: (await import("@/app/api/v1/articles/[id]/write/route")) as { GET: RouteHandler; PUT: RouteHandler },
+    submit: (await import("@/app/api/v1/articles/[id]/write/submit/route")) as { POST: RouteHandler },
+    list: (await import("@/app/api/v1/assignments/[id]/submissions/route")) as { GET: RouteHandler },
+    review: (await import("@/app/api/v1/write-submissions/[id]/review/route")) as { POST: RouteHandler },
   };
 }
 
-const WRITE = "http://test/api/reader/a1/write";
+const WRITE = "http://test/api/v1/articles/a1/write";
 const article = withParams({ id: "a1" });
 const put = (body: unknown) => makeJsonRequest(WRITE, "PUT", body);
 
@@ -89,9 +116,9 @@ test("write routes require a session", async () => {
   assert.equal((await r.write.GET(getReq(WRITE), article)).status, 401);
   assert.equal((await r.write.PUT(put({ assignmentId: null, body: "x" }), article)).status, 401);
   assert.equal((await r.submit.POST(jsonPost(`${WRITE}/submit`, { assignmentId: null, body: "x" }), article)).status, 401);
-  assert.equal((await r.list.GET(getReq("http://test/api/assignments/as1/submissions"), withParams({ id: "as1" }))).status, 401);
+  assert.equal((await r.list.GET(getReq("http://test/api/v1/assignments/as1/submissions"), withParams({ id: "as1" }))).status, 401);
   assert.equal(
-    (await r.review.POST(jsonPost("http://test/api/write-submissions/w1/review", { action: "grade", rubricScores: {} }), withParams({ id: "w1" }))).status,
+    (await r.review.POST(jsonPost("http://test/api/v1/write-submissions/w1/review", { action: "grade", rubricScores: {} }), withParams({ id: "w1" }))).status,
     401,
   );
   assert.deepEqual(calls, []);
@@ -109,11 +136,11 @@ test("context, draft, and submit act on readable articles for the signed-in lear
   assert.deepEqual(calls.at(-1)?.args[2], null, "no assignmentId means independent writing");
 
   const draft = await r.write.PUT(put({ assignmentId: null, body: "  keep spacing  " }), article);
-  assert.deepEqual(await draft.json(), { submission: { id: "w1", status: "DRAFT" } });
+  assert.deepEqual(await draft.json(), { submission: submissionRow("DRAFT") });
   assert.deepEqual(calls.at(-1)?.args[2], { assignmentId: null, body: "  keep spacing  " });
 
   const submitted = await r.submit.POST(jsonPost(`${WRITE}/submit`, { assignmentId: "as1", body: "Done" }), article);
-  assert.deepEqual(await submitted.json(), { submission: { id: "w1", status: "SUBMITTED" } });
+  assert.deepEqual(await submitted.json(), { submission: submissionRow("SUBMITTED") });
 
   articleReadable = false;
   assert.equal((await r.write.GET(getReq(WRITE), article)).status, 404);
@@ -148,18 +175,18 @@ test("domain failures map to statuses and messages", async () => {
 
 test("teachers list and review assignment responses; reviews are audited by id", async () => {
   const r = await routes();
-  const list = await r.list.GET(getReq("http://test/api/assignments/as1/submissions"), withParams({ id: "as1" }));
-  assert.deepEqual(await list.json(), { assignment: { id: "as1" }, submissions: [] });
+  const list = await r.list.GET(getReq("http://test/api/v1/assignments/as1/submissions"), withParams({ id: "as1" }));
+  assert.deepEqual(await list.json(), { assignment: LISTED_ASSIGNMENT, submissions: [] });
 
   const review = await r.review.POST(
-    jsonPost("http://test/api/write-submissions/w1/review", {
+    jsonPost("http://test/api/v1/write-submissions/w1/review", {
       action: "return",
       rubricScores: { claim: 2 },
       feedback: "More evidence",
     }),
     withParams({ id: "w1" }),
   );
-  assert.deepEqual(await review.json(), { submission: { id: "w1", status: "GRADED" } });
+  assert.deepEqual(await review.json(), { submission: { ...submissionRow("SUBMITTED"), status: "GRADED" } });
   assert.deepEqual(calls.at(-1), { fn: "review", args: ["w1", { action: "return", rubricScores: { claim: 2 }, feedback: "More evidence" }] });
   assert.equal(auditInputs[0]?.targetType, "write_submission");
   assert.equal(auditInputs[0]?.targetId, "w1");
@@ -170,14 +197,14 @@ test("teachers list and review assignment responses; reviews are audited by id",
     { action: "grade", rubricScores: [1, 2] },
     { action: "grade" },
   ]) {
-    assert.equal((await r.review.POST(jsonPost("http://test/api/write-submissions/w1/review", body), withParams({ id: "w1" }))).status, 400);
+    assert.equal((await r.review.POST(jsonPost("http://test/api/v1/write-submissions/w1/review", body), withParams({ id: "w1" }))).status, 400);
   }
 
   failure = { ok: false, status: 403, reason: "forbidden" };
-  assert.equal((await r.list.GET(getReq("http://test/api/assignments/as1/submissions"), withParams({ id: "as1" }))).status, 403);
+  assert.equal((await r.list.GET(getReq("http://test/api/v1/assignments/as1/submissions"), withParams({ id: "as1" }))).status, 403);
   failure = { ok: false, status: 409, reason: "not_reviewable" };
   const blocked = await r.review.POST(
-    jsonPost("http://test/api/write-submissions/w1/review", { action: "grade", rubricScores: {} }),
+    jsonPost("http://test/api/v1/write-submissions/w1/review", { action: "grade", rubricScores: {} }),
     withParams({ id: "w1" }),
   );
   assert.equal(blocked.status, 409);

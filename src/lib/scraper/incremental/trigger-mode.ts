@@ -16,7 +16,7 @@
  *
  * Phase 3.2 (#1101) decision — `backfill` is a REAL, implemented operation, but
  * DELIBERATELY NOT via this normal operator trigger. It is served exclusively by
- * the dedicated high-permission endpoint `POST /api/admin/backfill` (bounded
+ * the dedicated high-permission endpoint `POST /api/v1/admin/backfill` (bounded
  * range + mandatory reason + dry-run + audit). Keeping `backfill` OUT of
  * {@link IMPLEMENTED_TRIGGER_MODES} preserves the #1097 no-smuggle invariant: a
  * normal trigger (or the operator CLI) can never launch a backfill. This module
@@ -27,7 +27,7 @@
  * operation, but is the ONLY sanctioned path to refresh a KNOWN public Article
  * and MUST be unreachable from scheduled/normal discovery (governing invariant).
  * It is served exclusively by the dedicated high-permission endpoint
- * `POST /api/admin/articles/{id}/force-rescrape` (single Article + mandatory
+ * `POST /api/v1/admin/articles/{id}/force-rescrape` (single Article + mandatory
  * reason + dry-run + audit + content versions). Exactly like `backfill`, it is
  * intentionally kept OUT of {@link IMPLEMENTED_TRIGGER_MODES}; this trigger still
  * REJECTS it, and only the rejection MESSAGE points at the dedicated endpoint —
@@ -47,8 +47,8 @@ export const DEFAULT_TRIGGER_MODE: TriggerMode = "incremental";
  * Modes actually implemented on THIS normal operator trigger. Only
  * `incremental` runs here. `backfill` (Phase 3.2) and `force-rescrape`
  * (Phase 3.3) are BOTH implemented, but ONLY via their dedicated high-permission
- * endpoints (`POST /api/admin/backfill` and
- * `POST /api/admin/articles/{id}/force-rescrape`), so they are intentionally
+ * endpoints (`POST /api/v1/admin/backfill` and
+ * `POST /api/v1/admin/articles/{id}/force-rescrape`), so they are intentionally
  * excluded here to preserve the no-smuggle invariant. Both fail explicitly below.
  */
 export const IMPLEMENTED_TRIGGER_MODES: readonly TriggerMode[] = ["incremental"];
@@ -60,9 +60,9 @@ export const IMPLEMENTED_TRIGGER_MODES: readonly TriggerMode[] = ["incremental"]
  */
 const NOT_IMPLEMENTED_MESSAGE: Record<Exclude<TriggerMode, "incremental">, string> = {
   backfill:
-    'Trigger mode "backfill" is not implemented on this trigger. Historical backfill is a separate high-permission operation — use the dedicated admin backfill endpoint (POST /api/admin/backfill).',
+    'Trigger mode "backfill" is not implemented on this trigger. Historical backfill is a separate high-permission operation — use the dedicated admin backfill endpoint (POST /api/v1/admin/backfill).',
   "force-rescrape":
-    'Trigger mode "force-rescrape" is not implemented on this trigger. Refreshing a known Article is a separate high-permission operation — use the dedicated admin force-rescrape endpoint (POST /api/admin/articles/{id}/force-rescrape).',
+    'Trigger mode "force-rescrape" is not implemented on this trigger. Refreshing a known Article is a separate high-permission operation — use the dedicated admin force-rescrape endpoint (POST /api/v1/admin/articles/{id}/force-rescrape).',
 };
 
 /** Why a requested trigger mode was refused (sanitized category). */

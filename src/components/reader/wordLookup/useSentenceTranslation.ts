@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useRef, useState } from "react";
+import { endpoints } from "@readwise/contracts";
+import { api } from "@/lib/api-v1/web-client";
 import { getTranslateLang, setTranslateLang } from "@/lib/translate-lang";
 import type { TranslateSentenceResult } from "./sentenceTranslationTypes";
 
@@ -12,14 +14,11 @@ async function translateSentence(
   text: string,
   lang: string,
 ): Promise<TranslateSentenceResult> {
-  const res = await fetch(`/api/reader/${articleId}/translate-sentence`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ text, lang }),
+  const result: TranslateSentenceResult = await api.call(endpoints.translateSentence, {
+    params: { id: articleId },
+    body: { text, lang },
   });
-
-  if (!res.ok) throw new Error("Translation failed");
-  return (await res.json()) as TranslateSentenceResult;
+  return result;
 }
 
 export function useSentenceTranslation(articleId: string) {

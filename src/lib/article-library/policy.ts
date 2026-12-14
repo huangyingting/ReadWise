@@ -534,14 +534,6 @@ export async function findExistingPublicLibrarySourceUrls(
   return existing;
 }
 
-export const ARTICLE_STATUSES = [
-  ArticleStatus.DRAFT,
-  ArticleStatus.PROCESSING,
-  ArticleStatus.PUBLISHED,
-  ArticleStatus.FAILED,
-  ArticleStatus.ARCHIVED,
-] as const;
-
 export const PUBLIC_ARTICLE_CREATE_FIELDS = {
   visibility: ArticleVisibility.PUBLIC,
   sourceType: ArticleSourceType.SCRAPED,

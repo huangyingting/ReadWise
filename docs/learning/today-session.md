@@ -240,7 +240,7 @@ record path that calls them.
   `markTodayReadingCompleteManual`). Auto-completes when the **primary** article
   reaches `ReadingProgress.completed` or `percent >= 95`; hooked from the reader
   progress route (covers offline progress sync after the fact). A manual,
-  Today-only fallback (`POST /api/today/read-complete`) marks the day's primary
+  Today-only fallback (`POST /api/v1/today/read-complete`) marks the day's primary
   read **without** reading or mutating `ReadingProgress`. Only the current
   primary article can complete the reading step.
 - **Comprehension** (`markTodayComprehensionComplete`,
@@ -361,31 +361,31 @@ article body, word text, definitions, prompts, or notes.
 session-access and Article Library adapters, including inaccessible-backup
 filtering and content-free article selects.
 
-### API routes (`src/app/api/today/`)
+### API routes (`src/app/api/v1/today/`)
 
 All routes return `404` when the feature flag is off and scope every query to
 the authenticated session user (never a body-supplied id):
 
-- **`GET /api/today`** — returns the `TodayViewModel` summary for the learner's
+- **`GET /api/v1/today`** — returns the `TodayViewModel` summary for the learner's
   local day. Accepts an optional `timezone` query (validated; over-long input is
   rejected with `400`).
-- **`POST /api/today/skip`** — skips today with a controlled `skipReason`
+- **`POST /api/v1/today/skip`** — skips today with a controlled `skipReason`
   (`not_interested` \| `too_busy` \| `too_hard` \| `too_easy` \| `other`);
   invalid values are rejected with `400`. Idempotent with a 1-skip/day limit.
-- **`POST /api/today/read-complete`** — the pre-existing manual reading fallback
+- **`POST /api/v1/today/read-complete`** — the pre-existing manual reading fallback
   (unchanged; reused, not duplicated).
-- **`GET /api/today/comprehension`** — returns the day's optional comprehension
+- **`GET /api/v1/today/comprehension`** — returns the day's optional comprehension
   MCQ (id + display text/options only, never `correctIndex`) plus completed /
   already-submitted flags. When no cached question exists, the UI degrades to a
   self-rating-only check.
-- **`POST /api/today/comprehension`** — submits the controlled self-rating and
+- **`POST /api/v1/today/comprehension`** — submits the controlled self-rating and
   optional MCQ selection. The answer is graded server-side; a wrong answer
   returns a reader deep-link for remediation. The persisted feedback row carries
   ids/enums/booleans only.
-- **`POST /api/today/word-review-complete`** — thin idempotent endpoint over the
+- **`POST /api/v1/today/word-review-complete`** — thin idempotent endpoint over the
   same word-review completion hook used by flashcard grading, primarily so the
   offline queue can replay `today.word-review-complete`.
-- **`POST /api/today/set-article`** — set a readable article as today's primary.
+- **`POST /api/v1/today/article`** — set a readable article as today's primary.
   See "User-selected primary" below.
 
 ### Skip semantics (`skip.ts`)
@@ -417,7 +417,7 @@ action is idempotent (re-selecting the active user-chosen primary is a no-op),
 always scoped to the authenticated user, and emits a metadata-only
 `today_article_selected` event.
 
-- **`POST /api/today/set-article`** — body `{ articleId, timezone? }`. Flag-gated
+- **`POST /api/v1/today/article`** — body `{ articleId, timezone? }`. Flag-gated
   (404 when off), session-scoped, returns the refreshed `TodayViewModel`. A
   blank/over-long `articleId` is rejected with `400`; inaccessible → `404`;
   processing/failed → `409`.
@@ -500,7 +500,7 @@ When `FEATURE_TODAY_SESSION_ENABLED` is set to a falsy value:
 | `/today` route | Returns HTTP 404 (`notFound()` in the page server component) |
 | Dashboard Today card | Hidden — `todaySummary` is not loaded; dashboard layout is unchanged |
 | Default learner landing | `/dashboard` (same as before Today Session) |
-| Today API routes (`/api/today/*`) | Return a graceful 404/disabled response |
+| Today API routes (`/api/v1/today/*`) | Return a graceful 404/disabled response |
 | Learner session/auth flow | Unchanged — only the default landing target changes |
 
 Disabling the flag does **not** delete or invalidate existing `TodaySession`

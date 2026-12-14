@@ -1,5 +1,7 @@
 "use client";
 
+import { endpoints } from "@readwise/contracts";
+import { api } from "@/lib/api-v1/web-client";
 import { useCallback, useMemo, useState } from "react";
 import { PanelRetryError, PanelSkeleton } from "@/components/admin/panel-states";
 import { useRouter } from "next/navigation";
@@ -9,7 +11,6 @@ import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Field } from "@/components/ui/Field";
 import { Sheet } from "@/components/ui/Sheet";
-import { getJson, patchJson } from "@/lib/client-fetch";
 import { useMutation } from "@/hooks/useMutation";
 import { useFilteredFetch } from "@/hooks/useFilteredFetch";
 import {
@@ -19,13 +20,10 @@ import {
 import { moveArticleId, sameOrder } from "@/lib/admin/series/reorder-ui";
 import {
   addArticleId,
-  adminArticlesSearchEndpoint,
   removeArticleId,
-  seriesManageEndpoint,
   type AdminArticleSearchHit,
   type AdminArticleSearchResponse,
   type SeriesManagerArticle,
-  type SeriesManagerDetailResponse,
 } from "@/lib/admin/series/manage-ui";
 
 type LoadState =
@@ -68,10 +66,10 @@ function searchErrorMessage(error: AdminFetchErrorState): string {
  * Series article-manager island (#1157). A single "Manage articles" trigger
  * opens a Sheet that lets an operator populate a series end-to-end: it fetches
  * the CURRENT ordered `articleIds` plus RESOLVED titles from
- * `GET /api/admin/series/[id]`, lists members with titles (order preserved),
- * removes members, searches `GET /api/admin/articles?q=…` (debounced) to ADD
+ * `GET /api/v1/admin/series/[id]`, lists members with titles (order preserved),
+ * removes members, searches `GET /api/v1/admin/articles?q=…` (debounced) to ADD
  * articles not already present, and reorders up/down — then persists the
- * resulting ordered `articleIds` via `PATCH /api/admin/series/[id]` and
+ * resulting ordered `articleIds` via `PATCH /api/v1/admin/series/[id]` and
  * refreshes. Supersedes the old ID-only reorder island (#1144).
  *
  * Orphaned ids (article deleted after being added — ids are NOT foreign keys)
@@ -102,9 +100,7 @@ export default function AdminSeriesArticleManager({
   const loadDetail = useCallback(async () => {
     setLoad({ status: "loading" });
     try {
-      const res = await getJson<SeriesManagerDetailResponse>(
-        seriesManageEndpoint(seriesId),
-      );
+      const res = await api.call(endpoints.adminGetSeries, { params: { id: seriesId } });
       const ids = res.series.articleIds;
       setInitial(ids);
       setOrder(ids);
@@ -126,9 +122,7 @@ export default function AdminSeriesArticleManager({
       setSearch({ status: "searching" });
       searchFetch.run({
         fetcher: (signal) =>
-          getJson<AdminArticleSearchResponse>(adminArticlesSearchEndpoint(trimmed), {
-            signal,
-          }),
+          api.call(endpoints.adminListArticles, { query: { q: trimmed } }, { signal }),
         onResult: (data) => setSearch({ status: "ready", hits: data.articles }),
         onError: (err) =>
           setSearch({ status: "error", error: classifyAdminFetchError(err) }),
@@ -181,7 +175,7 @@ export default function AdminSeriesArticleManager({
 
   async function save() {
     const result = await run(() =>
-      patchJson(seriesManageEndpoint(seriesId), { articleIds: order }),
+      api.call(endpoints.adminUpdateSeries, { params: { id: seriesId }, body: { articleIds: order } }),
     );
     if (result !== undefined) {
       setOpen(false);

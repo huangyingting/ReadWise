@@ -72,7 +72,7 @@ function jsonReq(method: string, body: unknown): Request {
 }
 
 async function importTutorRoute() {
-  return (await import("@/app/api/reader/[id]/tutor/route")) as {
+  return (await import("@/app/api/v1/articles/[id]/tutor/route")) as {
     GET: RouteHandler;
     POST: RouteHandler;
     DELETE: RouteHandler;

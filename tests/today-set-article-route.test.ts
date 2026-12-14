@@ -12,7 +12,7 @@ process.env.LOG_LEVEL = "error";
 import { test, before, beforeEach, mock } from "node:test";
 import assert from "node:assert/strict";
 import { ArticleStatus, ArticleVisibility } from "@prisma/client";
-import { type RouteHandler, jsonPost } from "./support/route";
+import { type RouteHandler, jsonPut } from "./support/route";
 import { type AuthState, sessionAuthExports } from "./support/auth-mock";
 
 const USER_ID = "user-1";
@@ -92,6 +92,7 @@ let authState: AuthState = "ok";
 let sessionRow: Row | null = null;
 let updateScopes: { userId: string; localDate: string }[] = [];
 let progressTouched = false;
+let updateManyThrows = false;
 
 function makeRow(overrides: Row = {}): Row {
   return {
@@ -173,6 +174,7 @@ before(() => {
             data: Row;
           }) => {
             updateScopes.push({ userId: where.userId, localDate: where.localDate });
+            if (updateManyThrows) throw new Error("database unavailable");
             if (
               !sessionRow ||
               sessionRow.userId !== where.userId ||
@@ -194,14 +196,15 @@ beforeEach(() => {
   sessionRow = makeRow();
   updateScopes = [];
   progressTouched = false;
+  updateManyThrows = false;
   process.env[FLAG] = "true";
 });
 
 async function POST(body: unknown = {}) {
-  const { POST: handler } = (await import("@/app/api/today/set-article/route")) as {
-    POST: RouteHandler;
+  const { PUT: handler } = (await import("@/app/api/v1/today/article/route")) as {
+    PUT: RouteHandler;
   };
-  return handler(jsonPost("http://localhost/api/today/set-article", body));
+  return handler(jsonPut("http://localhost/api/v1/today/article", body));
 }
 
 test("returns 401 when unauthenticated", async () => {
@@ -250,16 +253,17 @@ test("a failed import returns 409 and is not set", async () => {
   assert.equal(sessionRow?.source, "picks");
 });
 
-test("sets a readable article as the primary and returns the view model", async () => {
+test("an unexpected storage failure propagates as a 500 and leaves the plan unchanged", async () => {
+  updateManyThrows = true;
+  const res = await POST({ articleId: "pub1" });
+  assert.equal(res.status, 500);
+  assert.equal(sessionRow?.primaryArticleId, "gen1");
+});
+
+test("sets a readable article as the primary and returns the updated plan", async () => {
   const res = await POST({ articleId: "pub1", timezone: "UTC" });
   assert.equal(res.status, 200);
-  const body = (await res.json()) as {
-    source: string;
-    primaryArticle: { id: string } | null;
-    hasPrimary: boolean;
-  };
-  assert.equal(body.source, "user_selected");
-  assert.equal(body.hasPrimary, true);
+  const body = (await res.json()) as { primaryArticle: { id: string } | null };
   assert.equal(body.primaryArticle?.id, "pub1");
   // Persisted state reflects the override.
   assert.equal(sessionRow?.primaryArticleId, "pub1");

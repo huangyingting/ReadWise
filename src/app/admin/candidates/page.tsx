@@ -26,7 +26,7 @@ function parseStatus(raw: string | undefined): ReviewQueueStatus {
  * Admin candidate-review queue page (#1100, Phase 3.1). Gates on
  * `sources.manage` server-side (repo convention), then hands the initial filter
  * state to the {@link CandidateReviewQueue} client island which fetches the
- * sanitized queue from `/api/admin/candidates` and drives every review action.
+ * sanitized queue from `/api/v1/admin/candidates` and drives every review action.
  * The client island additionally renders an explicit unauthorized view if the
  * API later returns 401/403 (defence-in-depth for mid-session revocation). Only
  * sanitized provenance is ever shown — no URL, body, secret, or article content.

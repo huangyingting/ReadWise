@@ -2,7 +2,7 @@
  * PURE, client-safe helpers for the admin crawl-run history island (issue #1153).
  *
  * Owns the presentation contract for wiring the existing
- * `GET /api/admin/sources/[key]/crawl-runs` endpoint into the admin Sources UI
+ * `GET /api/v1/admin/sources/[key]/crawl-runs` endpoint into the admin Sources UI
  * WITHOUT any React/DOM/network: the endpoint builder, the client row DTO, the
  * outcome filter helpers, and the duration formatter.
  *
@@ -25,21 +25,6 @@ export const CRAWL_HISTORY_UI_LIMIT = 50;
 export type CrawlRunHistoryRowView = Omit<CrawlRunHistoryRow, "createdAt"> & {
   createdAt: string;
 };
-
-/** The `{ ok, providerKey, runs }` response body of the crawl-runs route. */
-export interface CrawlRunsResponse {
-  ok: boolean;
-  providerKey: string;
-  runs: CrawlRunHistoryRowView[];
-}
-
-/** The crawl-runs endpoint for a provider key (limit defaults to the UI max). */
-export function crawlRunsEndpoint(
-  providerKey: string,
-  limit: number = CRAWL_HISTORY_UI_LIMIT,
-): string {
-  return `/api/admin/sources/${encodeURIComponent(providerKey)}/crawl-runs?limit=${limit}`;
-}
 
 /** Unique outcomes in first-seen order (for the filter Select options). PURE. */
 export function distinctOutcomes(runs: readonly CrawlRunHistoryRowView[]): string[] {

@@ -17,7 +17,7 @@
 import { useRef } from "react";
 import type { RefObject } from "react";
 import { Bookmark, BookmarkCheck, Volume2, X } from "lucide-react";
-import type { DictionaryResult } from "@/lib/lexical/provider";
+import type { DictionaryEntry } from "@readwise/contracts";
 import { TIER_LABELS, TIER_VARIANTS } from "@/lib/option-registries";
 import { Badge, Button, IconButton, SkeletonText } from "@/components/ui";
 import { ReaderFloatingSurface } from "@/components/reader/ReaderFloatingSurface";
@@ -34,7 +34,7 @@ interface SaveWordState {
 interface DictionaryPopoverProps {
   word: string;
   loading: boolean;
-  result: DictionaryResult | null;
+  result: DictionaryEntry | null;
   dictError: string | null;
   anchor: { x: number; y: number };
   saveWord: SaveWordState;
@@ -43,7 +43,7 @@ interface DictionaryPopoverProps {
   popoverRef: RefObject<HTMLDivElement | null>;
 }
 
-function hasDifferentBaseForm(result: DictionaryResult, word: string): boolean {
+function hasDifferentBaseForm(result: DictionaryEntry, word: string): boolean {
   if (!result.lookedUp) return false;
   return result.lookedUp.toLowerCase() !== word.toLowerCase();
 }
@@ -53,7 +53,7 @@ function getSaveButtonLabel(saveWord: SaveWordState): string {
   return saveWord.wordSaved ? "Saved to study list" : "Save word";
 }
 
-function DictionaryEntry({ result }: { result: DictionaryResult }) {
+function DictionaryMeanings({ result }: { result: DictionaryEntry }) {
   return (
     <ol className="word-lookup-meanings">
       {result.meanings.map((meaning) => (
@@ -119,18 +119,18 @@ export default function DictionaryPopover({
               </Badge>
             ) : null}
           </div>
-          {found && (found.phonetic || found.audio || hasDifferentBaseForm(found, word)) ? (
+          {found && (found.phonetic || found.audioUrl || hasDifferentBaseForm(found, word)) ? (
             <div className="word-lookup-pron">
               {found.phonetic ? (
                 <span className="word-lookup-phonetic">{found.phonetic}</span>
               ) : null}
-              {found.audio ? (
+              {found.audioUrl ? (
                 <IconButton
                   size="sm"
                   context="reading"
                   className="word-lookup-audio"
                   aria-label="Play pronunciation"
-                  onClick={() => onPlay(found.audio as string)}
+                  onClick={() => onPlay(found.audioUrl as string)}
                 >
                   <Volume2 size={16} aria-hidden />
                 </IconButton>
@@ -169,7 +169,7 @@ export default function DictionaryPopover({
             {dictError}
           </p>
         ) : null}
-        {found ? <DictionaryEntry result={found} /> : null}
+        {found ? <DictionaryMeanings result={found} /> : null}
         {!loading && !dictError && result && !result.found ? (
           <p className="word-lookup-status">
             No definition found for &ldquo;{word}&rdquo;.

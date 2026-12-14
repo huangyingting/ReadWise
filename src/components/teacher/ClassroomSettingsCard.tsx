@@ -2,12 +2,9 @@
 
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import {
-  ApiResponseError,
-  clientErrorMessage,
-  deleteJson,
-  patchJson,
-} from "@/lib/client-fetch";
+import { ApiError, endpoints } from "@readwise/contracts";
+import { api } from "@/lib/api-v1/web-client";
+import { clientErrorMessage } from "@/lib/client-fetch";
 import ConfirmAction from "@/components/ConfirmAction";
 import {
   Button,
@@ -21,15 +18,6 @@ import {
 } from "@/components/ui";
 import { TeacherFormShell } from "./TeacherFormShell";
 
-type ClassroomLifecycleResponse = {
-  ok: boolean;
-  classroom: {
-    id: string;
-    name: string;
-    archivedAt: string | null;
-  };
-};
-
 interface ClassroomSettingsCardProps {
   classroomId: string;
   classroomName: string;
@@ -40,16 +28,12 @@ const CLASSROOM_NAME_MAX_LENGTH = 120;
 const EMPTY_CLASSROOM_DELETE_MESSAGE =
   "Classroom isn't empty — remove students and assignments first.";
 
-function classroomEndpoint(classroomId: string): string {
-  return `/api/classrooms/${encodeURIComponent(classroomId)}`;
-}
-
 function lifecycleErrorMessage(error: unknown, fallback: string): string {
   return clientErrorMessage(error, fallback);
 }
 
 function deleteErrorMessage(error: unknown): string {
-  if (error instanceof ApiResponseError && error.status === 409) {
+  if (error instanceof ApiError && error.status === 409) {
     return EMPTY_CLASSROOM_DELETE_MESSAGE;
   }
   return lifecycleErrorMessage(error, "Couldn’t delete classroom.");
@@ -78,9 +62,7 @@ export default function ClassroomSettingsCard({
     setError(null);
     setMessage(null);
     try {
-      await patchJson<ClassroomLifecycleResponse>(classroomEndpoint(classroomId), {
-        name: trimmedName,
-      });
+      await api.call(endpoints.updateClassroom, { params: { id: classroomId }, body: { name: trimmedName } });
       setMessage("Classroom name saved.");
       router.refresh();
     } catch (err) {
@@ -95,9 +77,7 @@ export default function ClassroomSettingsCard({
     setError(null);
     setMessage(null);
     try {
-      await patchJson<ClassroomLifecycleResponse>(classroomEndpoint(classroomId), {
-        archived,
-      });
+      await api.call(endpoints.updateClassroom, { params: { id: classroomId }, body: { archived } });
       router.refresh();
     } catch (err) {
       setError(lifecycleErrorMessage(err, archived ? "Couldn’t archive classroom." : "Couldn’t unarchive classroom."));
@@ -111,7 +91,7 @@ export default function ClassroomSettingsCard({
     setError(null);
     setMessage(null);
     try {
-      await deleteJson<{ ok: true }>(classroomEndpoint(classroomId));
+      await api.call(endpoints.deleteClassroom, { params: { id: classroomId } });
       router.push("/teacher");
       router.refresh();
     } catch (err) {

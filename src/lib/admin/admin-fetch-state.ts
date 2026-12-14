@@ -15,6 +15,7 @@
  * It reads only the status and the already-sanitized message — never a URL,
  * body, secret, or article content.
  */
+import { ApiError } from "@readwise/contracts";
 import { ApiResponseError, clientErrorMessage } from "@/lib/client-fetch";
 
 /** The discriminated fetch-error state for an admin client island. */
@@ -38,11 +39,12 @@ export function adminFetchErrorState(
 }
 
 /**
- * Classifies a caught fetch error (an {@link ApiResponseError} from the shared
- * client-fetch helpers, or any thrown value) into an {@link AdminFetchErrorState}.
+ * Classifies a caught fetch error (a contract {@link ApiError}, an
+ * {@link ApiResponseError} from the client-fetch helpers, or any thrown value)
+ * into an {@link AdminFetchErrorState}.
  */
 export function classifyAdminFetchError(err: unknown): AdminFetchErrorState {
-  if (err instanceof ApiResponseError) {
+  if (err instanceof ApiError || err instanceof ApiResponseError) {
     return adminFetchErrorState(err.status, err.message);
   }
   return adminFetchErrorState(null, clientErrorMessage(err, GENERIC_MESSAGE));

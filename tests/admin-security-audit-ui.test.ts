@@ -3,20 +3,18 @@
  *
  * The page previously rendered only posture StatCards + a STATIC, unfiltered
  * list of the 100 most-recent in-process security events; two backing routes
- * (`GET /api/admin/security/events` with type/severity filters, and the durable
- * `GET /api/admin/audit-logs`) were unsurfaced. This adds two client islands —
+ * (`GET /api/v1/admin/security/events` with type/severity filters, and the durable
+ * `GET /api/v1/admin/audit-logs`) were unsurfaced. This adds two client islands —
  * `AdminSecurityEventsPanel` and `AdminAuditLogPanel` — modelled on
  * DeletedArticleQueue.
  *
- * Mirrors the source-string + mocked-`client-fetch` conventions of
- * tests/admin-deleted-articles-ui.test.ts and tests/admin-reports-ui.test.ts
- * (no jsdom / real DOM). The pure query-string builders that feed `getJson` are
- * asserted directly (and via a `getJson` mock); the islands are verified by
- * source-string. Backend behaviour stays covered by the route tests.
+ * No jsdom / real DOM: the pure query builders and the contract URLs they
+ * produce are asserted directly; the islands are verified by source-string.
+ * Backend behaviour stays covered by the route tests.
  */
 process.env.LOG_LEVEL = "error";
 
-import { before, beforeEach, mock, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve, join } from "node:path";
@@ -25,16 +23,15 @@ import {
   DEFAULT_SECURITY_EVENTS_LIMIT,
   MAX_SECURITY_EVENTS_LIMIT,
   SECURITY_SEVERITIES,
-  buildSecurityEventsQuery,
-  securityEventsEndpoint,
+  securityEventsQuery,
   severityBadgeVariant,
 } from "@/lib/admin/security/events-ui";
 import {
   DEFAULT_AUDIT_PAGE_SIZE,
   MAX_AUDIT_PAGE_SIZE,
-  auditLogEndpoint,
-  buildAuditLogQuery,
+  auditLogQuery,
 } from "@/lib/admin/security/audit-log-ui";
+import { buildUrl, endpoints } from "@readwise/contracts";
 
 const WORKTREE = resolve(import.meta.dirname, "..");
 
@@ -42,53 +39,36 @@ function readSrc(relPath: string): string {
   return readFileSync(join(WORKTREE, relPath), "utf8");
 }
 
-type GetCall = { url: string };
-let getCalls: GetCall[] = [];
-let getResponse: unknown;
-let clientFetch: typeof import("@/lib/client-fetch");
+const eventsUrl = (filters: Parameters<typeof securityEventsQuery>[0]) =>
+  buildUrl(endpoints.adminListSecurityEvents, { query: securityEventsQuery(filters) });
+const auditUrl = (filters: Parameters<typeof auditLogQuery>[0]) =>
+  buildUrl(endpoints.adminListAuditLogs, { query: auditLogQuery(filters) });
 
-before(async () => {
-  mock.module("@/lib/client-fetch", {
-    namedExports: {
-      getJson: async (url: string) => {
-        getCalls.push({ url });
-        return getResponse;
-      },
-    },
+// ---------------------------------------------------------------------------
+// Pure query builders (the queries the islands send)
+// ---------------------------------------------------------------------------
+
+test("securityEventsQuery includes type+severity when set, always sends limit", () => {
+  assert.deepEqual(securityEventsQuery({ type: "csrf_blocked", severity: "high", limit: 100 }), {
+    type: "csrf_blocked",
+    severity: "high",
+    limit: "100",
   });
-  clientFetch = await import("@/lib/client-fetch");
 });
 
-beforeEach(() => {
-  getCalls = [];
-  getResponse = null;
+test("securityEventsQuery omits empty type + 'all' severity", () => {
+  const q = securityEventsQuery({ type: "   ", severity: "", limit: DEFAULT_SECURITY_EVENTS_LIMIT });
+  assert.equal(q.type, undefined, "blank type omitted");
+  assert.equal(q.severity, undefined, "empty severity ('all') omitted");
+  assert.equal(q.limit, String(DEFAULT_SECURITY_EVENTS_LIMIT));
 });
 
-// ---------------------------------------------------------------------------
-// Pure query-string builders (the URLs the islands feed to getJson)
-// ---------------------------------------------------------------------------
-
-test("buildSecurityEventsQuery includes type+severity when set, always sends limit", () => {
-  const q = buildSecurityEventsQuery({ type: "csrf_blocked", severity: "high", limit: 100 });
-  const params = new URLSearchParams(q);
-  assert.equal(params.get("type"), "csrf_blocked");
-  assert.equal(params.get("severity"), "high");
-  assert.equal(params.get("limit"), "100");
-});
-
-test("buildSecurityEventsQuery omits empty type + 'all' severity", () => {
-  const q = buildSecurityEventsQuery({ type: "   ", severity: "", limit: DEFAULT_SECURITY_EVENTS_LIMIT });
-  const params = new URLSearchParams(q);
-  assert.equal(params.has("type"), false, "blank type omitted");
-  assert.equal(params.has("severity"), false, "empty severity ('all') omitted");
-  assert.equal(params.get("limit"), String(DEFAULT_SECURITY_EVENTS_LIMIT));
-});
-
-test("securityEventsEndpoint targets the events route", () => {
-  const url = securityEventsEndpoint({ type: "rate_limited", severity: "", limit: 100 });
-  assert.ok(url.startsWith("/api/admin/security/events?"), "hits the events route");
-  assert.ok(url.includes("type=rate_limited"));
-  assert.ok(!url.includes("severity="), "no severity param when 'all'");
+test("the events URL targets the events route", () => {
+  assert.equal(
+    eventsUrl({ type: "login_failed", severity: "critical", limit: 200 }),
+    "/api/v1/admin/security/events?type=login_failed&severity=critical&limit=200",
+  );
+  assert.equal(eventsUrl({ type: "rate_limited", severity: "", limit: 100 }), "/api/v1/admin/security/events?type=rate_limited&limit=100");
 });
 
 test("severity bounds + Select options match the route contract", () => {
@@ -99,56 +79,35 @@ test("severity bounds + Select options match the route contract", () => {
   assert.equal(severityBadgeVariant("weird"), "neutral", "unknown severity falls back to neutral");
 });
 
-test("buildAuditLogQuery always sends page+pageSize, omits empty filters", () => {
-  const q = buildAuditLogQuery({ page: 2, pageSize: 50, action: "", actorId: "  ", targetType: "" });
-  const params = new URLSearchParams(q);
-  assert.equal(params.get("page"), "2");
-  assert.equal(params.get("pageSize"), "50");
-  assert.equal(params.has("action"), false);
-  assert.equal(params.has("actorId"), false);
-  assert.equal(params.has("targetType"), false);
+test("auditLogQuery always sends page+pageSize, omits empty filters", () => {
+  assert.deepEqual(auditLogQuery({ page: 2, pageSize: 50, action: "", actorId: "  ", targetType: "" }), {
+    page: "2",
+    pageSize: "50",
+    action: undefined,
+    actorId: undefined,
+    targetType: undefined,
+  });
 });
 
-test("buildAuditLogQuery includes action+actorId+targetType when set", () => {
-  const q = buildAuditLogQuery({
+test("auditLogQuery includes action+actorId+targetType when set", () => {
+  const q = auditLogQuery({
     page: 1,
     pageSize: DEFAULT_AUDIT_PAGE_SIZE,
     action: "admin.force_rescrape.activate",
     actorId: "user-1",
     targetType: "article",
   });
-  const params = new URLSearchParams(q);
-  assert.equal(params.get("action"), "admin.force_rescrape.activate");
-  assert.equal(params.get("actorId"), "user-1");
-  assert.equal(params.get("targetType"), "article");
+  assert.equal(q.action, "admin.force_rescrape.activate");
+  assert.equal(q.actorId, "user-1");
+  assert.equal(q.targetType, "article");
   assert.equal(MAX_AUDIT_PAGE_SIZE, 100);
 });
 
-test("auditLogEndpoint targets the audit-logs route with paging", () => {
-  const url = auditLogEndpoint({ page: 3, pageSize: 50, action: "", actorId: "", targetType: "" });
-  assert.ok(url.startsWith("/api/admin/audit-logs?"), "hits the audit-logs route");
-  assert.ok(url.includes("page=3"));
-  assert.ok(url.includes("pageSize=50"));
-});
-
-// ---------------------------------------------------------------------------
-// getJson mock — the exact call the islands make lands on the built URL
-// ---------------------------------------------------------------------------
-
-test("getJson receives the built events URL (type+severity+limit)", async () => {
-  await clientFetch.getJson(securityEventsEndpoint({ type: "login_failed", severity: "critical", limit: 200 }));
-  assert.equal(getCalls.length, 1);
+test("the audit URL targets the audit-logs route with paging (empties omitted)", () => {
   assert.equal(
-    getCalls[0]?.url,
-    "/api/admin/security/events?type=login_failed&severity=critical&limit=200",
+    auditUrl({ page: 1, pageSize: 50, action: "admin.audit_log.read", actorId: "", targetType: "" }),
+    "/api/v1/admin/audit-logs?page=1&pageSize=50&action=admin.audit_log.read",
   );
-});
-
-test("getJson receives the built audit URL (page+action, empties omitted)", async () => {
-  await clientFetch.getJson(
-    auditLogEndpoint({ page: 1, pageSize: 50, action: "admin.audit_log.read", actorId: "", targetType: "" }),
-  );
-  assert.equal(getCalls[0]?.url, "/api/admin/audit-logs?page=1&pageSize=50&action=admin.audit_log.read");
 });
 
 // ---------------------------------------------------------------------------
@@ -158,8 +117,8 @@ test("getJson receives the built audit URL (page+action, empties omitted)", asyn
 test("AdminSecurityEventsPanel is a client island fetching the events route with filters", () => {
   const src = readSrc("src/components/admin/security/AdminSecurityEventsPanel.tsx");
   assert.ok(src.includes('"use client"'), "must be a client component");
-  assert.ok(src.includes("getJson"), "loads via getJson");
-  assert.ok(src.includes("securityEventsEndpoint"), "builds the events URL from the pure helper");
+  assert.ok(src.includes("api.call(endpoints.adminListSecurityEvents"), "loads via the v1 client");
+  assert.ok(src.includes("securityEventsQuery"), "builds the query from the pure helper");
   assert.ok(src.includes("classifyAdminFetchError"), "classifies fetch errors");
   assert.ok(src.includes("<Select"), "has a severity Select filter");
   assert.ok(src.includes("<Input"), "has a type Input filter");
@@ -174,9 +133,9 @@ test("AdminSecurityEventsPanel is a client island fetching the events route with
   }
 });
 
-test("shared admin queue hook fetches via getJson, classifies errors, and mirrors filters to the URL", () => {
+test("shared admin queue hook fetches via the v1 client, classifies errors, and mirrors filters to the URL", () => {
   const src = readSrc("src/components/admin/useAdminQueue.ts");
-  assert.ok(src.includes("getJson"));
+  assert.ok(src.includes("api.call"));
   assert.ok(src.includes("classifyAdminFetchError"));
   assert.ok(src.includes("router.replace"));
 });
@@ -196,8 +155,8 @@ test("shared admin panel states render deny-by-default and alert error states", 
 test("AdminAuditLogPanel is a client island fetching the audit route, paginated", () => {
   const src = readSrc("src/components/admin/security/AdminAuditLogPanel.tsx");
   assert.ok(src.includes('"use client"'), "must be a client component");
-  assert.ok(src.includes("getJson"), "loads via getJson");
-  assert.ok(src.includes("auditLogEndpoint"), "builds the audit URL from the pure helper");
+  assert.ok(src.includes("api.call(endpoints.adminListAuditLogs"), "loads via the v1 client");
+  assert.ok(src.includes("auditLogQuery"), "builds the query from the pure helper");
   assert.ok(src.includes("classifyAdminFetchError"), "classifies fetch errors");
   assert.ok(src.includes("PanelPagination"), "paginates prev/next");
   assert.ok(src.includes("PanelSkeleton"), "renders a loading skeleton");

@@ -38,7 +38,13 @@ function tryFileVariants(absPath) {
   return null;
 }
 
+const contractsEntry = path.join(projectRoot, "packages", "contracts", "src", "index.ts");
+
 export async function resolve(specifier, context, nextResolve) {
+  if (specifier === "@readwise/contracts") {
+    return { url: pathToFileURL(contractsEntry).href, shortCircuit: true };
+  }
+
   if (specifier.startsWith("@/")) {
     const resolved = tryFileVariants(path.join(srcRoot, specifier.slice(2)));
     if (resolved) {

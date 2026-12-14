@@ -44,11 +44,11 @@ before(() => {
         query: string,
       ) => {
         articleSearchCalls.push({ access, query });
-        return [{ id: "article-1", title: "Article" }];
+        return [{ id: "article-1", title: "Article", author: null, source: null, difficulty: null }];
       },
       searchClassroomStudentCandidates: async (classroomId: string, orgId: string, query: string) => {
         studentSearchCalls.push({ classroomId, orgId, query });
-        return [{ id: "student-1", name: "Ada" }];
+        return [{ id: "student-1", name: "Ada", email: null, image: null }];
       },
     },
   });
@@ -62,14 +62,14 @@ beforeEach(() => {
 });
 
 async function getArticleOptions(url: string): Promise<Response> {
-  const { GET } = (await import("@/app/api/classrooms/[id]/article-options/route")) as {
+  const { GET } = (await import("@/app/api/v1/classrooms/[id]/article-options/route")) as {
     GET: RouteHandler;
   };
   return GET(new Request(url), withParams({ id: "class-1" }));
 }
 
 async function getStudentCandidates(url: string): Promise<Response> {
-  const { GET } = (await import("@/app/api/classrooms/[id]/student-candidates/route")) as {
+  const { GET } = (await import("@/app/api/v1/classrooms/[id]/student-candidates/route")) as {
     GET: RouteHandler;
   };
   return GET(new Request(url), withParams({ id: "class-1" }));
@@ -77,17 +77,20 @@ async function getStudentCandidates(url: string): Promise<Response> {
 
 test("classroom picker routes require authentication", async () => {
   authState = "unauth";
-  const articleResponse = await getArticleOptions("http://test/api/classrooms/class-1/article-options?q=math");
-  const studentResponse = await getStudentCandidates("http://test/api/classrooms/class-1/student-candidates?q=ada");
+  const articleResponse = await getArticleOptions("http://test/api/v1/classrooms/class-1/article-options?q=math");
+  const studentResponse = await getStudentCandidates("http://test/api/v1/classrooms/class-1/student-candidates?q=ada");
   assert.equal(articleResponse.status, 401);
   assert.equal(studentResponse.status, 401);
 });
 
-test("classroom article-options route validates manage access and trims query", async () => {
-  const longQuery = `${"x".repeat(120)} trailing`;
-  const response = await getArticleOptions(
-    `http://test/api/classrooms/class-1/article-options?q=${encodeURIComponent(longQuery)}`,
+test("classroom article-options route validates manage access and bounds the query", async () => {
+  const tooLong = await getArticleOptions(
+    `http://test/api/v1/classrooms/class-1/article-options?q=${"x".repeat(101)}`,
   );
+  assert.equal(tooLong.status, 400);
+  assert.equal(articleSearchCalls.length, 0);
+
+  const response = await getArticleOptions("http://test/api/v1/classrooms/class-1/article-options?q=math");
 
   assert.equal(response.status, 200);
   const payload = (await response.json()) as { articles: Array<{ id: string }> };
@@ -97,12 +100,12 @@ test("classroom article-options route validates manage access and trims query", 
   assert.equal(articleSearchCalls.length, 1);
   assert.equal(articleSearchCalls[0]?.access.userId, "user-1");
   assert.equal(articleSearchCalls[0]?.access.orgId, "org-1");
-  assert.equal(articleSearchCalls[0]?.query.length, 100);
+  assert.equal(articleSearchCalls[0]?.query, "math");
 });
 
 test("classroom student-candidates route validates manage access and returns candidates", async () => {
   const response = await getStudentCandidates(
-    "http://test/api/classrooms/class-1/student-candidates?q=  ada  ",
+    "http://test/api/v1/classrooms/class-1/student-candidates?q=  ada  ",
   );
 
   assert.equal(response.status, 200);

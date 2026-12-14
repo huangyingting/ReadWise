@@ -6,8 +6,8 @@
  *   GET  /api/level-recommendation  — 401, 404 (profile not found), 200
  *   POST /api/onboarding             — 401, 200
  *   POST /api/saved                  — 401, 200
- *   POST /api/client-errors          — 204, PII scrub verified via captureError
- *   DELETE /api/account              — 401, 204
+ *   POST /api/v1/client-errors       — ok, PII scrub verified via captureError
+ *   DELETE /api/v1/account           — 401, ok
  *   GET  /api/account/export         — 401, 200 with Content-Disposition header
  *   GET  /api/study/words            — 401, 200
  *
@@ -44,7 +44,18 @@ let exportDataResult: Record<string, unknown> = defaultExportData();
 
 // study/words stubs
 const savedWordsResult = {
-  words: [{ id: "w1", word: "ephemeral", articleId: "a1" }],
+  words: [
+    {
+      id: "w1",
+      word: "ephemeral",
+      explanation: null,
+      example: null,
+      contextSentence: null,
+      articleId: "a1",
+      createdAt: new Date("2026-06-01T00:00:00.000Z"),
+      dueAt: null,
+    },
+  ],
   total: 1,
   page: 1,
   totalPages: 1,
@@ -193,20 +204,20 @@ beforeEach(() => {
 
 test("GET /api/level-recommendation returns 401 when unauthenticated", async () => {
   authState = "unauth";
-  const { GET } = (await import("@/app/api/level-recommendation/route")) as { GET: RouteHandler };
+  const { GET } = (await import("@/app/api/v1/me/level-recommendation/route")) as { GET: RouteHandler };
   const res = await GET(getReq("http://test/api/level-recommendation"));
   assert.equal(res.status, 401);
 });
 
 test("GET /api/level-recommendation returns 404 when no profile found", async () => {
   levelRecommendation = null;
-  const { GET } = (await import("@/app/api/level-recommendation/route")) as { GET: RouteHandler };
+  const { GET } = (await import("@/app/api/v1/me/level-recommendation/route")) as { GET: RouteHandler };
   const res = await GET(getReq("http://test/api/level-recommendation"));
   assert.equal(res.status, 404);
 });
 
 test("GET /api/level-recommendation returns 200 with suggestion and explanation", async () => {
-  const { GET } = (await import("@/app/api/level-recommendation/route")) as { GET: RouteHandler };
+  const { GET } = (await import("@/app/api/v1/me/level-recommendation/route")) as { GET: RouteHandler };
   const res = await GET(getReq("http://test/api/level-recommendation"));
   assert.equal(res.status, 200);
   const body = await res.json() as {
@@ -229,7 +240,7 @@ test("GET /api/level-recommendation returns 200 with suggestion and explanation"
 
 test("POST /api/onboarding returns 401 when unauthenticated", async () => {
   authState = "unauth";
-  const { POST } = (await import("@/app/api/onboarding/route")) as { POST: RouteHandler };
+  const { POST } = (await import("@/app/api/v1/me/onboarding/route")) as { POST: RouteHandler };
   const res = await POST(
     jsonPost("http://test/api/onboarding", { englishLevel: "B1", topics: [] }),
   );
@@ -237,7 +248,7 @@ test("POST /api/onboarding returns 401 when unauthenticated", async () => {
 });
 
 test("POST /api/onboarding returns 200 and ok:true for valid profile", async () => {
-  const { POST } = (await import("@/app/api/onboarding/route")) as { POST: RouteHandler };
+  const { POST } = (await import("@/app/api/v1/me/onboarding/route")) as { POST: RouteHandler };
   const res = await POST(
     jsonPost("http://test/api/onboarding", { englishLevel: "B1", topics: ["tech"] }),
   );
@@ -252,13 +263,13 @@ test("POST /api/onboarding returns 200 and ok:true for valid profile", async () 
 
 test("POST /api/saved returns 401 when unauthenticated", async () => {
   authState = "unauth";
-  const { POST } = (await import("@/app/api/saved/route")) as { POST: RouteHandler };
+  const { POST } = (await import("@/app/api/v1/bookmarks/lookup/route")) as { POST: RouteHandler };
   const res = await POST(jsonPost("http://test/api/saved", { ids: ["a1", "a2"] }));
   assert.equal(res.status, 401);
 });
 
 test("POST /api/saved returns 200 with bookmarked ids", async () => {
-  const { POST } = (await import("@/app/api/saved/route")) as { POST: RouteHandler };
+  const { POST } = (await import("@/app/api/v1/bookmarks/lookup/route")) as { POST: RouteHandler };
   const res = await POST(jsonPost("http://test/api/saved", { ids: ["a1", "a2"] }));
   assert.equal(res.status, 200);
   const body = await res.json() as { bookmarked: string[] };
@@ -270,31 +281,31 @@ test("POST /api/saved returns 200 with bookmarked ids", async () => {
 // POST /api/client-errors  — public (no auth) + PII scrub
 // ===========================================================================
 
-test("POST /api/client-errors returns 204 for a valid error report", async () => {
-  const { POST } = (await import("@/app/api/client-errors/route")) as { POST: RouteHandler };
+test("POST /api/v1/client-errors answers ok for a valid error report", async () => {
+  const { POST } = (await import("@/app/api/v1/client-errors/route")) as { POST: RouteHandler };
   const res = await POST(
     jsonPost("http://test/api/client-errors", {
       message: "TypeError: something broke",
       source: "app/page.tsx",
     }),
   );
-  assert.equal(res.status, 204);
+  assert.equal(res.status, 200);
 });
 
-test("POST /api/client-errors keeps returning 204 when rate-limited", async () => {
+test("POST /api/v1/client-errors keeps answering ok when rate-limited", async () => {
   clientErrorsRateLimitLimited = true;
-  const { POST } = (await import("@/app/api/client-errors/route")) as { POST: RouteHandler };
+  const { POST } = (await import("@/app/api/v1/client-errors/route")) as { POST: RouteHandler };
   const res = await POST(
     jsonPost("http://test/api/client-errors", {
       message: "TypeError: too many",
     }),
   );
-  assert.equal(res.status, 204);
+  assert.equal(res.status, 200);
   assert.equal(capturedErrors.length, 0, "rate-limited requests should be silently absorbed");
 });
 
 test("POST /api/client-errors discards email-bearing exception prose before captureError", async () => {
-  const { POST } = (await import("@/app/api/client-errors/route")) as { POST: RouteHandler };
+  const { POST } = (await import("@/app/api/v1/client-errors/route")) as { POST: RouteHandler };
   await POST(
     jsonPost("http://test/api/client-errors", {
       message: "Error: user@secret.com triggered an exception",
@@ -308,7 +319,7 @@ test("POST /api/client-errors discards email-bearing exception prose before capt
 });
 
 test("POST /api/client-errors discards token-bearing exception prose before captureError", async () => {
-  const { POST } = (await import("@/app/api/client-errors/route")) as { POST: RouteHandler };
+  const { POST } = (await import("@/app/api/v1/client-errors/route")) as { POST: RouteHandler };
   await POST(
     jsonPost("http://test/api/client-errors", {
       message: "Token eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9abc expired",
@@ -330,16 +341,16 @@ test("POST /api/client-errors discards token-bearing exception prose before capt
 
 test("DELETE /api/account returns 401 when unauthenticated", async () => {
   authState = "unauth";
-  const { DELETE } = (await import("@/app/api/account/route")) as { DELETE: RouteHandler };
+  const { DELETE } = (await import("@/app/api/v1/account/route")) as { DELETE: RouteHandler };
   const res = await DELETE(deleteReq("http://test/api/account"));
   assert.equal(res.status, 401);
 });
 
-test("DELETE /api/account returns 204 on successful account deletion", async () => {
+test("DELETE /api/v1/account answers ok on successful account deletion", async () => {
   deleteAccountResult = { ok: true };
-  const { DELETE } = (await import("@/app/api/account/route")) as { DELETE: RouteHandler };
+  const { DELETE } = (await import("@/app/api/v1/account/route")) as { DELETE: RouteHandler };
   const res = await DELETE(deleteReq("http://test/api/account"));
-  assert.equal(res.status, 204);
+  assert.equal(res.status, 200);
 });
 
 // ===========================================================================
@@ -348,13 +359,13 @@ test("DELETE /api/account returns 204 on successful account deletion", async () 
 
 test("GET /api/account/export returns 401 when unauthenticated", async () => {
   authState = "unauth";
-  const { GET } = (await import("@/app/api/account/export/route")) as { GET: RouteHandler };
+  const { GET } = (await import("@/app/api/v1/account/export/route")) as { GET: RouteHandler };
   const res = await GET(getReq("http://test/api/account/export"));
   assert.equal(res.status, 401);
 });
 
 test("GET /api/account/export returns 200 with download headers", async () => {
-  const { GET } = (await import("@/app/api/account/export/route")) as { GET: RouteHandler };
+  const { GET } = (await import("@/app/api/v1/account/export/route")) as { GET: RouteHandler };
   const res = await GET(getReq("http://test/api/account/export"));
   assert.equal(res.status, 200);
   assert.match(
@@ -378,7 +389,7 @@ test("GET /api/account/export serializes exportedAt + data payload", async () =>
       },
     ],
   };
-  const { GET } = (await import("@/app/api/account/export/route")) as { GET: RouteHandler };
+  const { GET } = (await import("@/app/api/v1/account/export/route")) as { GET: RouteHandler };
   const res = await GET(getReq("http://test/api/account/export"));
   assert.equal(res.status, 200);
   const body = (await res.json()) as {
@@ -399,15 +410,15 @@ test("GET /api/account/export serializes exportedAt + data payload", async () =>
 // GET /api/study/words
 // ===========================================================================
 
-test("GET /api/study/words returns 401 when unauthenticated", async () => {
+test("GET /api/v1/words/journal returns 401 when unauthenticated", async () => {
   authState = "unauth";
-  const { GET } = (await import("@/app/api/study/words/route")) as { GET: RouteHandler };
+  const { GET } = (await import("@/app/api/v1/words/journal/route")) as { GET: RouteHandler };
   const res = await GET(getReq("http://test/api/study/words"));
   assert.equal(res.status, 401);
 });
 
-test("GET /api/study/words returns 200 with paginated word list", async () => {
-  const { GET } = (await import("@/app/api/study/words/route")) as { GET: RouteHandler };
+test("GET /api/v1/words/journal returns 200 with paginated word list", async () => {
+  const { GET } = (await import("@/app/api/v1/words/journal/route")) as { GET: RouteHandler };
   const res = await GET(getReq("http://test/api/study/words"));
   assert.equal(res.status, 200);
   const body = await res.json() as {

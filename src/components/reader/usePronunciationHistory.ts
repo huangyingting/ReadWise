@@ -1,5 +1,7 @@
 "use client";
 
+import { endpoints } from "@readwise/contracts";
+import { api } from "@/lib/api-v1/web-client";
 import { useCallback, useMemo, useRef, useState } from "react";
 import type {
   PronunciationAttemptSummary,
@@ -76,10 +78,9 @@ export function usePronunciationHistory(
     if (historyLoaded.current) return;
     historyLoaded.current = true;
     try {
-      const res = await fetch("/api/pronunciation/history?limit=100");
-      if (!res.ok) return;
-      const data = (await res.json()) as { attempts: PronunciationAttemptSummary[] };
-      setAllAttempts(data.attempts ?? []);
+      const data = await api.call(endpoints.getPronunciationHistory, { query: { limit: 100 } });
+      const attempts: PronunciationAttemptSummary[] = data.attempts;
+      setAllAttempts(attempts);
     } catch {
       // Silent — history is best-effort context.
     }

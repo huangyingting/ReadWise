@@ -29,8 +29,8 @@ flowchart TD
 | Feature schema | `src/features/profile-preferences/schema.ts` | Shared parser/normalizer for onboarding and settings profile writes. |
 | Values | `src/features/profile-preferences/values.ts`, `src/lib/option-registries.ts` | Single source of allowed age/gender/CEFR/daily-goal values. |
 | Repository | `src/features/profile-preferences/repository.ts` | `getProfile`, `isOnboarded`, and `isUserOnboarded`. |
-| Onboarding route | `src/app/api/onboarding/route.ts` | Creates/updates profile and stamps `completedAt`. |
-| Profile route | `src/app/api/profile/route.ts` | Updates preferences and records level history on explicit level changes. |
+| Onboarding route | `src/app/api/v1/me/onboarding/route.ts` | Creates/updates profile and stamps `completedAt`. |
+| Profile route | `src/app/api/v1/me/profile/route.ts` | Updates preferences and records level history on explicit level changes. |
 | Guards | `src/lib/session.ts` | `requireOnboardedSession(...)` redirects incomplete profiles to `/onboarding`. |
 | Consumers | `src/lib/recommendations/context.ts`, `src/lib/leveling/`, `src/lib/engagement/` | Topic, level, timezone, goal, and activity personalization. |
 
@@ -66,13 +66,13 @@ them through `values.ts` for local ergonomics.
 
 ### Onboarding
 
-`POST /api/onboarding` upserts the current session user's profile, stamps
+`POST /api/v1/me/onboarding` upserts the current session user's profile, stamps
 `completedAt`, and records a product analytics `onboarding_complete` event with
 metadata only (`englishLevel`, `topicCount`).
 
 ### Profile settings
 
-`PUT /api/profile` upserts the current session user's profile. If the CEFR level
+`PUT /api/v1/me/profile` upserts the current session user's profile. If the CEFR level
 changed from the existing profile, it records a `LevelHistory` row in the same
 transaction. `LevelHistory.changedAt` is the canonical level-change timestamp.
 
@@ -99,10 +99,10 @@ to profile/onboarding state.
 
 - **Source of truth:** the single per-user `PlacementResult` row (1:1 with
   `User`, upserted on retake, cascades on user delete). Written by
-  `POST /api/placement`.
+  `POST /api/v1/placement`.
 - **Producer:** the placement step on the post-onboarding welcome screen
   (skippable) and the "Retake placement" affordance in Settings (posts
-  `attempt = "retake"`). Passage + questions are served by `GET /api/placement`
+  `attempt = "retake"`). Passage + questions are served by `GET /api/v1/placement`
   from the public Article Library — no new content table.
 - **Submission and scoring:** `submitPlacementAttempt`
   (`src/lib/learning/placement-attempt.ts`) validates the count relationship and
@@ -140,7 +140,7 @@ and Today copy without AI.
   | `extensive` | Casual Extensive Reading | Short, low difficulty risk, any topic |
 
 - **Producer:** the "Reading goal" selector in Settings
-  (`ProfileSettingsForm`) posts `goalPath` to `PUT /api/profile`. Choosing or
+  (`ProfileSettingsForm`) posts `goalPath` to `PUT /api/v1/me/profile`. Choosing or
   changing a path only updates this one scalar — reading history, progress,
   streak, and saved words are untouched. Sending `null`/`""` clears it; an
   invalid value is rejected with `400`.

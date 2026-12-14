@@ -3,11 +3,9 @@
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import {
-  ApiResponseError,
-  clientErrorMessage,
-  requestJson,
-} from "@/lib/client-fetch";
+import { endpoints } from "@readwise/contracts";
+import { api } from "@/lib/api-v1/web-client";
+import { clientErrorMessage } from "@/lib/client-fetch";
 import { Input } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
 
@@ -15,27 +13,8 @@ type IngestState =
   | { status: "idle" }
   | { status: "loading" }
   | { status: "saved"; id: string }
-  | { status: "duplicate"; id: string | null; message: string }
+  | { status: "duplicate"; id: string | null }
   | { status: "error"; message: string };
-
-type IngestResponse = {
-  status?: string;
-  id?: string | null;
-  message?: string;
-  error?: string;
-};
-
-type DuplicateIngestResponse = {
-  id?: string | null;
-  message?: string;
-};
-
-function getDuplicateResponse(err: ApiResponseError): DuplicateIngestResponse | null {
-  const duplicate = (err as ApiResponseError & { cause?: unknown }).cause;
-  return duplicate && typeof duplicate === "object"
-    ? (duplicate as DuplicateIngestResponse)
-    : null;
-}
 
 export default function AdminArticleIngest() {
   const router = useRouter();
@@ -64,27 +43,15 @@ export default function AdminArticleIngest() {
     if (!trimmed) return;
     setState({ status: "loading" });
     try {
-      const data = await requestJson<IngestResponse>(
-        "/api/admin/articles/ingest",
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ url: trimmed }),
-        },
-      );
-      setState({ status: "saved", id: data.id! });
+      const result = await api.call(endpoints.adminIngestArticle, { body: { url: trimmed } });
+      if (result.status === "duplicate") {
+        setState({ status: "duplicate", id: result.id });
+        return;
+      }
+      setState({ status: "saved", id: result.id });
       setUrl("");
       router.refresh();
     } catch (err) {
-      if (err instanceof ApiResponseError && err.status === 409) {
-        const data = getDuplicateResponse(err);
-        setState({
-          status: "duplicate",
-          id: data?.id ?? null,
-          message: data?.message ?? "Article already exists.",
-        });
-        return;
-      }
       setState({
         status: "error",
         message: clientErrorMessage(err, "Ingest failed"),
@@ -159,7 +126,7 @@ export default function AdminArticleIngest() {
       )}
       {state.status === "duplicate" && (
         <p className="m-0 text-[length:var(--text-sm)] text-warning-text">
-          {state.message}
+          An article from this URL already exists.
           {state.id && (
             <>
               {" "}

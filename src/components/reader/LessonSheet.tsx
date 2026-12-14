@@ -10,9 +10,11 @@
  *    of the educator's assignments of this article, with class results.
  */
 
+import { endpoints } from "@readwise/contracts";
+import { api } from "@/lib/api-v1/web-client";
 import { useCallback, useEffect, useState, type SubmitEvent } from "react";
 import { X } from "lucide-react";
-import { clientErrorMessage, deleteJson, getJson, postJson, putJson } from "@/lib/client-fetch";
+import { clientErrorMessage } from "@/lib/client-fetch";
 import {
   FLUENCY_LENGTHS,
   FLUENCY_RUBRIC,
@@ -77,8 +79,9 @@ function ScaffoldSection({ articleId }: { articleId: string }) {
 
   useEffect(() => {
     let active = true;
-    postJson<Scaffold>(`/api/reader/${encodeURIComponent(articleId)}/lesson`, {})
-      .then((data) => {
+    api
+      .call(endpoints.getLessonScaffold, { params: { id: articleId } })
+      .then((data: Scaffold) => {
         if (active) setScaffold(data);
       })
       .catch((err) => {
@@ -200,14 +203,13 @@ function PollEditor({ assignmentId, poll, onSaved }: { assignmentId: string; pol
   const [options, setOptions] = useState(poll?.options.join("\n") ?? "Agree\nDisagree\nNot sure");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const url = `/api/assignments/${encodeURIComponent(assignmentId)}/poll`;
 
   async function save(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     setPending(true);
     setError(null);
     try {
-      await putJson(url, { question, options: lines(options) });
+      await api.call(endpoints.savePoll, { params: { id: assignmentId }, body: { question, options: lines(options) } });
       onSaved();
     } catch (err) {
       setError(clientErrorMessage(err, "Couldn’t save the poll."));
@@ -241,7 +243,7 @@ function PollEditor({ assignmentId, poll, onSaved }: { assignmentId: string; pol
             size="sm"
             confirmMessage="Remove the poll and its votes?"
             onConfirm={async () => {
-              await deleteJson(url);
+              await api.call(endpoints.deletePoll, { params: { id: assignmentId } });
               onSaved();
             }}
           />
@@ -269,13 +271,16 @@ function CheckForm({ assignmentId, onSaved }: { assignmentId: string; onSaved: (
     setPending(true);
     setError(null);
     try {
-      await postJson(`/api/assignments/${encodeURIComponent(assignmentId)}/checks`, {
-        afterBlock: Number(afterBlock),
-        question,
-        options: optionLines,
-        correctIndex: Number(correctIndex),
-        explanation: explanation || null,
-        levelKey: level,
+      await api.call(endpoints.addCheck, {
+        params: { id: assignmentId },
+        body: {
+          afterBlock: Number(afterBlock),
+          question,
+          options: optionLines,
+          correctIndex: Number(correctIndex),
+          explanation: explanation || null,
+          levelKey: level,
+        },
       });
       setQuestion("");
       setOptions("");
@@ -342,8 +347,9 @@ function ActivitiesSection() {
   useEffect(() => {
     if (!selected) return;
     let active = true;
-    getJson<Activities>(`/api/assignments/${encodeURIComponent(selected)}/activities`)
-      .then((data) => {
+    api
+      .call(endpoints.getAssignmentActivities, { params: { id: selected } })
+      .then((data: Activities) => {
         if (active) {
           setActivities(data);
           setError(null);
@@ -417,7 +423,7 @@ function ActivitiesSection() {
                     size="sm"
                     confirmMessage="Remove this check and its answers?"
                     onConfirm={async () => {
-                      await deleteJson(`/api/assignment-checks/${encodeURIComponent(check.id)}`);
+                      await api.call(endpoints.deleteCheck, { params: { id: check.id } });
                       reload();
                     }}
                   />

@@ -1,5 +1,5 @@
 /**
- * Route tests for PATCH/DELETE /api/admin/members/[id] (issue #995).
+ * Route tests for PATCH/DELETE /api/v1/admin/members/[id] (issue #995).
  *
  * Covers: tenant/capability, role mutation, self/last-admin protection,
  * cross-org isolation (via session boundary), delete/conflict/not-found.
@@ -34,14 +34,14 @@ let deleteCallArgs: { id: string } | null = null;
 let auditInputs: Array<Record<string, unknown>> = [];
 let securityEvents: Array<{ type: string }> = [];
 
-const MEMBER_URL = "http://test/api/admin/members/member-1";
+const MEMBER_URL = "http://test/api/v1/admin/members/member-1";
 
 function patchRole(body: unknown) {
   return jsonPatch(MEMBER_URL, body);
 }
 
 async function loadHandlers(): Promise<{ PATCH: RouteHandler; DELETE: RouteHandler }> {
-  const mod = (await import("@/app/api/admin/members/[id]/route")) as {
+  const mod = (await import("@/app/api/v1/admin/members/[id]/route")) as {
     PATCH: RouteHandler;
     DELETE: RouteHandler;
   };
@@ -149,14 +149,14 @@ beforeEach(() => {
 // PATCH: Auth / capability
 // ---------------------------------------------------------------------------
 
-test("PATCH /api/admin/members/[id] returns 401 when unauthenticated", async () => {
+test("PATCH /api/v1/admin/members/[id] returns 401 when unauthenticated", async () => {
   authState = "unauth";
   const { PATCH } = await loadHandlers();
   const res = await PATCH(patchRole({ role: "Reader" }), withParams({ id: "member-1" }));
   assert.equal(res.status, 401);
 });
 
-test("PATCH /api/admin/members/[id] returns 403 when lacking capability", async () => {
+test("PATCH /api/v1/admin/members/[id] returns 403 when lacking capability", async () => {
   authState = "forbidden";
   const { PATCH } = await loadHandlers();
   const res = await PATCH(patchRole({ role: "Reader" }), withParams({ id: "member-1" }));
@@ -167,13 +167,13 @@ test("PATCH /api/admin/members/[id] returns 403 when lacking capability", async 
 // PATCH: Input validation
 // ---------------------------------------------------------------------------
 
-test("PATCH /api/admin/members/[id] returns 400 for invalid role", async () => {
+test("PATCH /api/v1/admin/members/[id] returns 400 for invalid role", async () => {
   const { PATCH } = await loadHandlers();
   const res = await PATCH(patchRole({ role: "SuperAdmin" }), withParams({ id: "member-1" }));
   assert.equal(res.status, 400);
 });
 
-test("PATCH /api/admin/members/[id] returns 400 for missing role", async () => {
+test("PATCH /api/v1/admin/members/[id] returns 400 for missing role", async () => {
   const { PATCH } = await loadHandlers();
   const res = await PATCH(patchRole({}), withParams({ id: "member-1" }));
   assert.equal(res.status, 400);
@@ -183,7 +183,7 @@ test("PATCH /api/admin/members/[id] returns 400 for missing role", async () => {
 // PATCH: Self / last-admin protection
 // ---------------------------------------------------------------------------
 
-test("PATCH /api/admin/members/[id] returns 409 when admin demotes self", async () => {
+test("PATCH /api/v1/admin/members/[id] returns 409 when admin demotes self", async () => {
   // The admin session user id is "admin-1" (from adminSession in support/route.ts)
   const { PATCH } = await loadHandlers();
   const res = await PATCH(patchRole({ role: "Reader" }), withParams({ id: "admin-1" }));
@@ -192,7 +192,7 @@ test("PATCH /api/admin/members/[id] returns 409 when admin demotes self", async 
   assert.match(body.error, /cannot remove your own admin role/i);
 });
 
-test("PATCH /api/admin/members/[id] allows admin to keep own admin role", async () => {
+test("PATCH /api/v1/admin/members/[id] allows admin to keep own admin role", async () => {
   updateResult = { ok: true, role: "Admin", previousRole: "Admin", changed: false };
   const { PATCH } = await loadHandlers();
   const res = await PATCH(patchRole({ role: "Admin" }), withParams({ id: "admin-1" }));
@@ -203,7 +203,7 @@ test("PATCH /api/admin/members/[id] allows admin to keep own admin role", async 
 // PATCH: Success
 // ---------------------------------------------------------------------------
 
-test("PATCH /api/admin/members/[id] returns ok with new role on success", async () => {
+test("PATCH /api/v1/admin/members/[id] returns ok with new role on success", async () => {
   updateResult = { ok: true, role: "Reader", previousRole: "Admin", changed: true };
   const { PATCH } = await loadHandlers();
   const res = await PATCH(patchRole({ role: "Reader" }), withParams({ id: "member-1" }));
@@ -214,7 +214,7 @@ test("PATCH /api/admin/members/[id] returns ok with new role on success", async 
   assert.deepEqual(updateCallArgs, { id: "member-1", role: "Reader" });
 });
 
-test("PATCH /api/admin/members/[id] accepts scoped admin roles", async () => {
+test("PATCH /api/v1/admin/members/[id] accepts scoped admin roles", async () => {
   updateResult = {
     ok: true,
     role: "ContentEditor",
@@ -234,7 +234,7 @@ test("PATCH /api/admin/members/[id] accepts scoped admin roles", async () => {
 // PATCH: Audit callback
 // ---------------------------------------------------------------------------
 
-test("PATCH /api/admin/members/[id] invokes audit callback with role transition metadata", async () => {
+test("PATCH /api/v1/admin/members/[id] invokes audit callback with role transition metadata", async () => {
   updateResult = { ok: true, role: "Reader", previousRole: "Admin", changed: true };
   const { PATCH } = await loadHandlers();
   await PATCH(patchRole({ role: "Reader" }), withParams({ id: "member-1" }));
@@ -249,7 +249,7 @@ test("PATCH /api/admin/members/[id] invokes audit callback with role transition 
   assert.equal(meta.changed, true);
 });
 
-test("PATCH /api/admin/members/[id] audit callback records unchanged role correctly", async () => {
+test("PATCH /api/v1/admin/members/[id] audit callback records unchanged role correctly", async () => {
   updateResult = { ok: true, role: "Admin", previousRole: "Admin", changed: false };
   const { PATCH } = await loadHandlers();
   await PATCH(patchRole({ role: "Admin" }), withParams({ id: "member-1" }));
@@ -260,7 +260,7 @@ test("PATCH /api/admin/members/[id] audit callback records unchanged role correc
   assert.equal(meta.role, "Admin");
 });
 
-test("PATCH /api/admin/members/[id] audit metadata contains no private content", async () => {
+test("PATCH /api/v1/admin/members/[id] audit metadata contains no private content", async () => {
   const { PATCH } = await loadHandlers();
   await PATCH(patchRole({ role: "Reader" }), withParams({ id: "member-1" }));
   const audit = auditInputs[0];
@@ -275,14 +275,14 @@ test("PATCH /api/admin/members/[id] audit metadata contains no private content",
 // PATCH: Not found / conflict
 // ---------------------------------------------------------------------------
 
-test("PATCH /api/admin/members/[id] returns 404 when member not found", async () => {
+test("PATCH /api/v1/admin/members/[id] returns 404 when member not found", async () => {
   updateResult = { ok: false, error: "Not found", status: 404 };
   const { PATCH } = await loadHandlers();
   const res = await PATCH(patchRole({ role: "Reader" }), withParams({ id: "missing" }));
   assert.equal(res.status, 404);
 });
 
-test("PATCH /api/admin/members/[id] returns 409 on last-admin conflict", async () => {
+test("PATCH /api/v1/admin/members/[id] returns 409 on last-admin conflict", async () => {
   updateResult = { ok: false, error: "Cannot demote the last remaining admin", status: 409 };
   const { PATCH } = await loadHandlers();
   const res = await PATCH(patchRole({ role: "Reader" }), withParams({ id: "other-admin" }));
@@ -293,14 +293,14 @@ test("PATCH /api/admin/members/[id] returns 409 on last-admin conflict", async (
 // DELETE: Auth / capability
 // ---------------------------------------------------------------------------
 
-test("DELETE /api/admin/members/[id] returns 401 when unauthenticated", async () => {
+test("DELETE /api/v1/admin/members/[id] returns 401 when unauthenticated", async () => {
   authState = "unauth";
   const { DELETE } = await loadHandlers();
   const res = await DELETE(deleteReq(MEMBER_URL), withParams({ id: "member-1" }));
   assert.equal(res.status, 401);
 });
 
-test("DELETE /api/admin/members/[id] returns 403 when lacking capability", async () => {
+test("DELETE /api/v1/admin/members/[id] returns 403 when lacking capability", async () => {
   authState = "forbidden";
   const { DELETE } = await loadHandlers();
   const res = await DELETE(deleteReq(MEMBER_URL), withParams({ id: "member-1" }));
@@ -311,7 +311,7 @@ test("DELETE /api/admin/members/[id] returns 403 when lacking capability", async
 // DELETE: Self-delete protection
 // ---------------------------------------------------------------------------
 
-test("DELETE /api/admin/members/[id] returns 409 when deleting self", async () => {
+test("DELETE /api/v1/admin/members/[id] returns 409 when deleting self", async () => {
   const { DELETE } = await loadHandlers();
   const res = await DELETE(deleteReq(MEMBER_URL), withParams({ id: "admin-1" }));
   assert.equal(res.status, 409);
@@ -323,7 +323,7 @@ test("DELETE /api/admin/members/[id] returns 409 when deleting self", async () =
 // DELETE: Success
 // ---------------------------------------------------------------------------
 
-test("DELETE /api/admin/members/[id] returns ok on successful deletion", async () => {
+test("DELETE /api/v1/admin/members/[id] returns ok on successful deletion", async () => {
   deleteResult = { ok: true, role: "Reader", ownedArticleCount: 3 };
   const { DELETE } = await loadHandlers();
   const res = await DELETE(deleteReq(MEMBER_URL), withParams({ id: "member-1" }));
@@ -337,7 +337,7 @@ test("DELETE /api/admin/members/[id] returns ok on successful deletion", async (
 // DELETE: Audit callback
 // ---------------------------------------------------------------------------
 
-test("DELETE /api/admin/members/[id] invokes audit callback with role and ownedArticleCount", async () => {
+test("DELETE /api/v1/admin/members/[id] invokes audit callback with role and ownedArticleCount", async () => {
   deleteResult = { ok: true, role: "Reader", ownedArticleCount: 7 };
   const { DELETE } = await loadHandlers();
   await DELETE(deleteReq(MEMBER_URL), withParams({ id: "member-1" }));
@@ -351,7 +351,7 @@ test("DELETE /api/admin/members/[id] invokes audit callback with role and ownedA
   assert.equal(meta.ownedArticleCount, 7);
 });
 
-test("DELETE /api/admin/members/[id] audit metadata contains no private content", async () => {
+test("DELETE /api/v1/admin/members/[id] audit metadata contains no private content", async () => {
   deleteResult = { ok: true, role: "Admin", ownedArticleCount: 0 };
   const { DELETE } = await loadHandlers();
   await DELETE(deleteReq(MEMBER_URL), withParams({ id: "member-1" }));
@@ -366,14 +366,14 @@ test("DELETE /api/admin/members/[id] audit metadata contains no private content"
 // DELETE: Not found / conflict
 // ---------------------------------------------------------------------------
 
-test("DELETE /api/admin/members/[id] returns 404 when member not found", async () => {
+test("DELETE /api/v1/admin/members/[id] returns 404 when member not found", async () => {
   deleteResult = { ok: false, error: "Not found", status: 404 };
   const { DELETE } = await loadHandlers();
   const res = await DELETE(deleteReq(MEMBER_URL), withParams({ id: "missing" }));
   assert.equal(res.status, 404);
 });
 
-test("DELETE /api/admin/members/[id] returns 409 on last-admin conflict", async () => {
+test("DELETE /api/v1/admin/members/[id] returns 409 on last-admin conflict", async () => {
   deleteResult = { ok: false, error: "Cannot remove the last remaining admin", status: 409 };
   const { DELETE } = await loadHandlers();
   const res = await DELETE(deleteReq(MEMBER_URL), withParams({ id: "other-admin" }));

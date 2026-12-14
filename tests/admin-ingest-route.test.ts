@@ -1,5 +1,5 @@
 /**
- * Route tests for POST /api/admin/articles/ingest (issue #995).
+ * Route tests for POST /api/v1/admin/articles/ingest (issue #995).
  *
  * Covers: auth/capability, input validation, success orchestration,
  * duplicate handling, provider failure, and safe error semantics.
@@ -44,14 +44,14 @@ let securityEvents: Array<{ type: string }> = [];
 let cacheRevalidated = false;
 let findExistingResult: { id: string } | null = { id: "existing-1" };
 
-const INGEST_URL = "http://test/api/admin/articles/ingest";
+const INGEST_URL = "http://test/api/v1/admin/articles/ingest";
 
 function ingestRequest(body: unknown) {
   return jsonPost(INGEST_URL, body);
 }
 
 async function loadPost(): Promise<RouteHandler> {
-  const { POST } = (await import("@/app/api/admin/articles/ingest/route")) as {
+  const { POST } = (await import("@/app/api/v1/admin/articles/ingest/route")) as {
     POST: RouteHandler;
   };
   return POST;
@@ -184,14 +184,14 @@ beforeEach(() => {
 // Auth / capability
 // ---------------------------------------------------------------------------
 
-test("POST /api/admin/articles/ingest returns 401 when unauthenticated", async () => {
+test("POST /api/v1/admin/articles/ingest returns 401 when unauthenticated", async () => {
   authState = "unauth";
   const POST = await loadPost();
   const res = await POST(ingestRequest({ url: "https://example.com" }), undefined);
   assert.equal(res.status, 401);
 });
 
-test("POST /api/admin/articles/ingest returns 403 when lacking capability", async () => {
+test("POST /api/v1/admin/articles/ingest returns 403 when lacking capability", async () => {
   authState = "forbidden";
   const POST = await loadPost();
   const res = await POST(ingestRequest({ url: "https://example.com" }), undefined);
@@ -202,19 +202,19 @@ test("POST /api/admin/articles/ingest returns 403 when lacking capability", asyn
 // Input validation
 // ---------------------------------------------------------------------------
 
-test("POST /api/admin/articles/ingest returns 400 for missing url", async () => {
+test("POST /api/v1/admin/articles/ingest returns 400 for missing url", async () => {
   const POST = await loadPost();
   const res = await POST(ingestRequest({}), undefined);
   assert.equal(res.status, 400);
 });
 
-test("POST /api/admin/articles/ingest returns 400 for empty url", async () => {
+test("POST /api/v1/admin/articles/ingest returns 400 for empty url", async () => {
   const POST = await loadPost();
   const res = await POST(ingestRequest({ url: "" }), undefined);
   assert.equal(res.status, 400);
 });
 
-test("POST /api/admin/articles/ingest returns 400 for url exceeding max length", async () => {
+test("POST /api/v1/admin/articles/ingest returns 400 for url exceeding max length", async () => {
   const POST = await loadPost();
   const res = await POST(ingestRequest({ url: "https://x.com/" + "a".repeat(2000) }), undefined);
   assert.equal(res.status, 400);
@@ -224,17 +224,17 @@ test("POST /api/admin/articles/ingest returns 400 for url exceeding max length",
 // Success orchestration
 // ---------------------------------------------------------------------------
 
-test("POST /api/admin/articles/ingest returns 201 on successful save", async () => {
+test("POST /api/v1/admin/articles/ingest reports a successful save", async () => {
   const POST = await loadPost();
   const res = await POST(ingestRequest({ url: "https://example.com/article" }), undefined);
-  assert.equal(res.status, 201);
+  assert.equal(res.status, 200);
   const body = await res.json();
   assert.equal(body.status, "saved");
   assert.equal(body.id, "article-new");
   assert.ok(cacheRevalidated);
 });
 
-test("POST /api/admin/articles/ingest invokes audit callback on success", async () => {
+test("POST /api/v1/admin/articles/ingest invokes audit callback on success", async () => {
   const POST = await loadPost();
   await POST(ingestRequest({ url: "https://example.com/article" }), undefined);
   assert.ok(auditCalls.length > 0);
@@ -245,11 +245,11 @@ test("POST /api/admin/articles/ingest invokes audit callback on success", async 
 // Duplicate handling
 // ---------------------------------------------------------------------------
 
-test("POST /api/admin/articles/ingest returns 409 for duplicate", async () => {
+test("POST /api/v1/admin/articles/ingest reports a duplicate with the existing article id", async () => {
   saveOutcome = { status: "skipped", sourceUrl: "https://example.com/article" };
   const POST = await loadPost();
   const res = await POST(ingestRequest({ url: "https://example.com/article" }), undefined);
-  assert.equal(res.status, 409);
+  assert.equal(res.status, 200);
   const body = await res.json();
   assert.equal(body.status, "duplicate");
   assert.equal(body.id, "existing-1");
@@ -259,7 +259,7 @@ test("POST /api/admin/articles/ingest returns 409 for duplicate", async () => {
 // Provider failure
 // ---------------------------------------------------------------------------
 
-test("POST /api/admin/articles/ingest returns 422 when scrape throws", async () => {
+test("POST /api/v1/admin/articles/ingest returns 422 when scrape throws", async () => {
   scrapeError = new Error("Network timeout after private article sentence");
   const POST = await loadPost();
   const res = await POST(ingestRequest({ url: "https://example.com/fail" }), undefined);
@@ -269,7 +269,7 @@ test("POST /api/admin/articles/ingest returns 422 when scrape throws", async () 
   assert.doesNotMatch(body.error, /private article sentence|Network timeout/);
 });
 
-test("POST /api/admin/articles/ingest returns 422 when scrape returns null", async () => {
+test("POST /api/v1/admin/articles/ingest returns 422 when scrape returns null", async () => {
   scrapeResult = null;
   const POST = await loadPost();
   const res = await POST(ingestRequest({ url: "https://example.com/empty" }), undefined);
@@ -278,7 +278,7 @@ test("POST /api/admin/articles/ingest returns 422 when scrape returns null", asy
   assert.match(body.error, /Could not extract/);
 });
 
-test("POST /api/admin/articles/ingest returns 422 when save fails", async () => {
+test("POST /api/v1/admin/articles/ingest returns 422 when save fails", async () => {
   saveOutcome = { status: "failed", reason: "DB constraint violation" };
   const POST = await loadPost();
   const res = await POST(ingestRequest({ url: "https://example.com/article" }), undefined);
@@ -287,7 +287,7 @@ test("POST /api/admin/articles/ingest returns 422 when save fails", async () => 
   assert.match(body.error, /Save failed/);
 });
 
-test("POST /api/admin/articles/ingest returns a controlled error when intake is disabled", async () => {
+test("POST /api/v1/admin/articles/ingest returns a controlled error when intake is disabled", async () => {
   saveOutcome = { status: "failed", failure: "disabled" };
   const POST = await loadPost();
   const res = await POST(ingestRequest({ url: "https://example.com/article" }), undefined);
@@ -298,7 +298,7 @@ test("POST /api/admin/articles/ingest returns a controlled error when intake is 
   assert.equal(typeof body.requestId, "string");
 });
 
-test("POST /api/admin/articles/ingest returns a controlled quality-rejection error", async () => {
+test("POST /api/v1/admin/articles/ingest returns a controlled quality-rejection error", async () => {
   saveOutcome = { status: "failed", failure: "quality" };
   const POST = await loadPost();
   const res = await POST(ingestRequest({ url: "https://example.com/article" }), undefined);
@@ -313,7 +313,7 @@ test("POST /api/admin/articles/ingest returns a controlled quality-rejection err
 // Safe errors
 // ---------------------------------------------------------------------------
 
-test("POST /api/admin/articles/ingest replaces scrape exception prose with a controlled message", async () => {
+test("POST /api/v1/admin/articles/ingest replaces scrape exception prose with a controlled message", async () => {
   scrapeError = new Error("Connection refused");
   const POST = await loadPost();
   const res = await POST(ingestRequest({ url: "https://example.com/fail" }), undefined);
@@ -322,7 +322,7 @@ test("POST /api/admin/articles/ingest replaces scrape exception prose with a con
   assert.equal(body.error, "Scrape failed. The article could not be fetched.");
 });
 
-test("POST /api/admin/articles/ingest does not surface non-Error scrape failures", async () => {
+test("POST /api/v1/admin/articles/ingest does not surface non-Error scrape failures", async () => {
   scrapeError = "private selected text" as unknown as Error;
   const POST = await loadPost();
   const res = await POST(ingestRequest({ url: "https://example.com/fail" }), undefined);

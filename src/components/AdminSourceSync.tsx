@@ -1,9 +1,10 @@
 "use client";
 
+import { endpoints } from "@readwise/contracts";
+import { api } from "@/lib/api-v1/web-client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useMutation } from "@/hooks/useMutation";
-import { postJson } from "@/lib/client-fetch";
 import { Button } from "@/components/ui/Button";
 
 interface SourceSyncResult {
@@ -27,7 +28,7 @@ export default function AdminSourceSync() {
   async function sync() {
     setMessage(null);
     await run(async () => {
-      const data = await postJson<SourceSyncResult>("/api/admin/sources/sync");
+      const data = await api.call(endpoints.adminSyncSources, {});
       setMessage(formatSyncMessage(data));
       router.refresh();
     });

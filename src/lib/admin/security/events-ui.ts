@@ -2,7 +2,7 @@
  * PURE, client-safe helpers for the admin security-events panel (issue #1143).
  *
  * Owns the presentation contract for the in-process security-event ring buffer
- * (`GET /api/admin/security/events`) WITHOUT any React/DOM/network: the client
+ * (`GET /api/v1/admin/security/events`) WITHOUT any React/DOM/network: the client
  * row DTO, the filter → query-string builder, the endpoint builder, and the
  * severity → Badge tone map. Every field is a sanitized id / enum / status /
  * route / IP / count / timestamp — never article text or user-private content.
@@ -50,21 +50,15 @@ export interface SecurityEventsFilters {
 }
 
 /**
- * Builds the security-events query string, omitting empty `type` / `severity`
- * (the `limit` is always sent). PURE — assertable by a unit test.
+ * The security-events query, omitting empty `type` / `severity` (the `limit`
+ * is always sent). PURE — assertable by a unit test.
  */
-export function buildSecurityEventsQuery(filters: SecurityEventsFilters): string {
-  const params = new URLSearchParams();
-  const type = filters.type.trim();
-  if (type) params.set("type", type);
-  if (filters.severity) params.set("severity", filters.severity);
-  params.set("limit", String(filters.limit));
-  return params.toString();
-}
-
-/** The security-events endpoint for a given filter state. */
-export function securityEventsEndpoint(filters: SecurityEventsFilters): string {
-  return `/api/admin/security/events?${buildSecurityEventsQuery(filters)}`;
+export function securityEventsQuery(filters: SecurityEventsFilters) {
+  return {
+    type: filters.type.trim() || undefined,
+    severity: filters.severity || undefined,
+    limit: String(filters.limit),
+  };
 }
 
 const SEVERITY_BADGE: Record<SecuritySeverity, BadgeVariant> = {

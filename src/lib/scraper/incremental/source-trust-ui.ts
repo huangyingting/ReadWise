@@ -7,8 +7,8 @@
  * ineligible + blockers, stale). No React/DOM/network. Every value is a sanitized
  * count, rate, enum, or reason CATEGORY — never a credential, URL, or content.
  */
-import { ApiResponseError, clientErrorMessage } from "@/lib/client-fetch";
 import type { BadgeVariant } from "@/lib/scraper/incremental/candidate-review-ui";
+import { mutationErrorParts } from "./review-ui-shared";
 
 // ---------------------------------------------------------------------------
 // Client DTO shapes (mirror source-trust-query.ts + source-trust-policy.ts)
@@ -23,7 +23,7 @@ export type SourceTrustPolicySnapshot = {
 export type SourceTrustDriftSignals = {
   zeroDiscoveryStreak: number;
   consecutiveFailures: number;
-  volumeAnomaly: "none" | "spike" | "drop";
+  volumeAnomaly: "none" | "spike" | "drop" | "unknown";
   conflictRate: number | null;
   oldItemFalsePositives: number;
 };
@@ -70,17 +70,6 @@ export type SourceTrustSnapshot = {
 };
 
 export type SourceTrustAction = "promote" | "demote";
-
-/** The 200 promote/demote response body. */
-export type SourceTrustCommitResponse = {
-  ok: true;
-  action: SourceTrustAction;
-  changed: boolean;
-  definitionVersion: number;
-  before: boolean;
-  after: boolean;
-  toMode?: string;
-};
 
 // ---------------------------------------------------------------------------
 // Blocker / warning label maps (sanitized categories)
@@ -203,9 +192,6 @@ export function trustMutationErrorFrom(
 
 /** Classifies a caught promote/demote error into a {@link TrustMutationError}. */
 export function classifyTrustMutationError(err: unknown): TrustMutationError {
-  if (err instanceof ApiResponseError) {
-    return trustMutationErrorFrom(err.status, err.cause, err.message);
-  }
-  const message = clientErrorMessage(err, "Trust action failed.");
-  return trustMutationErrorFrom(null, null, message);
+  const { status, body, message } = mutationErrorParts(err, "Trust action failed.");
+  return trustMutationErrorFrom(status, body, message);
 }

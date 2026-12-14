@@ -1,14 +1,14 @@
 "use client";
 
+import { endpoints } from "@readwise/contracts";
+import { api } from "@/lib/api-v1/web-client";
 import { useState } from "react";
 import type { MembershipRole } from "@prisma/client";
-import { postJson } from "@/lib/client-fetch";
 import { Button, Card, Field, Input, Select } from "@/components/ui";
 import { useMutation } from "@/hooks/useMutation";
 import {
   ADMIN_ORG_MEMBER_ROLES,
   addOrganizationMemberBody,
-  orgMembersEndpoint,
 } from "@/lib/admin/organizations/manage-ui";
 
 interface AdminOrgAddMemberFormProps {
@@ -40,7 +40,7 @@ export default function AdminOrgAddMemberForm({
 
     const result = await run(
       () =>
-        postJson(orgMembersEndpoint(orgId), addOrganizationMemberBody({ userId, role })),
+        api.call(endpoints.addOrgMember, { params: { id: orgId }, body: addOrganizationMemberBody({ userId, role }) }),
       { refreshOnSuccess: true, fallbackMessage: "Could not add member" },
     );
     if (!result) return;

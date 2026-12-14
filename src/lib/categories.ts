@@ -1,3 +1,5 @@
+import { TOPIC_CATEGORIES } from "@readwise/contracts";
+
 /**
  * How well-suited a category's content tends to be for English READING practice.
  * Favors substantive, evergreen, well-structured prose:
@@ -14,22 +16,28 @@ export type Category = {
   readingSuitability: ReadingSuitability;
 };
 
-export const CATEGORIES: readonly Category[] = [
-  { slug: "world", label: "World", readingSuitability: "medium" },
-  { slug: "politics", label: "Politics", readingSuitability: "low" },
-  { slug: "business", label: "Business", readingSuitability: "medium" },
-  { slug: "health", label: "Health", readingSuitability: "high" },
-  { slug: "science", label: "Science", readingSuitability: "high" },
-  { slug: "environment", label: "Environment", readingSuitability: "high" },
-  { slug: "animals", label: "Animals", readingSuitability: "high" },
-  { slug: "tech", label: "Tech", readingSuitability: "medium" },
-  { slug: "sports", label: "Sports", readingSuitability: "low" },
-  { slug: "culture", label: "Culture", readingSuitability: "high" },
-  { slug: "history", label: "History", readingSuitability: "high" },
-  { slug: "travel", label: "Travel", readingSuitability: "high" },
-  { slug: "ideas", label: "Ideas", readingSuitability: "high" },
-  { slug: "entertainment", label: "Entertainment", readingSuitability: "medium" },
-] as const;
+const READING_SUITABILITY: Record<(typeof TOPIC_CATEGORIES)[number]["slug"], ReadingSuitability> = {
+  world: "medium",
+  politics: "low",
+  business: "medium",
+  health: "high",
+  science: "high",
+  environment: "high",
+  animals: "high",
+  tech: "medium",
+  sports: "low",
+  culture: "high",
+  history: "high",
+  travel: "high",
+  ideas: "high",
+  entertainment: "medium",
+};
+
+/** The shared topic categories (`TOPIC_CATEGORIES`) with their reading-suitability tier. */
+export const CATEGORIES: readonly Category[] = TOPIC_CATEGORIES.map((category) => ({
+  ...category,
+  readingSuitability: READING_SUITABILITY[category.slug],
+}));
 
 export const CATEGORY_SLUGS: readonly string[] = CATEGORIES.map((c) => c.slug);
 

@@ -1,5 +1,5 @@
 /**
- * Route tests for POST /api/today/word-review-complete (#811).
+ * Route tests for POST /api/v1/today/word-review-complete (#811).
  *
  * The thin offline-replay endpoint exposes the existing
  * `markTodayWordReviewComplete` so the offline queue has a real target. It must
@@ -119,10 +119,10 @@ beforeEach(() => {
 
 async function POST(body: unknown = {}) {
   const { POST: handler } = (await import(
-    "@/app/api/today/word-review-complete/route"
+    "@/app/api/v1/today/word-review-complete/route"
   )) as { POST: RouteHandler };
   return handler(
-    jsonPost("http://localhost/api/today/word-review-complete", body),
+    jsonPost("http://localhost/api/v1/today/word-review-complete", body),
   );
 }
 

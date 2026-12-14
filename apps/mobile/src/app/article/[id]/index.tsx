@@ -1,0 +1,162 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Pressable, View } from "react-native";
+import { WebView, type WebViewMessageEvent } from "react-native-webview";
+import { Ionicons } from "@expo/vector-icons";
+import * as Crypto from "expo-crypto";
+import { Stack, router, useLocalSearchParams } from "expo-router";
+import { useArticle, useLookupWord, useSaveProgress, useSaveWord, useSetBookmark } from "@/api/queries";
+import { handleReaderNavigation } from "@/reader/navigation";
+import { createProgressReporter } from "@/reader/progress";
+import { buildReaderDocument } from "@/reader/reader-document";
+import { parseReaderMessage } from "@/reader/reader-messages";
+import { ActionSheet } from "@/ui/ActionSheet";
+import { ErrorState, LoadingState, Screen, errorMessage } from "@/ui/primitives";
+import { space, useTheme } from "@/ui/theme";
+import { WordSheet, definitionSummary } from "@/ui/WordSheet";
+
+export default function ArticleScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const { palette, reader } = useTheme();
+  const article = useArticle(id);
+  const saveProgress = useSaveProgress(id);
+  const setBookmark = useSetBookmark(id);
+  const lookup = useLookupWord();
+  const saveWord = useSaveWord();
+  const [word, setWord] = useState<{ word: string; sentence: string | null } | null>(null);
+  const [savedWords, setSavedWords] = useState<Set<string>>(() => new Set());
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const nonce = useMemo(() => Crypto.randomUUID().replace(/-/g, ""), []);
+
+  const mutateProgress = saveProgress.mutate;
+  const reporter = useRef<ReturnType<typeof createProgressReporter> | null>(null);
+  const initialPercent = article.data?.progress?.percent ?? 0;
+  const loaded = article.data !== undefined;
+  useEffect(() => {
+    if (!loaded) return;
+    const current = createProgressReporter({ initialPercent, send: (percent) => mutateProgress(percent) });
+    reporter.current = current;
+    return () => current.flush();
+    // The reporter is created once per article load; later progress comes from the WebView.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loaded, mutateProgress]);
+
+  const html = useMemo(() => {
+    if (!article.data) return null;
+    const { title, author, source, html: body } = article.data;
+    return buildReaderDocument({
+      title,
+      byline: [author, source].filter(Boolean).join(" · ") || null,
+      html: body,
+      initialPercent: article.data.progress?.percent ?? 0,
+      palette: reader,
+      nonce,
+    });
+    // Rebuild only when the article or theme changes, not on progress refetches.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [article.data?.id, reader, nonce]);
+
+  function onMessage(event: WebViewMessageEvent) {
+    const message = parseReaderMessage(event.nativeEvent.data);
+    if (!message) return;
+    if (message.type === "progress") {
+      reporter.current?.report(message.percent);
+      return;
+    }
+    setWord({ word: message.word, sentence: message.sentence });
+    lookup.mutate(message.word);
+  }
+
+  const bookmarked = setBookmark.isPending ? setBookmark.variables : article.data?.bookmarked;
+  const header = (
+    <Stack.Screen
+      options={{
+        title: "",
+        headerRight: article.data
+          ? () => (
+              <View style={{ flexDirection: "row", gap: space[4] }}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={bookmarked ? "Remove from saved" : "Save article"}
+                  accessibilityState={{ selected: Boolean(bookmarked) }}
+                  hitSlop={12}
+                  onPress={() => setBookmark.mutate(!bookmarked)}
+                >
+                  <Ionicons name={bookmarked ? "bookmark" : "bookmark-outline"} size={22} color={palette.primaryText} />
+                </Pressable>
+                <Pressable accessibilityRole="button" accessibilityLabel="Reading tools" hitSlop={12} onPress={() => setToolsOpen(true)}>
+                  <Ionicons name="ellipsis-horizontal-circle-outline" size={24} color={palette.primaryText} />
+                </Pressable>
+              </View>
+            )
+          : undefined,
+      }}
+    />
+  );
+
+  if (article.isPending) {
+    return (
+      <Screen edges={[]}>
+        {header}
+        <LoadingState label="Loading article" />
+      </Screen>
+    );
+  }
+  if (article.isError || !html) {
+    return (
+      <Screen edges={[]}>
+        {header}
+        <ErrorState message={errorMessage(article.error, "Could not open this article.")} onRetry={() => void article.refetch()} />
+      </Screen>
+    );
+  }
+
+  const key = word?.word.toLowerCase() ?? "";
+  return (
+    <>
+      {header}
+      <WebView
+        source={{ html }}
+        onMessage={onMessage}
+        onShouldStartLoadWithRequest={handleReaderNavigation}
+        style={{ backgroundColor: reader.background }}
+        allowsInlineMediaPlayback
+        setSupportMultipleWindows={false}
+      />
+      <ActionSheet
+        title="Reading tools"
+        visible={toolsOpen}
+        onClose={() => setToolsOpen(false)}
+        actions={[
+          { key: "quiz", label: "Check understanding", icon: "help-circle-outline", onPress: () => router.push({ pathname: "/article/[id]/quiz", params: { id } }) },
+          { key: "listen", label: "Listen", icon: "headset-outline", onPress: () => router.push({ pathname: "/article/[id]/listen", params: { id } }) },
+          { key: "vocabulary", label: "Key words", icon: "text-outline", onPress: () => router.push({ pathname: "/article/[id]/vocabulary", params: { id } }) },
+          { key: "translate", label: "Translate", icon: "language-outline", onPress: () => router.push({ pathname: "/article/[id]/translation", params: { id } }) },
+          { key: "tutor", label: "Ask the tutor", icon: "chatbubbles-outline", onPress: () => router.push({ pathname: "/article/[id]/tutor", params: { id } }) },
+          { key: "lists", label: "Add to a list", icon: "list-outline", onPress: () => router.push({ pathname: "/article/[id]/lists", params: { id } }) },
+        ]}
+      />
+      <WordSheet
+        word={word?.word ?? null}
+        entry={lookup.data}
+        loading={lookup.isPending}
+        error={lookup.isError}
+        saved={savedWords.has(key)}
+        saving={saveWord.isPending}
+        onRetry={() => word && lookup.mutate(word.word)}
+        onClose={() => setWord(null)}
+        onSave={() => {
+          if (!word) return;
+          saveWord.mutate(
+            {
+              word: word.word,
+              ...definitionSummary(lookup.data),
+              contextSentence: word.sentence ?? undefined,
+              articleId: id,
+            },
+            { onSuccess: () => setSavedWords((prev) => new Set(prev).add(key)) },
+          );
+        }}
+      />
+    </>
+  );
+}

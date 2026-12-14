@@ -62,7 +62,7 @@ before(() => {
       },
       getAssignmentActivities: async (_viewer: unknown, id: string) => {
         calls.push({ fn: "activities", args: [id] });
-        return failure ?? { ok: true, activities: { assignment: { id }, poll: null, checks: [] } };
+        return failure ?? { ok: true, activities: { assignment: { id, classroomName: "Class", articleId: "a1" }, poll: null, checks: [] } };
       },
       saveAssignmentPoll: async (_viewer: unknown, id: string, input: unknown, audit: AuditFactory) => {
         calls.push({ fn: "savePoll", args: [id, input] });
@@ -100,14 +100,14 @@ beforeEach(() => {
 
 async function routes() {
   return {
-    lesson: (await import("@/app/api/reader/[id]/lesson/route")) as { POST: RouteHandler },
-    reader: (await import("@/app/api/reader/[id]/activities/route")) as { GET: RouteHandler },
-    vote: (await import("@/app/api/assignment-polls/[id]/vote/route")) as { POST: RouteHandler },
-    answer: (await import("@/app/api/assignment-checks/[id]/answer/route")) as { POST: RouteHandler },
-    check: (await import("@/app/api/assignment-checks/[id]/route")) as { DELETE: RouteHandler },
-    activities: (await import("@/app/api/assignments/[id]/activities/route")) as { GET: RouteHandler },
-    poll: (await import("@/app/api/assignments/[id]/poll/route")) as { PUT: RouteHandler; DELETE: RouteHandler },
-    checks: (await import("@/app/api/assignments/[id]/checks/route")) as { POST: RouteHandler },
+    lesson: (await import("@/app/api/v1/articles/[id]/lesson/route")) as { POST: RouteHandler },
+    reader: (await import("@/app/api/v1/articles/[id]/activities/route")) as { GET: RouteHandler },
+    vote: (await import("@/app/api/v1/polls/[id]/vote/route")) as { POST: RouteHandler },
+    answer: (await import("@/app/api/v1/checks/[id]/answer/route")) as { POST: RouteHandler },
+    check: (await import("@/app/api/v1/checks/[id]/route")) as { DELETE: RouteHandler },
+    activities: (await import("@/app/api/v1/assignments/[id]/activities/route")) as { GET: RouteHandler },
+    poll: (await import("@/app/api/v1/assignments/[id]/poll/route")) as { PUT: RouteHandler; DELETE: RouteHandler },
+    checks: (await import("@/app/api/v1/assignments/[id]/checks/route")) as { POST: RouteHandler },
   };
 }
 
@@ -118,8 +118,8 @@ const CHECK = { afterBlock: 2, question: "Q?", options: ["A", "B"], correctIndex
 test("activity routes require a session", async () => {
   authState = "unauth";
   const r = await routes();
-  assert.equal((await r.lesson.POST(jsonPost("http://test/api/reader/a1/lesson", {}), article)).status, 401);
-  assert.equal((await r.reader.GET(getReq("http://test/api/reader/a1/activities"), article)).status, 401);
+  assert.equal((await r.lesson.POST(jsonPost("http://test/api/v1/articles/a1/lesson", {}), article)).status, 401);
+  assert.equal((await r.reader.GET(getReq("http://test/api/v1/articles/a1/activities"), article)).status, 401);
   assert.equal((await r.vote.POST(jsonPost("http://test/x", { optionIndex: 0 }), withParams({ id: "p1" }))).status, 401);
   assert.equal((await r.answer.POST(jsonPost("http://test/x", { selectedIndex: 0 }), withParams({ id: "c1" }))).status, 401);
   assert.equal((await r.activities.GET(getReq("http://test/x"), assignment)).status, 401);
@@ -128,29 +128,29 @@ test("activity routes require a session", async () => {
 
 test("lesson scaffolds are for educators only", async () => {
   const r = await routes();
-  const res = await r.lesson.POST(jsonPost("http://test/api/reader/a1/lesson", {}), article);
+  const res = await r.lesson.POST(jsonPost("http://test/api/v1/articles/a1/lesson", {}), article);
   assert.deepEqual(await res.json(), { hook: "H", questions: ["Q?"], keyTerms: [], fallback: true });
   scaffold = null;
-  assert.equal((await r.lesson.POST(jsonPost("http://test/api/reader/a1/lesson", {}), article)).status, 404);
+  assert.equal((await r.lesson.POST(jsonPost("http://test/api/v1/articles/a1/lesson", {}), article)).status, 404);
   articleReadable = false;
-  assert.equal((await r.lesson.POST(jsonPost("http://test/api/reader/a1/lesson", {}), article)).status, 404);
+  assert.equal((await r.lesson.POST(jsonPost("http://test/api/v1/articles/a1/lesson", {}), article)).status, 404);
   educator = false;
   calls = [];
-  assert.equal((await r.lesson.POST(jsonPost("http://test/api/reader/a1/lesson", {}), article)).status, 403);
+  assert.equal((await r.lesson.POST(jsonPost("http://test/api/v1/articles/a1/lesson", {}), article)).status, 403);
   assert.deepEqual(calls, []);
 });
 
 test("the reader activities preview is limited to educators", async () => {
   const r = await routes();
-  await r.reader.GET(getReq("http://test/api/reader/a1/activities?preview=1"), article);
+  await r.reader.GET(getReq("http://test/api/v1/articles/a1/activities?preview=1"), article);
   assert.deepEqual(calls.at(-1), { fn: "reader", args: ["user-1", "a1", { preview: true }] });
   educator = false;
-  await r.reader.GET(getReq("http://test/api/reader/a1/activities?preview=1"), article);
+  await r.reader.GET(getReq("http://test/api/v1/articles/a1/activities?preview=1"), article);
   assert.deepEqual(calls.at(-1)?.args[2], { preview: false });
-  await r.reader.GET(getReq("http://test/api/reader/a1/activities"), article);
+  await r.reader.GET(getReq("http://test/api/v1/articles/a1/activities"), article);
   assert.deepEqual(calls.at(-1)?.args[2], { preview: false });
   articleReadable = false;
-  assert.equal((await r.reader.GET(getReq("http://test/api/reader/a1/activities"), article)).status, 404);
+  assert.equal((await r.reader.GET(getReq("http://test/api/v1/articles/a1/activities"), article)).status, 404);
 });
 
 test("students vote and answer; failures map to statuses", async () => {
@@ -179,7 +179,7 @@ test("students vote and answer; failures map to statuses", async () => {
 test("teachers manage polls and checks; changes are audited by id", async () => {
   const r = await routes();
   assert.deepEqual(await (await r.activities.GET(getReq("http://test/x"), assignment)).json(), {
-    assignment: { id: "as1" },
+    assignment: { id: "as1", classroomName: "Class", articleId: "a1" },
     poll: null,
     checks: [],
   });

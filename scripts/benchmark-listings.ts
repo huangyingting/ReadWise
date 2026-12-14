@@ -50,7 +50,7 @@ Options:
   --category <slug>    Browse category; omit or "all" for all public articles
   --level <A1-C2>      Optional CEFR cap
   --query <text>       Optional listing search query
-  --user-id <id>       Also benchmark personalized /api/feed library path
+  --user-id <id>       Also benchmark the personalized feed library path
   --cold               Disable listing cache for this process
   --help, -h           Show help
 

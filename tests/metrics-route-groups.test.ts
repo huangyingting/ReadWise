@@ -26,8 +26,8 @@ test("query strings are stripped before grouping", () => {
 
 test("UUID segments are replaced with [id]", () => {
   assert.equal(
-    routeGroupFromPath("/api/admin/articles/550e8400-e29b-41d4-a716-446655440000/rebuild"),
-    "/api/admin/articles/[id]/rebuild",
+    routeGroupFromPath("/api/v1/admin/articles/550e8400-e29b-41d4-a716-446655440000/rebuild"),
+    "/api/v1/admin/articles/[id]/rebuild",
   );
 });
 
@@ -49,19 +49,19 @@ test("short segments after reader/highlights/lists/items are replaced with [id]"
 
 test("admin sub-resource ids are replaced with [id]", () => {
   assert.equal(
-    routeGroupFromPath("/api/admin/articles/some-article-id-12345/tags"),
-    "/api/admin/articles/[id]/tags",
+    routeGroupFromPath("/api/v1/admin/articles/some-article-id-12345/tags"),
+    "/api/v1/admin/articles/[id]/tags",
   );
   assert.equal(
-    routeGroupFromPath("/api/admin/series/abc/reorder"),
-    "/api/admin/series/[id]/reorder",
+    routeGroupFromPath("/api/v1/admin/series/abc/reorder"),
+    "/api/v1/admin/series/[id]/reorder",
   );
 });
 
 // ─── known static segments kept intact ─────────────────────────────────────
 
 test("ingest segment is kept as-is", () => {
-  assert.equal(routeGroupFromPath("/api/admin/articles/ingest"), "/api/admin/articles/ingest");
+  assert.equal(routeGroupFromPath("/api/v1/admin/articles/ingest"), "/api/v1/admin/articles/ingest");
 });
 
 test("short static segments are kept as-is", () => {

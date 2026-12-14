@@ -1,7 +1,7 @@
 /**
  * Tests for DELETE /api/coach-memory (#810).
  *
- * Verifies the user-scoped hard-delete contract: authenticated users get a 204
+ * Verifies the user-scoped hard-delete contract: authenticated users get `ok`
  * and the delete is scoped to their own id; unauthenticated requests get 401.
  * The SkillMastery-untouched guarantee is covered in coach-memory.test.ts.
  */
@@ -35,15 +35,15 @@ beforeEach(() => {
 });
 
 async function deleteCoachMemoryResponse(): Promise<Response> {
-  const { DELETE } = (await import("@/app/api/coach-memory/route")) as {
+  const { DELETE } = (await import("@/app/api/v1/me/coach-memory/route")) as {
     DELETE: RouteHandler;
   };
   return DELETE(deleteReq("http://test/api/coach-memory"), withParams({}));
 }
 
-test("DELETE /api/coach-memory hard-deletes the caller's rows and returns 204", async () => {
+test("DELETE /api/v1/me/coach-memory hard-deletes the caller's rows and answers ok", async () => {
   const res = await deleteCoachMemoryResponse();
-  assert.equal(res.status, 204);
+  assert.equal(res.status, 200);
   // Scoped to the authenticated reader (readerSession.user.id).
   assert.equal(deletedFor, "user-1");
 });

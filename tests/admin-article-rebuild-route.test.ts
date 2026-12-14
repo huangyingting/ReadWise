@@ -1,5 +1,5 @@
 /**
- * Route tests for POST /api/admin/articles/[id]/rebuild (issue #1001 batch 1).
+ * Route tests for POST /api/v1/admin/articles/[id]/rebuild (issue #1001 batch 1).
  *
  * Covers: auth/capability (articlesManage), 404 not-found, successful rebuild
  * with cache revalidation and audit callback invocation.
@@ -22,7 +22,8 @@ import { type AuthState, fullAuthExports } from "./support/auth-mock";
 let authState: AuthState = "ok";
 
 type RebuildResult = { cleared: Record<string, number> } | null;
-let rebuildResult: RebuildResult = { cleared: { quiz: 2, summary: 1 } };
+const CLEARED = { translations: 0, vocabulary: 0, quizQuestions: 2, tags: 1, speech: 0, readingProgress: 0 };
+let rebuildResult: RebuildResult = { cleared: CLEARED };
 let rebuildCallArgs: { id: string } | null = null;
 let auditCalls: Array<Record<string, unknown>> = [];
 let cacheRevalidated = false;
@@ -108,7 +109,7 @@ before(() => {
 
 beforeEach(() => {
   authState = "ok";
-  rebuildResult = { cleared: { quiz: 2, summary: 1 } };
+  rebuildResult = { cleared: CLEARED };
   rebuildCallArgs = null;
   auditCalls = [];
   cacheRevalidated = false;
@@ -118,10 +119,10 @@ beforeEach(() => {
 // Helpers
 // ---------------------------------------------------------------------------
 
-const REBUILD_URL = "http://test/api/admin/articles/art-1/rebuild";
+const REBUILD_URL = "http://test/api/v1/admin/articles/art-1/rebuild";
 
 async function loadPost(): Promise<RouteHandler> {
-  const { POST } = (await import("@/app/api/admin/articles/[id]/rebuild/route")) as {
+  const { POST } = (await import("@/app/api/v1/admin/articles/[id]/rebuild/route")) as {
     POST: RouteHandler;
   };
   return POST;
@@ -158,7 +159,7 @@ test("POST /admin/articles/[id]/rebuild succeeds and revalidates cache", async (
   assert.equal(res.status, 200);
   const json = await res.json();
   assert.equal(json.ok, true);
-  assert.deepEqual(json.cleared, { quiz: 2, summary: 1 });
+  assert.deepEqual(json.cleared, CLEARED);
   assert.equal(rebuildCallArgs?.id, "art-1");
   assert.equal(cacheRevalidated, true);
 });

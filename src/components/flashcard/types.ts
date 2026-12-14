@@ -11,7 +11,7 @@ export type DueCard = {
   example: string | null;
   contextSentence: string | null;
   articleId: string | null;
-  /** Populated only when fetched via /api/study/cloze */
+  /** Populated only when fetched via /api/v1/study/cloze */
   cloze?: { masked: string; answerLength: number } | null;
 };
 

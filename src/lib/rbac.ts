@@ -75,8 +75,8 @@ export const CAPABILITIES = {
   // --- Tenant-level capabilities (wired via membership roles) ---------------
   // These are resolved from a user's Membership/ClassroomMembership role by the
   // org/classroom guards (`@/lib/org/guards`, `@/lib/classroom/guards`) and their
-  // route-handler twins in `@/lib/tenant-api`, and gate the real `/api/orgs/*`,
-  // `/api/classrooms/*`, and `/api/assignments/*` routes. They are SEPARATE from
+  // route-handler twins in `@/lib/tenant-api`, and gate the real `/api/v1/orgs/*`,
+  // `/api/v1/classrooms/*`, and `/api/v1/assignments/*` routes. They are SEPARATE from
   // the global back-office capabilities above (an OrgAdmin is not a staff admin).
   /** Administer an organization/tenant. */
   orgManage: "org.manage",

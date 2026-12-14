@@ -1,5 +1,7 @@
 "use client";
 
+import { endpoints } from "@readwise/contracts";
+import { api } from "@/lib/api-v1/web-client";
 import { useCallback, useState } from "react";
 
 import { Badge, EmptyState } from "@/components/ui";
@@ -9,7 +11,6 @@ import { Notice } from "@/components/ui/Notice";
 import { useAdminQueue } from "@/components/admin/useAdminQueue";
 import { Input } from "@/components/ui/Input";
 import { AdminTableWrap } from "@/components/admin";
-import { postJson } from "@/lib/client-fetch";
 import { formatDateTime } from "@/lib/display-format";
 import DeletedRecoverButton from "./DeletedRecoverButton";
 import {
@@ -20,7 +21,6 @@ import {
   terminalReasonLabel,
   type DeletedCandidate,
   type DeletedCandidatePage,
-  type RecoverResponse,
 } from "@/lib/scraper/incremental/deleted-article-ui";
 
 const DASH = "—";
@@ -53,7 +53,7 @@ function buildQuery(f: Filters): string {
 
 /**
  * Deleted-identity recovery queue (#1104, AC2). Client island that fetches the
- * sanitized queue of governance-deleted identities from `/api/admin/deleted-articles`,
+ * sanitized queue of governance-deleted identities from `/api/v1/admin/deleted-articles`,
  * filters + paginates it, and lets an operator explicitly RE-ADMIT one for
  * re-ingestion (required audit reason + explicit confirm). Renders every required
  * state: loading, empty, unauthorized (401/403), generic error, and concurrent-
@@ -66,7 +66,7 @@ export default function DeletedArticleQueue({
   initialLimit,
 }: DeletedArticleQueueProps) {
   const { filters, data, load, applyFilters, goToOffset } = useAdminQueue<Filters, DeletedCandidatePage>({
-    endpoint: "/api/admin/deleted-articles",
+    endpoint: endpoints.adminListDeletedArticles,
     initialFilters: {
       providerKey: initialProviderKey,
       offset: initialOffset,
@@ -90,10 +90,7 @@ export default function DeletedArticleQueue({
       setRowBusy(id);
       setFeedback({ kind: "none" });
       try {
-        const res = await postJson<RecoverResponse>(
-          `/api/admin/deleted-articles/${encodeURIComponent(id)}/recover`,
-          { reason, confirm: true },
-        );
+        const res = await api.call(endpoints.adminRecoverDeletedArticle, { params: { id }, body: { reason, confirm: true } });
         setFeedback({ kind: "success", message: describeRecoverOutcome(res) });
         await load(filters);
       } catch (err) {

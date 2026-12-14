@@ -62,7 +62,7 @@ OPEN → REVIEWING → RESOLVED
 
 | Actor     | Action                                     | Capability required          |
 |-----------|--------------------------------------------|------------------------------|
-| Reader    | Submit a report via `POST /api/reports`    | Authenticated session        |
+| Reader    | Submit a report via `POST /api/v1/reports`    | Authenticated session        |
 | Admin     | View moderation queue at `/admin/reports`  | `content.moderate`           |
 | Admin     | Resolve / dismiss via API                  | `content.moderate` (audited) |
 
@@ -70,7 +70,7 @@ OPEN → REVIEWING → RESOLVED
 
 ## API
 
-### `POST /api/reports`
+### `POST /api/v1/reports`
 
 Submit a content report. Authenticated users only.
 
@@ -92,7 +92,7 @@ Submit a content report. Authenticated users only.
 **Privacy:** only `articleId` + `reason` + optional `note` are stored.
 Raw article content, selected text, and user highlights are never stored.
 
-### `GET /api/admin/reports`
+### `GET /api/v1/admin/reports`
 
 List reports in the moderation queue. Requires `content.moderate`.
 
@@ -101,7 +101,7 @@ List reports in the moderation queue. Requires `content.moderate`.
 - `page` — page number (default `1`)
 - `pageSize` — items per page (default `25`, max `100`)
 
-### `PATCH /api/admin/reports/:id`
+### `PATCH /api/v1/admin/reports/:id`
 
 Update a report status (resolve or dismiss). Requires `content.moderate`. Audited.
 
@@ -145,8 +145,8 @@ User report submissions are audited under `user.content_report`.
 
 ## Connection to Existing Governance Workflows
 
-- Content **takedown** after resolving a report → see `src/lib/article-library/takedown.ts` and `POST /api/admin/articles/:id/takedown`.
-- Content **quality review** → see `src/lib/article-library/review.ts` and `POST /api/admin/articles/:id/review`.
+- Content **takedown** after resolving a report → see `src/lib/article-library/takedown.ts` and `POST /api/v1/admin/articles/:id/takedown`.
+- Content **quality review** → see `src/lib/article-library/review.ts` and `POST /api/v1/admin/articles/:id/review`.
 - **Audit log** → see `src/lib/security/audit.ts`.
 
 ---

@@ -19,7 +19,7 @@ import {
   readingLevelRank,
 } from "@/lib/article-levels/levels";
 import { paragraphsToHtml, textToParagraphs, variantContentToText } from "@/lib/article-levels/variants";
-import { parseLevelParam, levelQuery as levelQueryParser } from "@/lib/article-levels/http";
+import { LevelQuery } from "@readwise/contracts";
 
 test("level keys, guards, and parsing", () => {
   assert.deepEqual(ARTICLE_LEVEL_KEYS, ["A2", "B1", "B2", "C1"]);
@@ -59,11 +59,8 @@ test("variant text round-trips through escaped paragraphs", () => {
   assert.deepEqual(textToParagraphs("   \n\n  "), []);
 });
 
-test("the ?level= parser accepts known levels and rejects unknown ones", () => {
-  assert.deepEqual(parseLevelParam(new URLSearchParams()), { ok: true, value: "original" });
-  assert.deepEqual(parseLevelParam(new URLSearchParams("level=")), { ok: true, value: "original" });
-  assert.deepEqual(parseLevelParam(new URLSearchParams("level=B1")), { ok: true, value: "B1" });
-  assert.equal(parseLevelParam(new URLSearchParams("level=Z9")).ok, false);
-  assert.deepEqual(levelQueryParser(new URLSearchParams("level=C1")), { ok: true, value: { level: "C1" } });
-  assert.equal(levelQueryParser(new URLSearchParams("level=bad")).ok, false);
+test("the ?level= query accepts known levels, defaults to the original, and rejects unknown ones", () => {
+  assert.deepEqual(LevelQuery.parse({}), { level: "original" });
+  assert.deepEqual(LevelQuery.parse({ level: "B1" }), { level: "B1" });
+  assert.equal(LevelQuery.safeParse({ level: "Z9" }).success, false);
 });

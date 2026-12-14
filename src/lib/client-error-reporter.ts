@@ -13,6 +13,8 @@
  * - Never-throw guarantee
  */
 
+import { endpoints } from "@readwise/contracts";
+
 export interface ClientErrorInput {
   message: string;
   source: string;
@@ -24,7 +26,7 @@ export interface ClientErrorInput {
 let _count = 0;
 const _seen = new Set<string>();
 const MAX_REPORTS = 20;
-const REPORT_ENDPOINT = "/api/client-errors";
+const REPORT_ENDPOINT = endpoints.reportClientError.path;
 const DEDUPE_KEY_MAX_LENGTH = 500;
 const MESSAGE_MAX_LENGTH = 2000;
 const STACK_MAX_LENGTH = 8000;

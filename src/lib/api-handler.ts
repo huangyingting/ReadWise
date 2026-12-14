@@ -16,7 +16,7 @@ import type { Session } from "next-auth";
 // `@/lib/api-auth`'s exports don't fail ESM named-binding resolution. The
 // capability path is only invoked for capability-gated routes.
 import * as apiAuth from "@/lib/api-auth";
-import { ApiError } from "@/lib/errors/api-error";
+import { ApiError, type ApiErrorExtra } from "@/lib/errors/api-error";
 import { CAPABILITIES, type Capability } from "@/lib/rbac";
 import type { Schema } from "@/lib/validation";
 import {
@@ -82,8 +82,17 @@ function jsonError(
   status: number,
   message: string,
   requestId: string,
+  extra: ApiErrorExtra = {},
 ): NextResponse {
-  const res = NextResponse.json({ error: message, requestId }, { status });
+  const res = NextResponse.json(
+    {
+      error: message,
+      requestId,
+      ...(extra.code ? { code: extra.code } : {}),
+      ...(extra.details ? { details: extra.details } : {}),
+    },
+    { status },
+  );
   res.headers.set("x-request-id", requestId);
   return res;
 }
@@ -231,8 +240,8 @@ function build<B, P, Q, S extends Session | null>(
             if (auth === "admin" || auth === "capability") {
               const result =
                 auth === "capability" && capability
-                  ? await apiAuth.requireCapabilityApi(capability)
-                  : await apiAuth.requireCapabilityApi(CAPABILITIES.adminAccess);
+                  ? await apiAuth.requireCapabilityApi(capability, req)
+                  : await apiAuth.requireCapabilityApi(CAPABILITIES.adminAccess, req);
               if (result.error) {
                 await tryRecordAuditLog({
                   action: AUDIT_ACTIONS.securityAdminAccessDenied,
@@ -259,7 +268,7 @@ function build<B, P, Q, S extends Session | null>(
               }
               session = result.session;
             } else if (auth === "session") {
-              const result = await apiAuth.requireSessionApi();
+              const result = await apiAuth.requireSessionApi(req);
               if (result.error) {
                 recordStatusSecurityEvent({
                   status: result.error.status,
@@ -355,7 +364,7 @@ function build<B, P, Q, S extends Session | null>(
                 method: req.method,
                 req,
               });
-              return complete(jsonError(err.status, err.message, requestId));
+              return complete(jsonError(err.status, err.message, requestId, { code: err.code, details: err.details }));
             }
             // Unexpected: record on the span, aggregate the error (grouped,
             // redacted, alertable), log internals, return a generic response in

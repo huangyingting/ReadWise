@@ -14,6 +14,8 @@
  *   - Checkbox semantics for membership; real <input type="checkbox">
  */
 
+import { endpoints } from "@readwise/contracts";
+import { api } from "@/lib/api-v1/web-client";
 import {
   useState,
   useEffect,
@@ -22,7 +24,6 @@ import {
   type RefObject,
 } from "react";
 import { Plus } from "lucide-react";
-import { deleteJson, getJson, postJson } from "@/lib/client-fetch";
 import { cn, focusRing } from "@/lib/cn";
 import { markBookmarkChanged } from "@/lib/bookmarkChanges";
 import { Button, PanelError, PanelFallback, PanelLoading } from "@/components/ui";
@@ -62,20 +63,8 @@ interface ListPickerPopoverProps {
   onMembershipLoaded?: (lists: ListMembershipEntry[]) => void;
 }
 
-function encodeId(id: string) {
-  return encodeURIComponent(id);
-}
-
-function membershipUrl(articleId: string) {
-  return `/api/bookmarks/membership?articleId=${encodeId(articleId)}`;
-}
-
-function listItemUrl(listId: string) {
-  return `/api/lists/${encodeId(listId)}/items`;
-}
-
-function listArticleUrl(listId: string, articleId: string) {
-  return `${listItemUrl(listId)}/${encodeId(articleId)}`;
+function addToList(listId: string, articleId: string) {
+  return api.call(endpoints.addListItem, { params: { id: listId, articleId } });
 }
 
 function createdListMembership(newList: CreatedList): ListMembershipEntry {
@@ -141,7 +130,6 @@ export default function ListPickerPopover({
   const firstCheckRef = useRef<HTMLInputElement>(null);
   const createRowRef = useRef<HTMLButtonElement>(null);
   const errorTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const membershipEndpoint = membershipUrl(articleId);
 
   // Use ref so the callback never causes re-runs of the data-fetch effect
   const onMembershipLoadedRef = useRef(onMembershipLoaded);
@@ -166,9 +154,9 @@ export default function ListPickerPopover({
       setLoading(true);
       setLoadError(null);
       try {
-        const data = await getJson<MembershipResponse>(
-          membershipEndpoint,
-        );
+        const data: MembershipResponse = await api.call(endpoints.getArticleListMembership, {
+          params: { id: articleId },
+        });
         if (isCancelled()) return;
         const loadedLists = data.lists ?? [];
         setLists(loadedLists);
@@ -179,7 +167,7 @@ export default function ListPickerPopover({
         if (!isCancelled()) setLoading(false);
       }
     },
-    [membershipEndpoint],
+    [articleId],
   );
 
   // Load membership on mount
@@ -240,9 +228,9 @@ export default function ListPickerPopover({
 
     try {
       if (wasChecked) {
-        await deleteJson(listArticleUrl(list.id, articleId));
+        await api.call(endpoints.removeListItem, { params: { id: list.id, articleId } });
       } else {
-        await postJson(listItemUrl(list.id), { articleId });
+        await addToList(list.id, articleId);
       }
       // Sync segment A if this was the default list
       if (list.isDefault) {
@@ -266,7 +254,7 @@ export default function ListPickerPopover({
 
   async function handleCreateSuccess(newList: CreatedList) {
     // Add article to the newly created list
-    await postJson(listItemUrl(newList.id), { articleId });
+    await addToList(newList.id, articleId);
     // Append to list with hasArticle=true
     setLists((prev) => [...prev, createdListMembership(newList)]);
     markBookmarkChanged(articleId);

@@ -208,7 +208,7 @@ Session lifetime stays governed by `session.maxAge` / `updateAge`.
 
 ### Destructive admin actions
 
-Destructive admin routes (`DELETE /api/admin/articles/[id]`, member/tag
+Destructive admin routes (`DELETE /api/v1/admin/articles/[id]`, member/tag
 deletes, rebuild, scrape-trigger, …) already:
 
 - require `CAPABILITIES.adminAccess` (`401` unauth / `403` non-admin),
@@ -233,7 +233,7 @@ failure inside monitoring must not break the request path) and, for each event:
 1. emits a structured **`security.event`** log line carrying the ambient
    request id, actor, route, status, and normalized client IP (from §1),
 2. increments the `readwise_security_events_total` metric
-  (`src/lib/metrics/`, exported via `GET /api/admin/metrics`),
+  (`src/lib/metrics/`, exported via `GET /api/v1/admin/metrics`),
 3. appends to a bounded in-memory **ring buffer** (no new DB table —
    provider-agnostic), and
 4. for **HIGH/CRITICAL** severity **or** a detected **spike**, escalates
@@ -287,7 +287,7 @@ SECURITY_EVENT_BUFFER_SIZE=200        # ring-buffer capacity (default 200, max 2
 
 ### Admin endpoint
 
-`GET /api/admin/security/events` (admin-only via `createAdminHandler`) returns
+`GET /api/v1/admin/security/events` (admin-only via `createAdminHandler`) returns
 the most recent buffered events, newest first, with optional `?limit=`,
 `?type=`, and `?severity=` filters. It is `no-store` (point-in-time) and backed
 only by the in-memory ring buffer. The admin UI surfaces it at
@@ -332,7 +332,7 @@ transaction. Use
 `tryRecordAuditLog(...)` only for best-effort denied-access paths where an audit
 write failure must not change the response.
 
-`GET /api/admin/audit-logs` lists durable rows with filters for `action`,
+`GET /api/v1/admin/audit-logs` lists durable rows with filters for `action`,
 `actorId`, and `targetType`. Reading audit logs is itself audited as
 `admin.audit_logs.read`.
 

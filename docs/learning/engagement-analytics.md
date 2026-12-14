@@ -105,7 +105,7 @@ count and the stored activity row do not drift.
 
 ## Gamification summary route
 
-`GET /api/gamification/summary` combines `getStreakSummary(userId)` with
+`GET /api/v1/stats` combines `getStreakSummary(userId)` with
 `getReviewSummary(userId)` so dashboard widgets can render current streak,
 longest streak, daily goal, today's progress, last-seven-day activity, shield
 count, and SRS due-count metadata in one request. The endpoint returns counts

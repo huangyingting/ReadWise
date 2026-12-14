@@ -9,6 +9,3 @@
 export { isPushConfigured, vapidPublicKey } from "./provider";
 
 export { subscribePush, unsubscribePush } from "./commands";
-
-export { rawObjectBody, subscribeBody, unsubscribeBody } from "./schemas";
-export type { SubscribeBody, UnsubscribeBody } from "./schemas";

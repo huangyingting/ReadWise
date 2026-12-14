@@ -28,15 +28,15 @@ flowchart TD
 | Reader panel | `src/components/ArticlePronunciation.tsx` | Orchestrates Speak tab UI states and session flow. |
 | UI components | `src/components/pronunciation/*` | Sentence display, recording controls, score ring, sub-score bars, word bands. |
 | Assessment hook | `src/components/reader/usePronunciationAssessment.ts` | Browser-side Azure Speech SDK integration. |
-| Speech token | `src/app/api/speech/token/route.ts` | Exchanges server-held Speech key for a short-lived client token. |
-| Persistence | `src/app/api/pronunciation/attempt/route.ts`, `src/lib/pronunciation.ts` | Validates and stores bounded attempt scores. |
-| History/trends | `src/app/api/pronunciation/history/route.ts` | Newest-first attempt history, aggregate stats, per-sentence trends, and weak-sentence candidates. |
+| Speech token | `src/app/api/v1/speech/token/route.ts` | Exchanges server-held Speech key for a short-lived client token. |
+| Persistence | `src/app/api/v1/pronunciation/attempts/route.ts`, `src/lib/pronunciation.ts` | Validates and stores bounded attempt scores. |
+| History/trends | `src/app/api/v1/pronunciation/attempts/route.ts` | Newest-first attempt history, aggregate stats, per-sentence trends, and weak-sentence candidates. |
 | Learning side effects | `src/lib/learning/skill-mastery.ts`, `src/lib/learning/primitives.ts` | Best-effort pronunciation/listening skill evidence. |
 | Speech config | `src/lib/runtime-config/speech.ts` | Azure Speech key/region/voice/format/timeout. |
 
 ## Token exchange
 
-`GET /api/speech/token` requires an authenticated session and applies the lookup
+`GET /api/v1/speech/token` requires an authenticated session and applies the lookup
 rate limit. When Speech credentials are absent, it returns `200` with
 `{ configured: false }` so the UI can hide or degrade the feature.
 
@@ -62,7 +62,7 @@ through recording, feedback, retry, and next-sentence states.
 
 ## Attempt persistence
 
-`POST /api/pronunciation/attempt` accepts:
+`POST /api/v1/pronunciation/attempts` accepts:
 
 | Field | Validation |
 | --- | --- |
@@ -80,7 +80,7 @@ The route returns the saved attempt plus the user's all-time best `pronScore`.
 
 ## History
 
-`GET /api/pronunciation/history?limit=N` returns only the authenticated user's
+`GET /api/v1/pronunciation/attempts?limit=N` returns only the authenticated user's
 attempts, newest first, capped to `1..100` rows. It also returns:
 
 - `attemptCount`;
@@ -126,7 +126,7 @@ the pronunciation attempt still succeeds.
 
 ## Relationship to TTS generation
 
-Pronunciation practice uses Azure Speech SDK assessment and `/api/speech/token`.
+Pronunciation practice uses Azure Speech SDK assessment and `/api/v1/speech/token`.
 It is separate from text-to-speech narration generation documented in
 [`generation.md`](./generation.md). Narration creates `ArticleSpeech`/`MediaAsset`
 rows; pronunciation attempts create `PronunciationAttempt` rows.

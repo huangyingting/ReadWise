@@ -49,7 +49,7 @@ import {
   type DependentDataCounts,
 } from "@/lib/scraper/incremental/canonical-conflict-ui";
 import type { ReaderDataMigrationSummary } from "@/lib/scraper/incremental/canonical-conflict-migrate";
-import { ApiResponseError } from "@/lib/client-fetch";
+import { ApiError } from "@readwise/contracts";
 
 const WORKTREE = resolve(import.meta.dirname, "..");
 
@@ -225,9 +225,10 @@ test("conflictResolveErrorFrom classifies stale, bad-survivor, no-participants, 
   assert.equal(conflictResolveErrorFrom(500, {}, "x").kind, "generic");
 });
 
-test("classifyConflictResolveError unwraps an ApiResponseError body", () => {
-  const err = Object.assign(new ApiResponseError(409, "Conflict changed concurrently"), {
-    cause: { reason: "stale", stale: true },
+test("classifyConflictResolveError reads the v1 error code", () => {
+  const err = new ApiError(409, "Conflict changed concurrently", undefined, {
+    code: "stale",
+    details: { status: "RESOLVED" },
   });
   assert.equal(classifyConflictResolveError(err).kind, "stale");
   assert.equal(classifyConflictResolveError(new Error("boom")).kind, "generic");
@@ -353,7 +354,7 @@ test("conflictResolveErrorFrom treats a Type-B kind/candidate mismatch as a refr
 
 test("CanonicalConflictQueue fetches the documented endpoint and renders required states", () => {
   const src = readSrc("src/components/admin/canonical-conflicts/CanonicalConflictQueue.tsx");
-  assert.ok(src.includes('endpoint: "/api/admin/canonical-conflicts"'));
+  assert.ok(src.includes("endpoint: endpoints.adminListConflicts"));
   assert.ok(src.includes("useAdminQueue"), "loads the queue via the shared admin queue hook");
   assert.ok(src.includes("EmptyState"));
   assert.ok(src.includes("Skeleton"));
@@ -365,7 +366,7 @@ test("CanonicalConflictQueue fetches the documented endpoint and renders require
 test("ConflictDetailSheet posts an explicit confirm + reason + survivor selection", () => {
   const src = readSrc("src/components/admin/canonical-conflicts/ConflictDetailSheet.tsx");
   // Destructive resolve endpoint + explicit confirm + audit reason.
-  assert.ok(src.includes("/resolve`"));
+  assert.ok(src.includes("endpoints.adminResolveConflict"));
   assert.ok(src.includes("confirm: true"));
   assert.ok(src.includes("survivingArticleId"));
   assert.ok(src.includes("reason:"));

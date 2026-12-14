@@ -35,9 +35,6 @@ const MAX_ARTICLE_CHARS = 7000;
 /** Max recent messages replayed into the prompt (10 user + 10 assistant). */
 const MAX_PRIOR_MESSAGES = 20;
 
-/** Max characters allowed in a single user question. */
-export const MAX_QUESTION_LENGTH = 1000;
-
 /** Max current-paragraph characters sent as a localized tutor hint. */
 const MAX_PARA_CONTEXT = 500;
 
@@ -51,7 +48,8 @@ type TutorChatMessage = {
 
 export type TutorMessageDto = {
   id: string;
-  role: string;
+  /** Only learner questions and tutor answers are stored. */
+  role: "user" | "assistant";
   content: string;
   createdAt: Date;
 };
@@ -68,12 +66,13 @@ export async function getTutorMessages(
   userId: string,
   articleId: string,
 ): Promise<TutorMessageDto[]> {
-  return prisma.tutorMessage.findMany({
+  const rows = await prisma.tutorMessage.findMany({
     where: { userId, articleId },
     select: { id: true, role: true, content: true, createdAt: true },
     orderBy: { createdAt: "asc" },
     take: 200,
   });
+  return rows.map((row) => ({ ...row, role: row.role === "user" ? "user" : "assistant" }));
 }
 
 async function fallbackResult(

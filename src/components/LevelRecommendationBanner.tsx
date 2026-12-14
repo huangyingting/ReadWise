@@ -1,20 +1,14 @@
 "use client";
 
+import { endpoints, type LevelRecommendation } from "@readwise/contracts";
+import { api } from "@/lib/api-v1/web-client";
 import { useState, useEffect, useCallback } from "react";
 import { TrendingUp, TrendingDown, X, ChevronRight } from "lucide-react";
 import { Button, IconButton, PanelError } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import { STORAGE_KEYS } from "@/lib/storage-keys";
 
-type Suggestion = "up" | "down" | "hold";
-
-type Recommendation = {
-  suggestion: Suggestion;
-  confidence: number;
-  rationale: string;
-  targetLevel: string | null;
-  currentLevel: string;
-};
+type Recommendation = Pick<LevelRecommendation, "suggestion" | "confidence" | "rationale" | "targetLevel" | "currentLevel">;
 
 /** Serializable slice of the profile needed for the level-update PUT. */
 export type ProfileSnapshot = {
@@ -26,7 +20,7 @@ export type ProfileSnapshot = {
 };
 
 interface LevelRecommendationBannerProps {
-  /** Current profile fields — passed from server so we don't need a GET /api/profile call. */
+  /** Current profile fields — passed from the server so no profile fetch is needed. */
   profile: ProfileSnapshot;
 }
 
@@ -43,7 +37,7 @@ function shouldShowRecommendation(data: Recommendation | null | undefined): data
 
 /**
  * Fetches the level recommendation from the API and shows a dismissible banner
- * when confidence is high enough (≥ 0.6). Accepting calls PUT /api/profile to
+ * when confidence is high enough (≥ 0.6). Accepting calls PUT /api/v1/me/profile to
  * update the user's CEFR level; dismissing stores a flag in sessionStorage so
  * the banner doesn't reappear for the rest of the session.
  */
@@ -61,9 +55,7 @@ export default function LevelRecommendationBanner({
   const loadRecommendation = useCallback(async () => {
     setLoadError(null);
     try {
-      const res = await fetch("/api/level-recommendation");
-      if (!res.ok) throw new Error("recommendation failed");
-      const data = (await res.json()) as Recommendation | null;
+      const data: Recommendation = await api.call(endpoints.getLevelRecommendation, {});
       setRec(shouldShowRecommendation(data) ? data : null);
     } catch {
       setRec(null);
@@ -95,15 +87,7 @@ export default function LevelRecommendationBanner({
     setApplying(true);
     setApplyError(null);
     try {
-      const res = await fetch("/api/profile", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          ...profile,
-          englishLevel: rec.targetLevel,
-        }),
-      });
-      if (!res.ok) throw new Error("update failed");
+      await api.call(endpoints.updateProfile, { body: { ...profile, englishLevel: rec.targetLevel } });
       setApplied(true);
       sessionStorage.setItem(DISMISS_KEY, "1");
     } catch {

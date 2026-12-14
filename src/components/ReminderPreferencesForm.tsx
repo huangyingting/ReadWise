@@ -5,14 +5,15 @@
  *
  * Lets a user tune WHEN review reminders are sent: an overall on/off, a
  * preferred local hour, and a quiet-hours window. Persists to
- * `PUT /api/push/preferences`; the user's timezone is auto-detected and sent so
+ * `PUT /api/v1/push/preferences`; the user's timezone is auto-detected and sent so
  * the server can apply quiet hours / preferred hour in local time.
  *
  * Shown beneath {@link PushReminderToggle} in the Settings → Notifications card.
  */
 
+import { endpoints } from "@readwise/contracts";
+import { api } from "@/lib/api-v1/web-client";
 import { useCallback, useEffect, useState } from "react";
-import { getJson, putJson } from "@/lib/client-fetch";
 import { Switch } from "@/components/ui/Switch";
 import { Select } from "@/components/ui/Select";
 import { Button } from "@/components/ui/Button";
@@ -91,7 +92,7 @@ export default function ReminderPreferencesForm() {
   const loadPreferences = useCallback(async (isCancelled: () => boolean) => {
     setLoadState({ status: "loading" });
     try {
-      const data = await getJson<{ preference: Preference }>("/api/push/preferences");
+      const data: { preference: Preference } = await api.call(endpoints.getReminderPreference, {});
       if (!isCancelled()) {
         setLoadState({ status: "ready", preference: data.preference });
       }
@@ -128,10 +129,9 @@ export default function ReminderPreferencesForm() {
     setSaving(true);
     setStatus("idle");
     try {
-      const data = await putJson<{ preference: Preference }>(
-        "/api/push/preferences",
-        buildPreferencePayload(pref),
-      );
+      const data: { preference: Preference } = await api.call(endpoints.updateReminderPreference, {
+        body: buildPreferencePayload(pref),
+      });
       setLoadState({ status: "ready", preference: data.preference });
       setStatus("saved");
     } catch {

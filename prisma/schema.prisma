@@ -80,6 +80,8 @@ model User {
 
   accounts              Account[]
   sessions              Session[]
+  deviceSessions        DeviceSession[]
+  deviceAuthCodes       DeviceAuthCode[]
   passwordCredential    PasswordCredential?
   accountInvitationsSent AccountInvitation[] @relation("AccountInvitationInviter")
   accountInvitationsAccepted AccountInvitation[] @relation("AccountInvitationAcceptor")
@@ -430,6 +432,44 @@ model Session {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId], map: "Session_user_idx")
+}
+
+/// Bearer-token session for a native client (iOS/Android). Only the SHA-256
+/// hash of the token is stored; revoking a device deletes its row.
+model DeviceSession {
+  id         String   @id @default(cuid())
+  userId     String
+  tokenHash  String   @unique
+  /// Display label for the device, e.g. "Pixel 9" (user-visible, not secret).
+  name       String
+  /// controlled: "ios" | "android" | "web" | "other"
+  platform   String
+  createdAt  DateTime @default(now())
+  lastUsedAt DateTime @default(now())
+  expiresAt  DateTime
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId], map: "DeviceSession_user_idx")
+  @@index([expiresAt], map: "DeviceSession_expires_idx")
+}
+
+/// One-time PKCE authorization code minted by /mobile/authorize after the
+/// user approves a device; exchanged once for a DeviceSession token.
+model DeviceAuthCode {
+  id            String    @id @default(cuid())
+  codeHash      String    @unique
+  userId        String
+  codeChallenge String
+  redirectUri   String
+  expiresAt     DateTime
+  usedAt        DateTime?
+  createdAt     DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId], map: "DeviceAuthCode_user_idx")
+  @@index([expiresAt], map: "DeviceAuthCode_expires_idx")
 }
 
 model VerificationToken {

@@ -24,12 +24,12 @@ test.beforeAll(async ({ playwright }, testInfo) => {
   for (const path of [
     `/reader/${TEST_ARTICLE_ID}`,
     `/reader/${TEST_ARTICLE_ID}?view=student`,
-    `/api/reader/${TEST_ARTICLE_ID}/activities`,
+    `/api/v1/articles/${TEST_ARTICLE_ID}/activities`,
     `/reader/${TEST_ARTICLE_ID}/print?mode=fluency&words=100`,
   ]) {
     await api.get(path, { timeout: PREWARM_TIMEOUT });
   }
-  await api.post(`/api/reader/${TEST_ARTICLE_ID}/lesson`, { timeout: PREWARM_TIMEOUT, data: {} });
+  await api.post(`/api/v1/articles/${TEST_ARTICLE_ID}/lesson`, { timeout: PREWARM_TIMEOUT, data: {} });
   await api.dispose();
 });
 
@@ -119,7 +119,7 @@ test("readers who aren't educators don't get educator tools or the fluency sheet
   await expect(page.locator(".word-lookup-prose").first()).toBeVisible({ timeout: FIRST_COMPILE_TIMEOUT });
   await expect(page.getByLabel("Educator tools")).toHaveCount(0);
   await expect(page.getByText(/previewing this article as a student/)).toHaveCount(0);
-  const lesson = await page.request.post(`/api/reader/${TEST_ARTICLE_ID}/lesson`, { data: {} });
+  const lesson = await page.request.post(`/api/v1/articles/${TEST_ARTICLE_ID}/lesson`, { data: {} });
   expect(lesson.status()).toBe(403);
   await page.goto(`/reader/${TEST_ARTICLE_ID}/print?mode=fluency`);
   await expect(page).toHaveURL(/\/forbidden/, { timeout: FIRST_COMPILE_TIMEOUT });

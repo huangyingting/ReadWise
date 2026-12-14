@@ -3,7 +3,17 @@ process.env.LOG_LEVEL = "error"; // silence request.start/complete logs
 import { test, before, beforeEach, mock } from "node:test";
 import assert from "node:assert/strict";
 import { NextResponse } from "next/server";
-import { object, nonEmptyString } from "@/lib/validation";
+import type { Schema } from "@/lib/validation";
+
+/** A body validator requiring a non-empty string `key` (what route contracts provide). */
+function requiredString<K extends string>(key: K): Schema<Record<K, string>> {
+  return (value) => {
+    const field = (value as Record<string, unknown> | null)?.[key];
+    return typeof field === "string" && field.trim().length > 0
+      ? { ok: true, value: { [key]: field.trim() } as Record<K, string> }
+      : { ok: false, error: `${key} is required` };
+  };
+}
 import { getMetricsSnapshot, resetMetrics } from "@/lib/metrics";
 import { OFFLINE_ACTOR_HEADER } from "@/lib/offline-sync";
 import { type RouteHandler } from "./support/route";
@@ -141,7 +151,7 @@ test("handler surfaces controlled Account Admission errors", async () => {
       "This invitation has expired.",
     );
   }) as RouteHandler;
-  const res = await handler(new Request("http://test/api/auth/register"));
+  const res = await handler(new Request("http://test/api/v1/auth/register"));
   assert.equal(res.status, 410);
   assert.equal((await res.json()).error, "This invitation has expired.");
 });
@@ -151,14 +161,14 @@ test("handler surfaces controlled Account Admission errors", async () => {
 test("body validation failure returns 400", async () => {
   const { createPublicHandler } = await loadApiHandler();
   const handler = createPublicHandler(
-    { body: object({ word: nonEmptyString() }) },
+    { body: requiredString("word") },
     async () => NextResponse.json({ ok: true }),
   ) as RouteHandler;
   const res = await handler(
     new Request("http://test/api/test", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ word: "" }), // empty string fails nonEmptyString
+      body: JSON.stringify({ word: "" }), // empty string fails the required-string validator
     }),
   );
   assert.equal(res.status, 400);
@@ -169,7 +179,7 @@ test("body validation failure returns 400", async () => {
 test("malformed JSON body returns 400", async () => {
   const { createPublicHandler } = await loadApiHandler();
   const handler = createPublicHandler(
-    { body: object({ x: nonEmptyString() }) },
+    { body: requiredString("x") },
     async () => NextResponse.json({ ok: true }),
   ) as RouteHandler;
   const res = await handler(
@@ -185,7 +195,7 @@ test("malformed JSON body returns 400", async () => {
 test("missing JSON body returns 400", async () => {
   const { createPublicHandler } = await loadApiHandler();
   const handler = createPublicHandler(
-    { body: object({ x: nonEmptyString() }) },
+    { body: requiredString("x") },
     async () => NextResponse.json({ ok: true }),
   ) as RouteHandler;
   const res = await handler(new Request("http://test/api/test", { method: "POST" }));
@@ -210,7 +220,7 @@ function streamedRequest(chunks: Uint8Array[], headers: Record<string, string> =
 test("declared Content-Length over the cap returns 413 without reading the body", async () => {
   const { createPublicHandler, MAX_JSON_BODY_BYTES } = await loadApiHandler();
   let called = false;
-  const handler = createPublicHandler({ body: object({ x: nonEmptyString() }) }, async () => {
+  const handler = createPublicHandler({ body: requiredString("x") }, async () => {
     called = true;
     return NextResponse.json({ ok: true });
   }) as RouteHandler;
@@ -227,7 +237,7 @@ test("declared Content-Length over the cap returns 413 without reading the body"
 test("streamed body over the cap returns 413 even without Content-Length", async () => {
   const { createPublicHandler, MAX_JSON_BODY_BYTES } = await loadApiHandler();
   const handler = createPublicHandler(
-    { body: object({ x: nonEmptyString() }) },
+    { body: requiredString("x") },
     async () => NextResponse.json({ ok: true }),
   ) as RouteHandler;
   const chunk = new Uint8Array(64 * 1024).fill(0x20);
@@ -239,7 +249,7 @@ test("streamed body over the cap returns 413 even without Content-Length", async
 test("streamed body decodes multi-byte characters split across chunks", async () => {
   const { createPublicHandler } = await loadApiHandler();
   const handler = createPublicHandler(
-    { body: object({ x: nonEmptyString() }) },
+    { body: requiredString("x") },
     async ({ body }) => NextResponse.json({ x: body.x }),
   ) as RouteHandler;
   const bytes = new TextEncoder().encode('{"x":"café 読む"}');

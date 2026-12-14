@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { nextCursor } from "@/lib/api-v1/cursor";
 import { requireOnboardedSession } from "@/lib/session";
 import {
   listPersonalArticlesPage,
@@ -48,8 +49,7 @@ export default async function ImportPage() {
       <PersonalImports
         initialArticles={personalArticles.map(toListingArticle)}
         initialProgress={progressMap}
-        initialHasMore={hasMore}
-        initialOffset={personalArticles.length}
+        initialCursor={nextCursor(hasMore, personalArticles.length)}
         setTodayEnabled={isTodaySessionFeatureEnabled()}
       />
     </PageShell>

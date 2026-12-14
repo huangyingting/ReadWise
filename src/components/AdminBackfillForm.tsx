@@ -1,30 +1,21 @@
 "use client";
 
+import { endpoints, PROCESSING_FEATURES } from "@readwise/contracts";
+import { api } from "@/lib/api-v1/web-client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { postJson } from "@/lib/client-fetch";
 import { Button } from "@/components/ui/Button";
 import { Field } from "@/components/ui/Field";
 import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
 import { Textarea } from "@/components/ui/Textarea";
 import { useMutation } from "@/hooks/useMutation";
-import {
-  ADMIN_BACKFILL_ENDPOINT,
-  parseArticleIds,
-} from "@/lib/admin/jobs/backfill-ui";
+import { parseArticleIds } from "@/lib/admin/jobs/backfill-ui";
 
-const FEATURES = [
-  "difficulty",
-  "tags",
-  "vocabulary",
-  "quiz",
-  "translation",
-  "speech",
-  "grammar",
-] as const;
+type Feature = (typeof PROCESSING_FEATURES)[number];
 
-const DEFAULT_SELECTED_FEATURES = ["difficulty", "tags"] as const;
+const FEATURES = PROCESSING_FEATURES;
+const DEFAULT_SELECTED_FEATURES: readonly Feature[] = ["difficulty", "tags"];
 const DEFAULT_BATCH_CAP = 50;
 
 type BackfillMode = "missing" | "rebuild";
@@ -54,12 +45,12 @@ function parseBatchCap(value: string): number {
 /**
  * Operator-facing backfill / rebuild trigger (RW-018). Picks feature(s), a mode
  * (fill missing vs force rebuild), an optional filter, a required reason, and an
- * optional dry-run. POSTs to `/api/admin/jobs/backfill` and shows the resulting
+ * optional dry-run. POSTs to `/api/v1/admin/jobs/backfill` and shows the resulting
  * plan/enqueue summary. The enqueued jobs become visible in the table below.
  */
 export default function AdminBackfillForm() {
   const router = useRouter();
-  const [selected, setSelected] = useState<Set<string>>(
+  const [selected, setSelected] = useState<Set<Feature>>(
     () => new Set(DEFAULT_SELECTED_FEATURES),
   );
   const [mode, setMode] = useState<BackfillMode>("missing");
@@ -75,7 +66,7 @@ export default function AdminBackfillForm() {
   const submitDisabled =
     selected.size === 0 || !reason.trim() || parsedArticleIds.error !== null;
 
-  function toggle(feature: string) {
+  function toggle(feature: Feature) {
     setSelected((prev) => {
       const next = new Set(prev);
       if (next.has(feature)) next.delete(feature);
@@ -89,7 +80,7 @@ export default function AdminBackfillForm() {
     const translateLangs = parseTranslateLangs(langs);
     const articleIds = parsedArticleIds.articleIds;
     const data = await run(() =>
-      postJson<BackfillResponse>(ADMIN_BACKFILL_ENDPOINT, {
+      api.call(endpoints.adminRunProcessingBackfill, { body: {
         features: Array.from(selected),
         mode,
         reason,
@@ -99,7 +90,7 @@ export default function AdminBackfillForm() {
         category: category || undefined,
         translateLangs: translateLangs.length > 0 ? translateLangs : undefined,
         articleIds: articleIds.length > 0 ? articleIds : undefined,
-      }),
+      } }),
     );
     if (!data) return;
     setResult(data);

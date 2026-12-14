@@ -1,20 +1,20 @@
 "use client";
 
+import { endpoints } from "@readwise/contracts";
+import { api } from "@/lib/api-v1/web-client";
 import { useState } from "react";
-import { postJson } from "@/lib/client-fetch";
 import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
 import { useAdminAction } from "@/hooks/useAdminAction";
 import {
-  adminOrganizationsEndpoint,
   createOrganizationBody,
 } from "@/lib/admin/organizations/manage-ui";
 
 /**
  * Client island: create an organization from the platform-admin surface (#1163).
  *
- * Posts `{ name, slug?, ownerUserId }` to `POST /api/admin/organizations`, which
+ * Posts `{ name, slug?, ownerUserId }` to `POST /api/v1/admin/organizations`, which
  * reuses the transactional tenant `createOrganization` command to seed the owner
  * as the first OrgAdmin. On success it refreshes the server list.
  */
@@ -30,10 +30,9 @@ export default function AdminOrgCreate() {
     return run(
       "create",
       async () => {
-        await postJson(
-          adminOrganizationsEndpoint(),
-          createOrganizationBody({ name, slug, ownerUserId }),
-        );
+        await api.call(endpoints.adminCreateOrganization, {
+          body: createOrganizationBody({ name, slug, ownerUserId }),
+        });
         setName("");
         setSlug("");
         setOwnerUserId("");

@@ -14,7 +14,6 @@
  * `import type` (erased at runtime), so the UI stays type-safe; only the Date
  * fields are widened to the ISO strings the JSON API actually serializes.
  */
-import { ApiResponseError, clientErrorMessage } from "@/lib/client-fetch";
 import { parseBoundedInt } from "@/lib/search-params";
 import type {
   CanonicalConflictDetailDto,
@@ -31,7 +30,7 @@ import {
   isCanonicalConflictStatus,
   type CanonicalConflictStatusValue,
 } from "./canonical-conflict-status";
-import { errorBodyReason } from "./review-ui-shared";
+import { errorBodyReason, mutationErrorParts } from "./review-ui-shared";
 
 // Re-exported so the client components share one import surface for the sanitized
 // dependent-data count shape (single source of truth: the backend query module).
@@ -253,11 +252,8 @@ export function conflictResolveErrorFrom(
 
 /** Classifies a caught resolution error into a {@link ConflictResolveError}. */
 export function classifyConflictResolveError(err: unknown): ConflictResolveError {
-  if (err instanceof ApiResponseError) {
-    return conflictResolveErrorFrom(err.status, err.cause, err.message);
-  }
-  const message = clientErrorMessage(err, "Resolution failed.");
-  return conflictResolveErrorFrom(null, null, message);
+  const { status, body, message } = mutationErrorParts(err, "Resolution failed.");
+  return conflictResolveErrorFrom(status, body, message);
 }
 
 /** True when a classified resolve error should prompt the operator to refresh. */

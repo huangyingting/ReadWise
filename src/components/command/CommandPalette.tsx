@@ -157,7 +157,7 @@ export default function CommandPalette({ user, onClose, openerRef }: CommandPale
         router.push(`/reader/${item.article.id}`);
         onClose();
       } else if (item.kind === "more") {
-        loadMore(queryRef.current, item.offset);
+        loadMore(queryRef.current, item.cursor);
         // Keep palette open after "Show more".
       }
     },

@@ -38,7 +38,7 @@ export interface UseCommandPaletteSearchResult {
   articles: ListingArticle[];
   error: string | null;
   search: (query: string) => void;
-  loadMore: (query: string, offset: number) => void;
+  loadMore: (query: string, cursor: string) => void;
   // Derived display flags
   isLoading: boolean;
   /** True on the very first load (query ≥ 2, no articles yet). Show skeletons. */
@@ -88,7 +88,7 @@ export function useCommandPaletteSearch({
   user,
   query,
 }: UseCommandPaletteSearchOptions): UseCommandPaletteSearchResult {
-  const { status, articles, hasMore, nextOffset, error, search, loadMore } =
+  const { status, articles, nextCursor, error, search, loadMore } =
     useArticleSearch();
 
   const trimmedQuery = query.trim();
@@ -119,9 +119,9 @@ export function useCommandPaletteSearch({
   }, [trimmedQuery, status, articles]);
 
   const moreSelectable = useMemo<MoreSelectable | null>(() => {
-    if (status !== "done" || !hasMore) return null;
-    return { kind: "more" as const, ariaId: MORE_ARIA_ID, offset: nextOffset };
-  }, [status, hasMore, nextOffset]);
+    if (status !== "done" || nextCursor === null) return null;
+    return { kind: "more" as const, ariaId: MORE_ARIA_ID, cursor: nextCursor };
+  }, [status, nextCursor]);
 
   const selectableItems = useMemo(
     () =>

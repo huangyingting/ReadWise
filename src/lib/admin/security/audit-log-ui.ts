@@ -2,7 +2,7 @@
  * PURE, client-safe helpers for the admin audit-log panel (issue #1143).
  *
  * Owns the presentation contract for the durable, DB-backed audit trail
- * (`GET /api/admin/audit-logs`) WITHOUT any React/DOM/network: the client row
+ * (`GET /api/v1/admin/audit-logs`) WITHOUT any React/DOM/network: the client row
  * DTO, the filter → query-string builder, the endpoint builder, and the page
  * bounds. Every rendered field is a sanitized id / enum / role / target id /
  * IP / request id / timestamp.
@@ -54,23 +54,15 @@ export interface AuditLogFilters {
 }
 
 /**
- * Builds the audit-logs query string. `page` + `pageSize` are always sent;
- * empty `action` / `actorId` / `targetType` are omitted. PURE.
+ * The audit-logs query. `page` + `pageSize` are always sent; empty `action` /
+ * `actorId` / `targetType` are omitted. PURE.
  */
-export function buildAuditLogQuery(filters: AuditLogFilters): string {
-  const params = new URLSearchParams();
-  params.set("page", String(filters.page));
-  params.set("pageSize", String(filters.pageSize));
-  const action = filters.action.trim();
-  const actorId = filters.actorId.trim();
-  const targetType = filters.targetType.trim();
-  if (action) params.set("action", action);
-  if (actorId) params.set("actorId", actorId);
-  if (targetType) params.set("targetType", targetType);
-  return params.toString();
-}
-
-/** The audit-logs endpoint for a given filter state. */
-export function auditLogEndpoint(filters: AuditLogFilters): string {
-  return `/api/admin/audit-logs?${buildAuditLogQuery(filters)}`;
+export function auditLogQuery(filters: AuditLogFilters) {
+  return {
+    page: String(filters.page),
+    pageSize: String(filters.pageSize),
+    action: filters.action.trim() || undefined,
+    actorId: filters.actorId.trim() || undefined,
+    targetType: filters.targetType.trim() || undefined,
+  };
 }

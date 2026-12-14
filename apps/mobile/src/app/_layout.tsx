@@ -1,0 +1,73 @@
+import { useState } from "react";
+import { Stack } from "expo-router";
+import { StatusBar } from "expo-status-bar";
+import { SafeAreaProvider } from "react-native-safe-area-context";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { ApiError } from "@readwise/contracts";
+import { AuthProvider, useAuth } from "@/auth/AuthProvider";
+import { LoadingState } from "@/ui/primitives";
+import { useTheme } from "@/ui/theme";
+
+/** Retry transient failures only; 4xx responses will not change on retry. */
+function shouldRetry(failureCount: number, error: unknown): boolean {
+  if (error instanceof ApiError && error.status < 500) return false;
+  return failureCount < 2;
+}
+
+const withHeader = { headerShown: true, headerBackTitle: "Back" } as const;
+
+function RootNavigator() {
+  const { status } = useAuth();
+  const { palette } = useTheme();
+  if (status === "loading") return <LoadingState label="Starting ReadWise" />;
+  return (
+    <Stack
+      screenOptions={{
+        headerShown: false,
+        contentStyle: { backgroundColor: palette.bg },
+        headerStyle: { backgroundColor: palette.surface },
+        headerTintColor: palette.primaryText,
+        headerTitleStyle: { color: palette.text },
+      }}
+    >
+      <Stack.Protected guard={status === "signedIn"} redirectTo="sign-in">
+        <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="onboarding" />
+        <Stack.Screen name="article/[id]/index" options={{ ...withHeader, title: "" }} />
+        <Stack.Screen name="article/[id]/quiz" options={withHeader} />
+        <Stack.Screen name="article/[id]/listen" options={withHeader} />
+        <Stack.Screen name="article/[id]/translation" options={withHeader} />
+        <Stack.Screen name="article/[id]/tutor" options={withHeader} />
+        <Stack.Screen name="article/[id]/vocabulary" options={withHeader} />
+        <Stack.Screen name="import" options={withHeader} />
+        <Stack.Screen name="article/[id]/lists" options={{ ...withHeader, presentation: "modal" }} />
+        <Stack.Screen name="lists/[id]" options={withHeader} />
+        <Stack.Screen name="assignments" options={withHeader} />
+        <Stack.Screen name="placement" options={withHeader} />
+        <Stack.Screen name="settings/profile" options={withHeader} />
+        <Stack.Screen name="settings/reminders" options={withHeader} />
+      </Stack.Protected>
+      <Stack.Protected guard={status === "signedOut"} redirectTo="(tabs)">
+        <Stack.Screen name="sign-in" />
+      </Stack.Protected>
+      <Stack.Screen name="auth" />
+    </Stack>
+  );
+}
+
+export default function RootLayout() {
+  const { palette } = useTheme();
+  const [queryClient] = useState(
+    () => new QueryClient({ defaultOptions: { queries: { retry: shouldRetry, staleTime: 30_000 } } }),
+  );
+  return (
+    <SafeAreaProvider>
+      <QueryClientProvider client={queryClient}>
+        <AuthProvider>
+          <StatusBar style={palette.scheme === "dark" ? "light" : "dark"} />
+          <RootNavigator />
+        </AuthProvider>
+      </QueryClientProvider>
+    </SafeAreaProvider>
+  );
+}

@@ -1,0 +1,96 @@
+/** Hooks for reading lists, curated series, and highlights. */
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { endpoints } from "@readwise/contracts";
+import { useApi } from "@/auth/AuthProvider";
+import { queryKeys } from "./queries";
+
+export function useReadingLists() {
+  const api = useApi();
+  return useQuery({ queryKey: queryKeys.lists, queryFn: () => api.call(endpoints.listReadingLists, {}) });
+}
+
+export function useReadingList(id: string) {
+  const api = useApi();
+  return useQuery({ queryKey: queryKeys.list(id), queryFn: () => api.call(endpoints.getReadingList, { params: { id } }) });
+}
+
+export function useCreateList() {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (name: string) => api.call(endpoints.createReadingList, { body: { name } }),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: queryKeys.lists }),
+  });
+}
+
+export function useDeleteList() {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.call(endpoints.deleteReadingList, { params: { id } }),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: queryKeys.lists }),
+  });
+}
+
+/** Which of the caller's lists contain the article. */
+export function useArticleLists(articleId: string) {
+  const api = useApi();
+  return useQuery({
+    queryKey: queryKeys.articleLists(articleId),
+    queryFn: () => api.call(endpoints.getArticleListMembership, { params: { id: articleId } }),
+  });
+}
+
+export function useToggleListItem(articleId: string) {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ listId, member }: { listId: string; member: boolean }) =>
+      member
+        ? api.call(endpoints.addListItem, { params: { id: listId, articleId } })
+        : api.call(endpoints.removeListItem, { params: { id: listId, articleId } }),
+    onSuccess: (_result, { listId }) => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.articleLists(articleId) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.lists });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.list(listId) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.article(articleId) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.bookmarks });
+    },
+  });
+}
+
+export function useSeries() {
+  const api = useApi();
+  return useQuery({ queryKey: queryKeys.series, queryFn: () => api.call(endpoints.listSeries, {}) });
+}
+
+export function useSetEnrollment() {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, enrolled }: { id: string; enrolled: boolean }) =>
+      enrolled
+        ? api.call(endpoints.enrollInSeries, { params: { id } })
+        : api.call(endpoints.leaveSeries, { params: { id } }),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: queryKeys.series }),
+  });
+}
+
+export function useHighlights() {
+  const api = useApi();
+  return useInfiniteQuery({
+    queryKey: queryKeys.highlights,
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam }) => api.call(endpoints.listHighlights, { query: { cursor: pageParam } }),
+    getNextPageParam: (page) => page.nextCursor ?? undefined,
+  });
+}
+
+export function useDeleteHighlight() {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.call(endpoints.deleteHighlight, { params: { id } }),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: queryKeys.highlights }),
+  });
+}

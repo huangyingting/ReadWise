@@ -326,13 +326,13 @@ test("admin merge target API excludes private tags", async () => {
       ownerId: "user-1",
     },
   ];
-  const { GET } = await import("@/app/api/admin/tags/route");
+  const { GET } = await import("@/app/api/v1/admin/tags/route");
 
-  const res = await GET(new Request("http://test/api/admin/tags"));
-  const body = (await res.json()) as Array<{ name: string }>;
+  const res = await GET(new Request("http://test/api/v1/admin/tags"));
+  const body = (await res.json()) as { tags: Array<{ name: string }> };
 
   assert.equal(res.status, 200);
-  assert.deepEqual(body.map((t) => t.name), ["Shared"]);
+  assert.deepEqual(body.tags.map((t) => t.name), ["Shared"]);
   assert.equal(tagFindManyCalls.at(-1)?.where?.scope, TagScope.PUBLIC);
 });
 

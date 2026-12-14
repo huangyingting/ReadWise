@@ -150,7 +150,7 @@ test("api-handler admin DELETE rejects unauthenticated callers with 401", async 
     NextResponse.json({ ok: true }),
   ) as RouteHandler;
   const res = await handler(
-    new Request("http://app.example/api/admin/test", { method: "DELETE" }),
+    new Request("http://app.example/api/v1/admin/test", { method: "DELETE" }),
   );
   assert.equal(res.status, 401);
 });

@@ -90,7 +90,7 @@ tokens.
 `exportMetricsPrometheus()` serialises the current snapshot into the Prometheus
 text exposition format (text/plain version 0.0.4). Output is stable for a given
 snapshot: counters, then gauges, then histograms, each sorted by name then label
-string. Served at `GET /api/admin/metrics` (admin-gated). The admin metrics
+string. Served at `GET /api/v1/admin/metrics` (admin-gated). The admin metrics
 route refreshes durable Job queue-depth gauges before exporting.
 
 ---

@@ -16,6 +16,7 @@ import assert from "node:assert/strict";
 
 import { getReq, jsonPost, readJson, type RouteHandler, withParams } from "./support/route";
 import { type AuthState, fullAuthExports } from "./support/auth-mock";
+import { discoverySourceMetrics } from "./support/admin-fixtures";
 
 let authState: AuthState = "ok";
 let auditCalls: { action: string; metadata?: Record<string, unknown>; targetId?: string }[] = [];
@@ -24,13 +25,7 @@ let listCalls = 0;
 let detailCalls: string[] = [];
 let actionCalls: { id: string; action: string }[] = [];
 
-let detailResult: unknown = {
-  id: "src-1",
-  providerKey: "undark",
-  sourceKey: "feed",
-  definitionVersion: 1,
-  metrics: { status: "healthy-caught-up" },
-};
+let detailResult: unknown = discoverySourceMetrics();
 
 let actionResult:
   | { ok: true; action: string; fromMode: string; toMode: string; queuedCount?: number; deferredCount?: number }
@@ -95,74 +90,68 @@ beforeEach(() => {
   listCalls = 0;
   detailCalls = [];
   actionCalls = [];
-  detailResult = {
-    id: "src-1",
-    providerKey: "undark",
-    sourceKey: "feed",
-    definitionVersion: 1,
-    metrics: { status: "healthy-caught-up" },
-  };
+  detailResult = discoverySourceMetrics();
   actionResult = { ok: true, action: "pause", fromMode: "ACTIVE", toMode: "PAUSED" };
 });
 
-// ---- GET /api/admin/discovery-sources (list) -----------------------------
+// ---- GET /api/v1/admin/discovery-sources (list) -----------------------------
 
 test("GET list requires the capability (401 unauth)", async () => {
   authState = "unauth";
-  const { GET } = (await import("@/app/api/admin/discovery-sources/route")) as { GET: RouteHandler };
-  const res = await GET(getReq("http://test/api/admin/discovery-sources"));
+  const { GET } = (await import("@/app/api/v1/admin/discovery-sources/route")) as { GET: RouteHandler };
+  const res = await GET(getReq("http://test/api/v1/admin/discovery-sources"));
   assert.equal(res.status, 401);
   assert.equal(listCalls, 0);
 });
 
 test("GET list denies a caller missing the capability (403)", async () => {
   authState = "forbidden";
-  const { GET } = (await import("@/app/api/admin/discovery-sources/route")) as { GET: RouteHandler };
-  const res = await GET(getReq("http://test/api/admin/discovery-sources"));
+  const { GET } = (await import("@/app/api/v1/admin/discovery-sources/route")) as { GET: RouteHandler };
+  const res = await GET(getReq("http://test/api/v1/admin/discovery-sources"));
   assert.equal(res.status, 403);
   assert.equal(listCalls, 0);
 });
 
 test("GET list returns sources for an authorized caller", async () => {
-  const { GET } = (await import("@/app/api/admin/discovery-sources/route")) as { GET: RouteHandler };
-  const res = await GET(getReq("http://test/api/admin/discovery-sources?lifecycleMode=ACTIVE&limit=10"));
+  const { GET } = (await import("@/app/api/v1/admin/discovery-sources/route")) as { GET: RouteHandler };
+  const res = await GET(getReq("http://test/api/v1/admin/discovery-sources?lifecycleMode=ACTIVE&limit=10"));
   assert.equal(res.status, 200);
   assert.equal(listCalls, 1);
   const data = await readJson<{ sources: unknown[] }>(res);
   assert.equal(data.sources.length, 1);
 });
 
-// ---- GET /api/admin/discovery-sources/[id] (detail) ----------------------
+// ---- GET /api/v1/admin/discovery-sources/[id] (detail) ----------------------
 
 test("GET detail denies a caller missing the capability (403)", async () => {
   authState = "forbidden";
-  const { GET } = (await import("@/app/api/admin/discovery-sources/[id]/route")) as { GET: RouteHandler };
-  const res = await GET(getReq("http://test/api/admin/discovery-sources/src-1"), withParams({ id: "src-1" }));
+  const { GET } = (await import("@/app/api/v1/admin/discovery-sources/[id]/route")) as { GET: RouteHandler };
+  const res = await GET(getReq("http://test/api/v1/admin/discovery-sources/src-1"), withParams({ id: "src-1" }));
   assert.equal(res.status, 403);
   assert.equal(detailCalls.length, 0);
 });
 
 test("GET detail returns the metric summary", async () => {
-  const { GET } = (await import("@/app/api/admin/discovery-sources/[id]/route")) as { GET: RouteHandler };
-  const res = await GET(getReq("http://test/api/admin/discovery-sources/src-1"), withParams({ id: "src-1" }));
+  const { GET } = (await import("@/app/api/v1/admin/discovery-sources/[id]/route")) as { GET: RouteHandler };
+  const res = await GET(getReq("http://test/api/v1/admin/discovery-sources/src-1"), withParams({ id: "src-1" }));
   assert.equal(res.status, 200);
   assert.deepEqual(detailCalls, ["src-1"]);
 });
 
 test("GET detail returns 404 when the source is missing", async () => {
   detailResult = null;
-  const { GET } = (await import("@/app/api/admin/discovery-sources/[id]/route")) as { GET: RouteHandler };
-  const res = await GET(getReq("http://test/api/admin/discovery-sources/nope"), withParams({ id: "nope" }));
+  const { GET } = (await import("@/app/api/v1/admin/discovery-sources/[id]/route")) as { GET: RouteHandler };
+  const res = await GET(getReq("http://test/api/v1/admin/discovery-sources/nope"), withParams({ id: "nope" }));
   assert.equal(res.status, 404);
 });
 
-// ---- POST /api/admin/discovery-sources/[id]/lifecycle (mutation) ---------
+// ---- POST /api/v1/admin/discovery-sources/[id]/lifecycle (mutation) ---------
 
 test("POST lifecycle requires the capability (401 unauth) and never runs the action", async () => {
   authState = "unauth";
-  const { POST } = (await import("@/app/api/admin/discovery-sources/[id]/lifecycle/route")) as { POST: RouteHandler };
+  const { POST } = (await import("@/app/api/v1/admin/discovery-sources/[id]/lifecycle/route")) as { POST: RouteHandler };
   const res = await POST(
-    jsonPost("http://test/api/admin/discovery-sources/src-1/lifecycle", { action: "pause" }),
+    jsonPost("http://test/api/v1/admin/discovery-sources/src-1/lifecycle", { action: "pause" }),
     withParams({ id: "src-1" }),
   );
   assert.equal(res.status, 401);
@@ -171,9 +160,9 @@ test("POST lifecycle requires the capability (401 unauth) and never runs the act
 
 test("POST lifecycle denies a caller missing the capability (403)", async () => {
   authState = "forbidden";
-  const { POST } = (await import("@/app/api/admin/discovery-sources/[id]/lifecycle/route")) as { POST: RouteHandler };
+  const { POST } = (await import("@/app/api/v1/admin/discovery-sources/[id]/lifecycle/route")) as { POST: RouteHandler };
   const res = await POST(
-    jsonPost("http://test/api/admin/discovery-sources/src-1/lifecycle", { action: "pause" }),
+    jsonPost("http://test/api/v1/admin/discovery-sources/src-1/lifecycle", { action: "pause" }),
     withParams({ id: "src-1" }),
   );
   assert.equal(res.status, 403);
@@ -182,9 +171,9 @@ test("POST lifecycle denies a caller missing the capability (403)", async () => 
 
 test("POST lifecycle runs the action and audits a sanitized metadata entry", async () => {
   actionResult = { ok: true, action: "activate", fromMode: "SHADOW", toMode: "ACTIVE", queuedCount: 3, deferredCount: 2 };
-  const { POST } = (await import("@/app/api/admin/discovery-sources/[id]/lifecycle/route")) as { POST: RouteHandler };
+  const { POST } = (await import("@/app/api/v1/admin/discovery-sources/[id]/lifecycle/route")) as { POST: RouteHandler };
   const res = await POST(
-    jsonPost("http://test/api/admin/discovery-sources/src-1/lifecycle", { action: "activate" }),
+    jsonPost("http://test/api/v1/admin/discovery-sources/src-1/lifecycle", { action: "activate" }),
     withParams({ id: "src-1" }),
   );
   assert.equal(res.status, 200);
@@ -200,9 +189,9 @@ test("POST lifecycle runs the action and audits a sanitized metadata entry", asy
 });
 
 test("POST lifecycle rejects an unknown action (400) without running it", async () => {
-  const { POST } = (await import("@/app/api/admin/discovery-sources/[id]/lifecycle/route")) as { POST: RouteHandler };
+  const { POST } = (await import("@/app/api/v1/admin/discovery-sources/[id]/lifecycle/route")) as { POST: RouteHandler };
   const res = await POST(
-    jsonPost("http://test/api/admin/discovery-sources/src-1/lifecycle", { action: "explode" }),
+    jsonPost("http://test/api/v1/admin/discovery-sources/src-1/lifecycle", { action: "explode" }),
     withParams({ id: "src-1" }),
   );
   assert.equal(res.status, 400);
@@ -211,9 +200,9 @@ test("POST lifecycle rejects an unknown action (400) without running it", async 
 
 test("POST lifecycle maps a busy source to 409", async () => {
   actionResult = { ok: false, reason: "busy" };
-  const { POST } = (await import("@/app/api/admin/discovery-sources/[id]/lifecycle/route")) as { POST: RouteHandler };
+  const { POST } = (await import("@/app/api/v1/admin/discovery-sources/[id]/lifecycle/route")) as { POST: RouteHandler };
   const res = await POST(
-    jsonPost("http://test/api/admin/discovery-sources/src-1/lifecycle", { action: "pause" }),
+    jsonPost("http://test/api/v1/admin/discovery-sources/src-1/lifecycle", { action: "pause" }),
     withParams({ id: "src-1" }),
   );
   assert.equal(res.status, 409);
@@ -222,9 +211,9 @@ test("POST lifecycle maps a busy source to 409", async () => {
 
 test("POST lifecycle maps a missing source to 404", async () => {
   actionResult = { ok: false, reason: "source-not-found" };
-  const { POST } = (await import("@/app/api/admin/discovery-sources/[id]/lifecycle/route")) as { POST: RouteHandler };
+  const { POST } = (await import("@/app/api/v1/admin/discovery-sources/[id]/lifecycle/route")) as { POST: RouteHandler };
   const res = await POST(
-    jsonPost("http://test/api/admin/discovery-sources/nope/lifecycle", { action: "pause" }),
+    jsonPost("http://test/api/v1/admin/discovery-sources/nope/lifecycle", { action: "pause" }),
     withParams({ id: "nope" }),
   );
   assert.equal(res.status, 404);
@@ -232,9 +221,9 @@ test("POST lifecycle maps a missing source to 404", async () => {
 
 test("POST lifecycle maps an invalid transition to 409", async () => {
   actionResult = { ok: false, reason: "invalid-transition" };
-  const { POST } = (await import("@/app/api/admin/discovery-sources/[id]/lifecycle/route")) as { POST: RouteHandler };
+  const { POST } = (await import("@/app/api/v1/admin/discovery-sources/[id]/lifecycle/route")) as { POST: RouteHandler };
   const res = await POST(
-    jsonPost("http://test/api/admin/discovery-sources/src-1/lifecycle", { action: "activate" }),
+    jsonPost("http://test/api/v1/admin/discovery-sources/src-1/lifecycle", { action: "activate" }),
     withParams({ id: "src-1" }),
   );
   assert.equal(res.status, 409);

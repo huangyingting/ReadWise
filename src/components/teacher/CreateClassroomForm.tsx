@@ -1,8 +1,9 @@
 "use client";
 
+import { endpoints } from "@readwise/contracts";
+import { api } from "@/lib/api-v1/web-client";
 import type { FormEvent } from "react";
 import { useState } from "react";
-import { postJson } from "@/lib/client-fetch";
 import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
 import { Field } from "@/components/ui/Field";
@@ -17,7 +18,7 @@ function canCreateClassroom(orgId: string, name: string) {
 
 /**
  * Creates a classroom inside an org the teacher can manage (RW-061). Posts to
- * `/api/classrooms`; the creator becomes the classroom's teacher.
+ * `/api/v1/classrooms`; the creator becomes the classroom's teacher.
  */
 export default function CreateClassroomForm({ orgs }: { orgs: TeachableOrg[] }) {
   const [orgId, setOrgId] = useState(orgs[0]?.id ?? "");
@@ -29,7 +30,7 @@ export default function CreateClassroomForm({ orgs }: { orgs: TeachableOrg[] }) 
     e.preventDefault();
     if (!canSubmit) return;
     await run(async () => {
-      await postJson("/api/classrooms", { orgId, name });
+      await api.call(endpoints.createClassroom, { body: { orgId, name } });
       setName("");
     }, { refreshOnSuccess: true });
   }

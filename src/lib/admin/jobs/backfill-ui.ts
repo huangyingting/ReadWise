@@ -1,9 +1,8 @@
 /**
- * Client-safe helpers for the admin backfill form (#1186). Keeps parsing and the
- * endpoint contract pure so the client island can be verified without DOM.
+ * Client-safe helpers for the admin backfill form (#1186). Keeps parsing pure
+ * so the client island can be verified without DOM.
  */
 
-export const ADMIN_BACKFILL_ENDPOINT = "/api/admin/jobs/backfill";
 export const MAX_BACKFILL_ARTICLE_IDS = 500;
 export const MAX_BACKFILL_ARTICLE_ID_LENGTH = 200;
 

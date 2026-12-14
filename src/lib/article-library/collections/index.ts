@@ -6,8 +6,9 @@
  *   tags        — taxonomy/tag queries and management (ARCH-7)
  *   default-list-policy — DEFAULT_LIST_NAME and lazy-upsert for "Saved"
  *   commands    — createList, renameList, deleteList, addToList,
- *                 removeFromList, toggleBookmark
- *   read-models — getUserLists, getListWithArticles, getBookmarkedArticleIds
+ *                 removeFromList, toggleBookmark, setBookmark
+ *   read-models — getUserLists, getListWithArticles, getBookmarkedArticleIds,
+ *                 isBookmarked, listBookmarkedArticles
  *   membership  — getArticleListMembership
  */
 export * from "./tags";

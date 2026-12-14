@@ -329,6 +329,8 @@ export const USER_EXPORT_SELECT = {
 /** User relations intentionally excluded from the export, with policy reasons. */
 export const USER_EXPORT_RELATION_EXCLUSIONS = {
   sessions: "Session tokens are authentication secrets.",
+  deviceSessions: "Device tokens are authentication secrets.",
+  deviceAuthCodes: "Device sign-in codes are short-lived authentication secrets.",
   passwordCredential: "Password hashes and reset tokens are authentication secrets.",
   accountInvitationsSent: "Administrative invitation records are operational access-control data.",
   accountInvitationsAccepted: "Accepted invitation records are operational access-control data.",

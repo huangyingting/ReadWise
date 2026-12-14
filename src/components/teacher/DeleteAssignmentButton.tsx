@@ -1,6 +1,7 @@
 "use client";
 
-import { deleteJson } from "@/lib/client-fetch";
+import { endpoints } from "@readwise/contracts";
+import { api } from "@/lib/api-v1/web-client";
 import { useMutation } from "@/hooks/useMutation";
 import ConfirmAction from "@/components/ConfirmAction";
 
@@ -17,9 +18,7 @@ export default function DeleteAssignmentButton({
 
   async function deleteAssignment() {
     await run(async () => {
-      await deleteJson<{ ok: true }>(
-        `/api/assignments/${encodeURIComponent(assignmentId)}`,
-      );
+      await api.call(endpoints.deleteAssignment, { params: { id: assignmentId } });
     }, { refreshOnSuccess: true });
   }
 

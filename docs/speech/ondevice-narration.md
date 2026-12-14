@@ -24,7 +24,7 @@ the automatic fallback; see [`generation.md`](./generation.md) and
 
 ```mermaid
 flowchart TD
-    n0["Listen click"] --> n1["GET /api/reader/[id]/speech/text"]
+    n0["Listen click"] --> n1["GET /api/v1/articles/[id]/speech/text"]
     n1 --> n2["Worker: load model (WebGPU, else WASM)"]
     n2 --> n3["Per sentence: G2P, ONNX synthesis, word alignment"]
     n3 --> n4["WAV snapshot (first ~12 s, then each doubling, then final)"]
@@ -34,7 +34,7 @@ flowchart TD
 
 1. `useNarrationApi.warmNarration` checks the `narration` reader preference
    (`"device"` by default) and that Web Workers and WebAssembly exist.
-2. `GET /api/reader/[id]/speech/text` returns the article's full Narration text
+2. `GET /api/v1/articles/[id]/speech/text` returns the article's full Narration text
    (`prepareNarrationText` with the full basis), so word offsets map onto the
    rendered prose exactly as stored narration does. It uses the readable-article
    guard only; no provider is called and no AI quota is spent.
@@ -119,7 +119,7 @@ relies on the existing `'unsafe-eval'` script source.
 | `src/lib/ondevice-tts/word-timestamps.ts` | Sentence chunking with offsets; word alignment from duration frames with a character-proportional fallback. |
 | `src/lib/ondevice-tts/narration.ts` | Aligned words → `SpeechWord` (punctuation trimmed), PCM and WAV encoding. |
 | `src/lib/ondevice-tts/voices.ts` | English voice ids; `af_heart` is the default. |
-| `src/app/api/reader/[id]/speech/text/route.ts` | Narration text for on-device synthesis. |
+| `src/app/api/v1/articles/[id]/speech/text/route.ts` | Narration text for on-device synthesis. |
 
 `client.ts` and `voices.ts` are the only modules the page bundle imports
 (`client.ts` lazily); ONNX Runtime and eSpeak load only inside the worker.

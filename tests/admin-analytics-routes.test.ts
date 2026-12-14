@@ -130,22 +130,22 @@ beforeEach(() => {
   revokeResult = { ok: true, revoked: 2 };
 });
 
-// ---- GET /api/admin/analytics/export ------------------------------------
+// ---- GET /api/v1/admin/analytics/export ------------------------------------
 
 test("export requires the analytics.view capability", async () => {
   authState = "forbidden";
-  const { GET } = (await import("@/app/api/admin/analytics/export/route")) as {
+  const { GET } = (await import("@/app/api/v1/admin/analytics/export/route")) as {
     GET: RouteHandler;
   };
-  const res = await GET(getReq("http://test/api/admin/analytics/export?format=json"));
+  const res = await GET(getReq("http://test/api/v1/admin/analytics/export?format=json"));
   assert.equal(res.status, 403);
 });
 
 test("export returns JSON for an authorized analyst", async () => {
-  const { GET } = (await import("@/app/api/admin/analytics/export/route")) as {
+  const { GET } = (await import("@/app/api/v1/admin/analytics/export/route")) as {
     GET: RouteHandler;
   };
-  const res = await GET(getReq("http://test/api/admin/analytics/export?format=json&days=30"));
+  const res = await GET(getReq("http://test/api/v1/admin/analytics/export?format=json&days=30"));
   assert.equal(res.status, 200);
   const data = await readJson<{ overview: unknown; retention: unknown }>(res);
   assert.ok("overview" in data);
@@ -153,10 +153,10 @@ test("export returns JSON for an authorized analyst", async () => {
 });
 
 test("export returns CSV when format=csv", async () => {
-  const { GET } = (await import("@/app/api/admin/analytics/export/route")) as {
+  const { GET } = (await import("@/app/api/v1/admin/analytics/export/route")) as {
     GET: RouteHandler;
   };
-  const res = await GET(getReq("http://test/api/admin/analytics/export?format=csv&days=30"));
+  const res = await GET(getReq("http://test/api/v1/admin/analytics/export?format=csv&days=30"));
   assert.equal(res.status, 200);
   assert.match(res.headers.get("content-type") ?? "", /text\/csv/);
   const text = await res.text();
@@ -164,15 +164,15 @@ test("export returns CSV when format=csv", async () => {
   assert.match(text, /funnel,onboarding_complete/);
 });
 
-// ---- POST /api/admin/members/[id]/support -------------------------------
+// ---- POST /api/v1/admin/members/[id]/support -------------------------------
 
 test("support requires the support.assist capability", async () => {
   authState = "forbidden";
-  const { POST } = (await import("@/app/api/admin/members/[id]/support/route")) as {
+  const { POST } = (await import("@/app/api/v1/admin/members/[id]/support/route")) as {
     POST: RouteHandler;
   };
   const res = await POST(
-    jsonPost("http://test/api/admin/members/u9/support", { action: "revoke_sessions" }),
+    jsonPost("http://test/api/v1/admin/members/u9/support", { action: "revoke_sessions" }),
     withParams({ id: "u9" }),
   );
   assert.equal(res.status, 403);
@@ -180,11 +180,11 @@ test("support requires the support.assist capability", async () => {
 });
 
 test("support revoke_sessions runs the action and audits it", async () => {
-  const { POST } = (await import("@/app/api/admin/members/[id]/support/route")) as {
+  const { POST } = (await import("@/app/api/v1/admin/members/[id]/support/route")) as {
     POST: RouteHandler;
   };
   const res = await POST(
-    jsonPost("http://test/api/admin/members/u9/support", { action: "revoke_sessions" }),
+    jsonPost("http://test/api/v1/admin/members/u9/support", { action: "revoke_sessions" }),
     withParams({ id: "u9" }),
   );
   assert.equal(res.status, 200);
@@ -193,11 +193,11 @@ test("support revoke_sessions runs the action and audits it", async () => {
 });
 
 test("support export returns the assembled data and audits it", async () => {
-  const { POST } = (await import("@/app/api/admin/members/[id]/support/route")) as {
+  const { POST } = (await import("@/app/api/v1/admin/members/[id]/support/route")) as {
     POST: RouteHandler;
   };
   const res = await POST(
-    jsonPost("http://test/api/admin/members/u9/support", { action: "export" }),
+    jsonPost("http://test/api/v1/admin/members/u9/support", { action: "export" }),
     withParams({ id: "u9" }),
   );
   assert.equal(res.status, 200);
@@ -208,11 +208,11 @@ test("support export returns the assembled data and audits it", async () => {
 });
 
 test("support repair queues a rebuild and audits it", async () => {
-  const { POST } = (await import("@/app/api/admin/members/[id]/support/route")) as {
+  const { POST } = (await import("@/app/api/v1/admin/members/[id]/support/route")) as {
     POST: RouteHandler;
   };
   const res = await POST(
-    jsonPost("http://test/api/admin/members/u9/support", { action: "repair" }),
+    jsonPost("http://test/api/v1/admin/members/u9/support", { action: "repair" }),
     withParams({ id: "u9" }),
   );
   assert.equal(res.status, 200);
@@ -221,11 +221,11 @@ test("support repair queues a rebuild and audits it", async () => {
 });
 
 test("support resend_help reports email-not-configured and audits it", async () => {
-  const { POST } = (await import("@/app/api/admin/members/[id]/support/route")) as {
+  const { POST } = (await import("@/app/api/v1/admin/members/[id]/support/route")) as {
     POST: RouteHandler;
   };
   const res = await POST(
-    jsonPost("http://test/api/admin/members/u9/support", { action: "resend_help" }),
+    jsonPost("http://test/api/v1/admin/members/u9/support", { action: "resend_help" }),
     withParams({ id: "u9" }),
   );
   assert.equal(res.status, 200);
@@ -237,11 +237,11 @@ test("support resend_help reports email-not-configured and audits it", async () 
 });
 
 test("support rejects an unknown action", async () => {
-  const { POST } = (await import("@/app/api/admin/members/[id]/support/route")) as {
+  const { POST } = (await import("@/app/api/v1/admin/members/[id]/support/route")) as {
     POST: RouteHandler;
   };
   const res = await POST(
-    jsonPost("http://test/api/admin/members/u9/support", { action: "explode" }),
+    jsonPost("http://test/api/v1/admin/members/u9/support", { action: "explode" }),
     withParams({ id: "u9" }),
   );
   assert.equal(res.status, 400);
@@ -250,11 +250,11 @@ test("support rejects an unknown action", async () => {
 
 test("support surfaces a lib failure as its status", async () => {
   revokeResult = { ok: false, status: 404, error: "Not found" };
-  const { POST } = (await import("@/app/api/admin/members/[id]/support/route")) as {
+  const { POST } = (await import("@/app/api/v1/admin/members/[id]/support/route")) as {
     POST: RouteHandler;
   };
   const res = await POST(
-    jsonPost("http://test/api/admin/members/u9/support", { action: "revoke_sessions" }),
+    jsonPost("http://test/api/v1/admin/members/u9/support", { action: "revoke_sessions" }),
     withParams({ id: "u9" }),
   );
   assert.equal(res.status, 404);

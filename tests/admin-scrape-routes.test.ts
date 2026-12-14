@@ -3,13 +3,13 @@
  * TEST2-5, TEST2-14
  *
  * Covers:
- *   POST /api/admin/scrape/trigger — 401, 403, 400 (unknown provider), 400 (neither
+ *   POST /api/v1/admin/scrape/trigger — 401, 403, 400 (unknown provider), 400 (neither
  *                                    provider nor all), 400 (unsupported/unknown mode),
  *                                    incremental happy path; asserts an incremental run is
  *                                    requested (never a synchronous scrape), audit metadata
  *                                    (mode/providers/counts, no URLs), and security event.
- *   GET  /api/admin/slo           — 401, 403, 200
- *   GET  /api/admin/stats         — 401, 403, 200
+ *   GET  /api/v1/admin/slo           — 401, 403, 200
+ *   GET  /api/v1/admin/stats         — 401, 403, 200
  *
  * Mocks: @/lib/api-auth, @/lib/scraper/providers, @/lib/scraper/discovery,
  *        @/lib/scraper, @/lib/cache, @/lib/security/audit, @/lib/security/events,
@@ -43,35 +43,50 @@ let requestedRunCalls: Array<{ providerKeys: string[]; now: Date }> = [];
 let sourcesRequestedPerProvider = 2;
 
 // SLO stub
-const sloReport = { slis: [], ok: true };
-const sliCatalog = [{ id: "test-sli", description: "Test SLI", slo: 0.999 }];
+const sloReport = { evaluatedAt: "2026-01-01T00:00:00.000Z", total: 0, ok: 0, breaching: 0, noData: 0, slis: [] };
+const sliCatalog = [
+  {
+    key: "test-sli",
+    flow: "reading",
+    title: "Test SLI",
+    description: "Test SLI",
+    category: "interactive",
+    objective: 0.999,
+    measurement: { metric: "api", kind: "availability", routePrefix: "/api/v1/articles/" },
+  },
+];
 
 // Admin stats stub
 const adminOverview = {
-  articles: { total: 10, published: 8 },
-  users: { total: 5 },
+  users: 5,
+  admins: 1,
+  articles: 10,
+  published: 8,
+  tags: 3,
+  readingProgress: 4,
+  statusCounts: [{ status: "PUBLISHED", count: 8 }],
 };
 
-const SCRAPE_TRIGGER_URL = "http://test/api/admin/scrape/trigger";
-const ADMIN_SLO_URL = "http://test/api/admin/slo";
-const ADMIN_STATS_URL = "http://test/api/admin/stats";
+const SCRAPE_TRIGGER_URL = "http://test/api/v1/admin/scrape/trigger";
+const ADMIN_SLO_URL = "http://test/api/v1/admin/slo";
+const ADMIN_STATS_URL = "http://test/api/v1/admin/stats";
 
 function scrapeTriggerRequest(body: Record<string, unknown>) {
   return jsonPost(SCRAPE_TRIGGER_URL, body);
 }
 
 async function loadScrapeTriggerPost(): Promise<RouteHandler> {
-  const { POST } = (await import("@/app/api/admin/scrape/trigger/route")) as { POST: RouteHandler };
+  const { POST } = (await import("@/app/api/v1/admin/scrape/trigger/route")) as { POST: RouteHandler };
   return POST;
 }
 
 async function loadAdminSloGet(): Promise<RouteHandler> {
-  const { GET } = (await import("@/app/api/admin/slo/route")) as { GET: RouteHandler };
+  const { GET } = (await import("@/app/api/v1/admin/slo/route")) as { GET: RouteHandler };
   return GET;
 }
 
 async function loadAdminStatsGet(): Promise<RouteHandler> {
-  const { GET } = (await import("@/app/api/admin/stats/route")) as { GET: RouteHandler };
+  const { GET } = (await import("@/app/api/v1/admin/stats/route")) as { GET: RouteHandler };
   return GET;
 }
 
@@ -178,24 +193,24 @@ beforeEach(() => {
 });
 
 // ===========================================================================
-// POST /api/admin/scrape/trigger
+// POST /api/v1/admin/scrape/trigger
 // ===========================================================================
 
-test("POST /api/admin/scrape/trigger returns 401 when not authenticated", async () => {
+test("POST /api/v1/admin/scrape/trigger returns 401 when not authenticated", async () => {
   authState = "unauth";
   const POST = await loadScrapeTriggerPost();
   const res = await POST(scrapeTriggerRequest({ provider: "test-provider" }));
   assert.equal(res.status, 401);
 });
 
-test("POST /api/admin/scrape/trigger returns 403 when authenticated but non-admin", async () => {
+test("POST /api/v1/admin/scrape/trigger returns 403 when authenticated but non-admin", async () => {
   authState = "forbidden";
   const POST = await loadScrapeTriggerPost();
   const res = await POST(scrapeTriggerRequest({ provider: "test-provider" }));
   assert.equal(res.status, 403);
 });
 
-test("POST /api/admin/scrape/trigger returns 400 for an unknown provider key", async () => {
+test("POST /api/v1/admin/scrape/trigger returns 400 for an unknown provider key", async () => {
   const POST = await loadScrapeTriggerPost();
   const res = await POST(scrapeTriggerRequest({ provider: "nonexistent" }));
   assert.equal(res.status, 400);
@@ -203,7 +218,7 @@ test("POST /api/admin/scrape/trigger returns 400 for an unknown provider key", a
   assert.match(body.error, /Unknown provider/i);
 });
 
-test("POST /api/admin/scrape/trigger returns 400 when neither provider nor all is set", async () => {
+test("POST /api/v1/admin/scrape/trigger returns 400 when neither provider nor all is set", async () => {
   const POST = await loadScrapeTriggerPost();
   const res = await POST(scrapeTriggerRequest({}));
   assert.equal(res.status, 400);
@@ -211,7 +226,7 @@ test("POST /api/admin/scrape/trigger returns 400 when neither provider nor all i
   assert.ok(typeof body.error === "string");
 });
 
-test("POST /api/admin/scrape/trigger happy path returns 200 with incremental results summary", async () => {
+test("POST /api/v1/admin/scrape/trigger happy path returns 200 with incremental results summary", async () => {
   const POST = await loadScrapeTriggerPost();
   const res = await POST(scrapeTriggerRequest({ provider: "test-provider", limit: 5 }));
   assert.equal(res.status, 200);
@@ -230,7 +245,7 @@ test("POST /api/admin/scrape/trigger happy path returns 200 with incremental res
   assert.equal(body.totalSourcesRequested, 2);
 });
 
-test("POST /api/admin/scrape/trigger requests an incremental run for the provider (never synchronous scrape)", async () => {
+test("POST /api/v1/admin/scrape/trigger requests an incremental run for the provider (never synchronous scrape)", async () => {
   const POST = await loadScrapeTriggerPost();
   await POST(scrapeTriggerRequest({ provider: "test-provider", limit: 5 }));
 
@@ -240,14 +255,14 @@ test("POST /api/admin/scrape/trigger requests an incremental run for the provide
   assert.equal(JSON.stringify(requestedRunCalls[0]).includes("http"), false);
 });
 
-test("POST /api/admin/scrape/trigger defaults to incremental mode when mode is omitted", async () => {
+test("POST /api/v1/admin/scrape/trigger defaults to incremental mode when mode is omitted", async () => {
   const POST = await loadScrapeTriggerPost();
   const res = await POST(scrapeTriggerRequest({ provider: "test-provider" }));
   const body = await res.json() as { mode: string };
   assert.equal(body.mode, "incremental");
 });
 
-test("POST /api/admin/scrape/trigger explicitly rejects backfill mode (Phase 3)", async () => {
+test("POST /api/v1/admin/scrape/trigger explicitly rejects backfill mode (Phase 3)", async () => {
   const POST = await loadScrapeTriggerPost();
   const res = await POST(scrapeTriggerRequest({ provider: "test-provider", mode: "backfill" }));
   assert.equal(res.status, 400);
@@ -257,21 +272,21 @@ test("POST /api/admin/scrape/trigger explicitly rejects backfill mode (Phase 3)"
   assert.equal(requestedRunCalls.length, 0);
 });
 
-test("POST /api/admin/scrape/trigger explicitly rejects force-rescrape mode (Phase 3)", async () => {
+test("POST /api/v1/admin/scrape/trigger explicitly rejects force-rescrape mode (Phase 3)", async () => {
   const POST = await loadScrapeTriggerPost();
   const res = await POST(scrapeTriggerRequest({ provider: "test-provider", mode: "force-rescrape" }));
   assert.equal(res.status, 400);
   assert.equal(requestedRunCalls.length, 0);
 });
 
-test("POST /api/admin/scrape/trigger rejects an unknown mode string at validation", async () => {
+test("POST /api/v1/admin/scrape/trigger rejects an unknown mode string at validation", async () => {
   const POST = await loadScrapeTriggerPost();
   const res = await POST(scrapeTriggerRequest({ provider: "test-provider", mode: "bogus" }));
   assert.equal(res.status, 400);
   assert.equal(requestedRunCalls.length, 0);
 });
 
-test("POST /api/admin/scrape/trigger reports zero when no claimable source matches", async () => {
+test("POST /api/v1/admin/scrape/trigger reports zero when no claimable source matches", async () => {
   sourcesRequestedPerProvider = 0;
   const POST = await loadScrapeTriggerPost();
   const res = await POST(scrapeTriggerRequest({ provider: "test-provider" }));
@@ -281,7 +296,7 @@ test("POST /api/admin/scrape/trigger reports zero when no claimable source match
   assert.match(body.note, /no claimable/i);
 });
 
-test("POST /api/admin/scrape/trigger records an audit event with controlled metadata only", async () => {
+test("POST /api/v1/admin/scrape/trigger records an audit event with controlled metadata only", async () => {
   const POST = await loadScrapeTriggerPost();
   await POST(scrapeTriggerRequest({ provider: "test-provider", limit: 7 }));
   const scrapeAudit = auditCalls.find(
@@ -297,21 +312,21 @@ test("POST /api/admin/scrape/trigger records an audit event with controlled meta
   assert.equal(JSON.stringify(scrapeAudit.metadata).includes("http"), false);
 });
 
-test("POST /api/admin/scrape/trigger rethrows unexpected trigger failures", async () => {
+test("POST /api/v1/admin/scrape/trigger rethrows unexpected trigger failures", async () => {
   const POST = await loadScrapeTriggerPost();
   auditThrows = true;
   const res = await POST(scrapeTriggerRequest({ provider: "test-provider" }));
   assert.equal(res.status, 500);
 });
 
-test("POST /api/admin/scrape/trigger records a security event on successful admin mutation", async () => {
+test("POST /api/v1/admin/scrape/trigger records a security event on successful admin mutation", async () => {
   const POST = await loadScrapeTriggerPost();
   await POST(scrapeTriggerRequest({ provider: "test-provider" }));
   const mutation = securityEvents.find((e) => e.type === "admin.mutation");
   assert.ok(mutation, "security event admin.mutation should be recorded for successful admin POST");
 });
 
-test("POST /api/admin/scrape/trigger with all:true requests a run for all providers", async () => {
+test("POST /api/v1/admin/scrape/trigger with all:true requests a run for all providers", async () => {
   const POST = await loadScrapeTriggerPost();
   const res = await POST(scrapeTriggerRequest({ all: true }));
   assert.equal(res.status, 200);
@@ -321,24 +336,24 @@ test("POST /api/admin/scrape/trigger with all:true requests a run for all provid
 });
 
 // ===========================================================================
-// GET /api/admin/slo
+// GET /api/v1/admin/slo
 // ===========================================================================
 
-test("GET /api/admin/slo returns 401 when not authenticated", async () => {
+test("GET /api/v1/admin/slo returns 401 when not authenticated", async () => {
   authState = "unauth";
   const GET = await loadAdminSloGet();
   const res = await GET(new Request(ADMIN_SLO_URL));
   assert.equal(res.status, 401);
 });
 
-test("GET /api/admin/slo returns 403 for non-admin", async () => {
+test("GET /api/v1/admin/slo returns 403 for non-admin", async () => {
   authState = "forbidden";
   const GET = await loadAdminSloGet();
   const res = await GET(new Request(ADMIN_SLO_URL));
   assert.equal(res.status, 403);
 });
 
-test("GET /api/admin/slo returns 200 with SLO catalog and report", async () => {
+test("GET /api/v1/admin/slo returns 200 with SLO catalog and report", async () => {
   const GET = await loadAdminSloGet();
   const res = await GET(new Request(ADMIN_SLO_URL));
   assert.equal(res.status, 200);
@@ -350,24 +365,24 @@ test("GET /api/admin/slo returns 200 with SLO catalog and report", async () => {
 });
 
 // ===========================================================================
-// GET /api/admin/stats
+// GET /api/v1/admin/stats
 // ===========================================================================
 
-test("GET /api/admin/stats returns 401 when not authenticated", async () => {
+test("GET /api/v1/admin/stats returns 401 when not authenticated", async () => {
   authState = "unauth";
   const GET = await loadAdminStatsGet();
   const res = await GET(new Request(ADMIN_STATS_URL));
   assert.equal(res.status, 401);
 });
 
-test("GET /api/admin/stats returns 403 for non-admin", async () => {
+test("GET /api/v1/admin/stats returns 403 for non-admin", async () => {
   authState = "forbidden";
   const GET = await loadAdminStatsGet();
   const res = await GET(new Request(ADMIN_STATS_URL));
   assert.equal(res.status, 403);
 });
 
-test("GET /api/admin/stats returns 200 with admin overview data", async () => {
+test("GET /api/v1/admin/stats returns 200 with admin overview data", async () => {
   const GET = await loadAdminStatsGet();
   const res = await GET(new Request(ADMIN_STATS_URL));
   assert.equal(res.status, 200);

@@ -1,12 +1,13 @@
 "use client";
 
+import { endpoints } from "@readwise/contracts";
+import { api } from "@/lib/api-v1/web-client";
 import { FormEvent, useState } from "react";
 import { Mail } from "lucide-react";
 import { Stack } from "@/components/ui";
 import { Notice } from "@/components/ui/Notice";
 import { AuthSubmitButton, EmailField } from "@/components/auth/AuthFormParts";
 import { useMutation } from "@/hooks/useMutation";
-import { postJson } from "@/lib/client-fetch";
 
 export default function ForgotPasswordForm() {
   const { busy, error, run } = useMutation("The reset request could not be completed.");
@@ -16,7 +17,7 @@ export default function ForgotPasswordForm() {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     await run(
-      () => postJson("/api/auth/password/forgot", { email: String(form.get("email") ?? "") }),
+      () => api.call(endpoints.requestPasswordReset, { body: { email: String(form.get("email") ?? "") } }),
       { onSuccess: () => setComplete(true) },
     );
   }

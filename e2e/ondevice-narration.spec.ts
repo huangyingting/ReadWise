@@ -20,7 +20,7 @@ test("Listen plays on-device narration with word highlighting", async ({ page, s
   page.on("pageerror", (error) => failures.push(error.message));
   page.on("requestfailed", (request) => failures.push(`${request.url()} ${request.failure()?.errorText}`));
   page.on("request", (request) => {
-    if (request.method() === "POST" && request.url().endsWith(`/api/reader/${TEST_ARTICLE_ID}/speech`)) {
+    if (request.method() === "POST" && request.url().endsWith(`/api/v1/articles/${TEST_ARTICLE_ID}/speech`)) {
       cloudNarrationRequests.push(request.url());
     }
   });
@@ -33,7 +33,7 @@ test("Listen plays on-device narration with word highlighting", async ({ page, s
     );
     let textStatus = 0;
     page.on("response", (res) => {
-      if (res.url().endsWith(`/api/reader/${TEST_ARTICLE_ID}/speech/text`)) textStatus = res.status();
+      if (res.url().endsWith(`/api/v1/articles/${TEST_ARTICLE_ID}/speech/text`)) textStatus = res.status();
     });
 
     // A cold dev server may still be compiling and hot-reloading the first
@@ -120,7 +120,7 @@ test("cloud preference falls back to on-device when no cloud audio exists", asyn
   // on a cold dev server, may time out) and on-device takes over either way.
   const cloudRequests: string[] = [];
   page.on("request", (request) => {
-    if (request.method() === "POST" && request.url().endsWith(`/api/reader/${TEST_ARTICLE_ID}/speech`)) {
+    if (request.method() === "POST" && request.url().endsWith(`/api/v1/articles/${TEST_ARTICLE_ID}/speech`)) {
       cloudRequests.push(request.url());
     }
   });

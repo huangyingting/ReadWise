@@ -4,7 +4,8 @@ import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { BookOpen, CheckCircle2, Lightbulb, Sparkles } from "lucide-react";
-import { getJson } from "@/lib/client-fetch";
+import { endpoints } from "@readwise/contracts";
+import { api } from "@/lib/api-v1/web-client";
 import {
   submitTodayAction,
   type TodayComprehensionDeliveryResult,
@@ -132,8 +133,9 @@ export default function TodayComprehensionCheck({
   useEffect(() => {
     if (!shouldOffer) return;
     let cancelled = false;
-    getJson<CheckPayload>("/api/today/comprehension")
-      .then((data) => {
+    api
+      .call(endpoints.getTodayComprehension, {})
+      .then((data: CheckPayload) => {
         if (!cancelled) setCheck(data);
       })
       .catch(() => {

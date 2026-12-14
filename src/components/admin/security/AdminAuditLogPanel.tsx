@@ -1,12 +1,13 @@
 "use client";
 
+import { endpoints } from "@readwise/contracts";
+import { api } from "@/lib/api-v1/web-client";
 import { useCallback, useEffect, useState } from "react";
 
 import { EmptyState } from "@/components/ui";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { AdminTableWrap } from "@/components/admin";
-import { getJson } from "@/lib/client-fetch";
 import { formatDateTime } from "@/lib/display-format";
 import {
   classifyAdminFetchError,
@@ -14,7 +15,7 @@ import {
 } from "@/lib/admin/admin-fetch-state";
 import {
   DEFAULT_AUDIT_PAGE_SIZE,
-  auditLogEndpoint,
+  auditLogQuery,
   type AuditLogFilters,
   type AuditLogPage,
   type AuditLogRow,
@@ -34,7 +35,7 @@ function cell(value: string | null | undefined) {
 
 /**
  * Durable audit-log trail (#1143). Client island that fetches the DB-backed
- * audit log from `/api/admin/audit-logs` with action / actorId / targetType
+ * audit log from `/api/v1/admin/audit-logs` with action / actorId / targetType
  * filters and page/prev-next pagination, and renders every required state:
  * loading Skeleton, empty EmptyState, unauthorized/forbidden, and generic error
  * + retry. Holds its OWN filter + page state (independent of the sibling events
@@ -58,7 +59,7 @@ export default function AdminAuditLogPanel() {
   const load = useCallback(async (f: AuditLogFilters) => {
     setData({ status: "loading" });
     try {
-      const page = await getJson<AuditLogPage>(auditLogEndpoint(f));
+      const page = await api.call(endpoints.adminListAuditLogs, { query: auditLogQuery(f) });
       setData({ status: "ready", page });
     } catch (err) {
       setData({ status: "error", error: classifyAdminFetchError(err) });

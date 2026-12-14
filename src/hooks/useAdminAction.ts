@@ -22,7 +22,7 @@ interface AdminActionOptions {
  *   useAdminAction<"retry" | "cancel">();
  *
  * // inside an onClick / onConfirm:
- * await run("retry", () => postJson(`/api/admin/jobs/${id}`, { action: "retry" }));
+ * await run("retry", () => api.call(endpoints.adminRunJobAction, { params: { id }, body: { action: "retry" } }));
  * ```
  *
  * `run` sets `busy` to the key while the promise is in-flight, clears `error`

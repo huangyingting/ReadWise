@@ -516,24 +516,25 @@ test("search providers cover registry swaps, postgres FTS success/failure, and a
 });
 
 test("admin article schemas reject long query strings and invalid statuses", async () => {
-  const { ingestBody, parseAdminArticlesQuery, reviewBody, takedownBody } =
-    await import("@/lib/admin/articles/schemas");
+  const { AdminArticlesQuery, ArticleReviewBody, IngestBody, TakedownBody } = await import("@readwise/contracts");
 
-  assert.equal(ingestBody({ url: "https://example.test/a" }).ok, true);
-  assert.equal(reviewBody({ tags: ["one"], status: "PUBLISHED" }).ok, true);
+  assert.equal(IngestBody.safeParse({ url: "https://example.test/a" }).success, true);
+  assert.equal(ArticleReviewBody.safeParse({ tags: ["one"], status: "PUBLISHED" }).success, true);
   // Visibility accepts only the public-library subset PUBLIC/UNLISTED.
-  assert.equal(reviewBody({ visibility: "PUBLIC" }).ok, true);
-  assert.equal(reviewBody({ visibility: "UNLISTED" }).ok, true);
-  assert.equal(reviewBody({ visibility: "PRIVATE" }).ok, false);
-  assert.equal(reviewBody({ visibility: "ORG" }).ok, false);
-  assert.equal(reviewBody({ visibility: "bogus" }).ok, false);
-  assert.equal(takedownBody({ state: "REQUESTED" }).ok, true);
-  assert.equal(parseAdminArticlesQuery(new URLSearchParams([["q", "x".repeat(201)]])).ok, false);
-  assert.equal(parseAdminArticlesQuery(new URLSearchParams([["status", "bogus"]])).ok, false);
-  assert.deepEqual(
-    parseAdminArticlesQuery(new URLSearchParams([["status", "published"], ["page", "2"]])).ok,
-    true,
-  );
+  assert.equal(ArticleReviewBody.safeParse({ visibility: "PUBLIC" }).success, true);
+  assert.equal(ArticleReviewBody.safeParse({ visibility: "UNLISTED" }).success, true);
+  assert.equal(ArticleReviewBody.safeParse({ visibility: "PRIVATE" }).success, false);
+  assert.equal(ArticleReviewBody.safeParse({ visibility: "ORG" }).success, false);
+  assert.equal(ArticleReviewBody.safeParse({ visibility: "bogus" }).success, false);
+  assert.equal(TakedownBody.safeParse({ state: "takedown" }).success, true);
+  assert.equal(TakedownBody.safeParse({ state: "REQUESTED" }).success, false);
+  assert.equal(AdminArticlesQuery.safeParse({ q: "x".repeat(201) }).success, false);
+  assert.equal(AdminArticlesQuery.safeParse({ status: "bogus" }).success, false);
+  assert.deepEqual(AdminArticlesQuery.parse({ status: "published", page: "2" }), {
+    q: "",
+    status: "PUBLISHED",
+    page: 2,
+  });
 });
 
 test("cache helpers cover disabled mode, safe revalidation, public tags, and tenant eviction", async () => {

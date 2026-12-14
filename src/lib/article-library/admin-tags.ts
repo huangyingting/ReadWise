@@ -9,7 +9,7 @@
  * data for the admin UI and uses Article Library access predicates
  * (`publicListableArticleWhere`).
  *
- * Routes in `src/app/api/admin/tags/` delegate to these commands; they do NOT
+ * Routes in `src/app/api/v1/admin/tags/` delegate to these commands; they do NOT
  * own business logic or transaction boundaries.
  */
 import { prisma } from "@/lib/prisma";

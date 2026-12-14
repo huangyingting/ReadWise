@@ -6,10 +6,12 @@
  * guiding notes. Articles come from the organization-scoped search.
  */
 
+import { endpoints } from "@readwise/contracts";
+import { api } from "@/lib/api-v1/web-client";
 import { useEffect, useState, type SubmitEvent } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowDown, ArrowUp, Plus, X } from "lucide-react";
-import { getJson, patchJson, postJson, clientErrorMessage } from "@/lib/client-fetch";
+import { clientErrorMessage } from "@/lib/client-fetch";
 import { useFilteredFetch } from "@/hooks/useFilteredFetch";
 import {
   Badge,
@@ -81,9 +83,9 @@ export default function TextSetEditor({ organizations, initial }: TextSetEditorP
   useEffect(() => {
     if (!organizationId) return;
     setSearchError(null);
-    const params = new URLSearchParams({ organizationId, q: query.trim() });
     runSearch({
-      fetcher: (signal) => getJson<{ articles: ArticleOption[] }>(`/api/text-sets/article-options?${params}`, { signal }),
+      fetcher: (signal) =>
+        api.call(endpoints.searchTextSetArticles, { query: { organizationId, q: query.trim() } }, { signal }),
       onResult: (data) => setResults(data.articles),
       onError: () => setSearchError("Couldn’t search articles. Try again."),
     });
@@ -121,11 +123,11 @@ export default function TextSetEditor({ organizations, initial }: TextSetEditorP
     };
     try {
       if (initial) {
-        await patchJson(`/api/text-sets/${encodeURIComponent(initial.id)}`, body);
+        await api.call(endpoints.updateTextSet, { params: { id: initial.id }, body });
         setSaved(true);
         router.refresh();
       } else {
-        const created = await postJson<{ id: string }>("/api/text-sets", { organizationId, ...body });
+        const created = await api.call(endpoints.createTextSet, { body: { organizationId, ...body } });
         router.push(`/teacher/text-sets/${encodeURIComponent(created.id)}`);
       }
     } catch (err) {

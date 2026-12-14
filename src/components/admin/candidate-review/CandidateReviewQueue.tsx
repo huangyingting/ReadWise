@@ -1,5 +1,7 @@
 "use client";
 
+import { endpoints } from "@readwise/contracts";
+import { api } from "@/lib/api-v1/web-client";
 import { useCallback, useMemo, useState } from "react";
 
 import { Badge, EmptyState } from "@/components/ui";
@@ -10,7 +12,6 @@ import { useAdminQueue } from "@/components/admin/useAdminQueue";
 import { Input } from "@/components/ui/Input";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { AdminTableWrap } from "@/components/admin";
-import { postJson } from "@/lib/client-fetch";
 import { formatDateTime } from "@/lib/display-format";
 import ReviewActionButton from "./ReviewActionButton";
 import CandidateDetailSheet from "./CandidateDetailSheet";
@@ -35,7 +36,6 @@ import {
   type ReviewCandidate,
   type ReviewCandidatePage,
   type ReviewQueueStatus,
-  type SingleReviewResponse,
 } from "@/lib/scraper/incremental/candidate-review-ui";
 
 const DASH = "—";
@@ -77,7 +77,7 @@ function buildQuery(f: Filters): string {
 
 /**
  * Candidate review queue (#1100). Client island that fetches the sanitized
- * NEEDS_REVIEW / SKIPPED_REVIEW queue from `/api/admin/candidates`, filters +
+ * NEEDS_REVIEW / SKIPPED_REVIEW queue from `/api/v1/admin/candidates`, filters +
  * paginates it, and lets an operator approve / reject / reactivate candidates
  * individually or as a bounded batch. Renders every required state: loading,
  * empty, unauthorized (401/403), generic error, stale-candidate (409), and
@@ -96,7 +96,7 @@ export default function CandidateReviewQueue({
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const clearSelection = useCallback(() => setSelected(new Set()), []);
   const { filters, data, load, applyFilters, goToOffset } = useAdminQueue<Filters, ReviewCandidatePage>({
-    endpoint: "/api/admin/candidates",
+    endpoint: endpoints.adminListCandidates,
     initialFilters: {
       status: initialStatus,
       providerKey: initialProviderKey,
@@ -134,10 +134,7 @@ export default function CandidateReviewQueue({
       setRowBusy(id);
       setFeedback({ kind: "none" });
       try {
-        const res = await postJson<SingleReviewResponse>(
-          `/api/admin/candidates/${encodeURIComponent(id)}/review`,
-          { action, reason },
-        );
+        const res = await api.call(endpoints.adminReviewCandidate, { params: { id }, body: { action, reason } });
         setFeedback({ kind: "success", message: describeSingleReview(res) });
         await load(filters);
       } catch (err) {
@@ -161,11 +158,7 @@ export default function CandidateReviewQueue({
       setBatchBusy(true);
       setFeedback({ kind: "none" });
       try {
-        const res = await postJson<BatchReviewResponse>(`/api/admin/candidates/review`, {
-          action,
-          ids,
-          reason,
-        });
+        const res = await api.call(endpoints.adminReviewCandidates, { body: { action, ids, reason } });
         setFeedback({ kind: "batch", response: res });
         await load(filters);
       } catch (err) {

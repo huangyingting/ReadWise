@@ -1,25 +1,21 @@
 "use client";
 
-import { useCallback } from "react";
+import { useCallback, useRef } from "react";
+import { endpoints } from "@readwise/contracts";
 import type { ListingArticle } from "@/lib/article-library";
 import type { ProgressSummary } from "@/lib/engagement";
 import ArticleCardView from "@/components/ArticleCardView";
 import ListingSync from "@/components/ListingSync";
 import { Button } from "@/components/ui/Button";
 import { useLoadMoreList } from "@/hooks/useLoadMoreList";
-
-type ImportsResponse = {
-  articles?: ListingArticle[];
-  progress?: Record<string, ProgressSummary>;
-  hasMore?: boolean;
-  offset?: number;
-};
+import { api } from "@/lib/api-v1/web-client";
+import { toListingPage, type ListingPage } from "@/lib/api-v1/listing-page";
 
 type PersonalImportsProps = {
   initialArticles: ListingArticle[];
   initialProgress: Record<string, ProgressSummary>;
-  initialHasMore: boolean;
-  initialOffset: number;
+  /** Cursor for the page after the SSR imports; null when there are no more. */
+  initialCursor: string | null;
   /** Today Session v1.1 (#805): enable the "Set as today's article" card overlay. */
   setTodayEnabled?: boolean;
 };
@@ -29,11 +25,6 @@ type LoadMoreControlsProps = {
   loadError: string | null;
   loadMore: () => void;
 };
-
-function getImportsPageUrl(nextOffset: number): string {
-  const params = new URLSearchParams({ offset: String(nextOffset) });
-  return `/api/articles/import?${params.toString()}`;
-}
 
 function LoadMoreControls({
   loading,
@@ -66,30 +57,27 @@ function LoadMoreControls({
  * Client "My Imports" list with offset-based "Load more" pagination so older
  * imports beyond the first page stay reachable. Mirrors the CategoryBrowser
  * load-more pattern: an initial server-rendered page is hydrated here, then
- * subsequent pages are fetched from GET /api/articles/import and appended.
+ * subsequent pages are fetched from GET /api/v1/imports and appended.
  */
 export default function PersonalImports({
   initialArticles,
   initialProgress,
-  initialHasMore,
-  initialOffset,
+  initialCursor,
   setTodayEnabled = false,
 }: PersonalImportsProps) {
-  const fetchPage = useCallback(
-    async (nextOffset: number): Promise<ImportsResponse> => {
-      const res = await fetch(getImportsPageUrl(nextOffset));
-      if (!res.ok) throw new Error("fetch failed");
-      return (await res.json()) as ImportsResponse;
-    },
-    [],
-  );
+  const cursorRef = useRef(initialCursor);
+  const fetchPage = useCallback(async (): Promise<ListingPage> => {
+    const page = await api.call(endpoints.listImports, { query: { cursor: cursorRef.current ?? undefined } });
+    cursorRef.current = page.nextCursor;
+    return toListingPage(page);
+  }, []);
 
   const { articles, progress, hasMore, loading, loadError, loadMore } =
     useLoadMoreList({
       initialArticles,
       initialProgress,
-      initialHasMore,
-      initialOffset,
+      initialHasMore: initialCursor !== null,
+      initialOffset: initialArticles.length,
       fetchPage,
       errorMessage: "Couldn't load more imports — please try again.",
     });

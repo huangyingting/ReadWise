@@ -121,3 +121,20 @@ export async function toggleBookmark(
   await prisma.readingListItem.create({ data: { listId: defaultList.id, articleId } });
   return ok({ bookmarked: true });
 }
+
+/**
+ * Sets whether an article is in the user's default "Saved" list. Idempotent.
+ * Visibility is enforced via {@link addToList}; removing never needs it.
+ */
+export async function setBookmark(
+  userId: string,
+  articleId: string,
+  bookmarked: boolean,
+  role?: string | null,
+): Promise<DomainResult<{ bookmarked: boolean }>> {
+  const defaultList = await getOrCreateDefaultList(userId);
+  const result = bookmarked
+    ? await addToList(defaultList.id, userId, articleId, role)
+    : await removeFromList(defaultList.id, userId, articleId);
+  return result.ok ? ok({ bookmarked }) : result;
+}

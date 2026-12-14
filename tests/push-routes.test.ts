@@ -96,12 +96,12 @@ function unsubBody(endpoint = "https://push.example.com/sub") {
 }
 
 async function subscribePost() {
-  const { POST } = (await import("@/app/api/push/subscribe/route")) as { POST: RouteHandler };
+  const { POST } = (await import("@/app/api/v1/push/subscriptions/route")) as { POST: RouteHandler };
   return POST;
 }
 
 async function unsubscribePost() {
-  const { POST } = (await import("@/app/api/push/unsubscribe/route")) as { POST: RouteHandler };
+  const { POST } = (await import("@/app/api/v1/push/subscriptions/remove/route")) as { POST: RouteHandler };
   return POST;
 }
 

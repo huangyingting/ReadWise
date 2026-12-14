@@ -97,7 +97,7 @@ Both local and Azure implementations are:
 - **traversal-safe** — local storage confines all keys to the base directory;
   Azure uses container scoping and sanitized keys.
 - **private** — Azure blobs are uploaded without public access; audio is served
-  only to authenticated readers via `GET /api/reader/[id]/speech/audio`.
+  only to authenticated readers via `GET /api/v1/articles/[id]/speech/audio`.
 
 To add another backend, implement `MediaStorage` and register it behind a new
 `MEDIA_STORAGE` value. Speech generation and playback go through this interface.
@@ -119,7 +119,7 @@ To add another backend, implement `MediaStorage` and register it behind a new
 
 ## Streaming audio endpoint
 
-`GET /api/reader/[id]/speech/audio` serves narration audio bytes directly:
+`GET /api/v1/articles/[id]/speech/audio` serves narration audio bytes directly:
 
 - **Auth-gated** — same article-access rules as the speech POST route.
 - **Storage-backed** — serves from `storageKey` via `getMediaStorage().get()`.

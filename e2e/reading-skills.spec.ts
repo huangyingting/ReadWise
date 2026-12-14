@@ -158,9 +158,9 @@ test("teachers see the classroom reading-skills matrix and can export it", async
   );
   expect(overflow, "the matrix scrolls inside its card instead of widening the page").toBeLessThanOrEqual(1);
 
-  const exportLink = page.locator(`a[href="/api/classrooms/${classroom.id}/skills?format=csv"]`);
+  const exportLink = page.locator(`a[href="/api/v1/classrooms/${classroom.id}/skills/export"]`);
   await expect(exportLink).toHaveText("Export CSV");
-  const csv = await page.request.get(`/api/classrooms/${classroom.id}/skills?format=csv`);
+  const csv = await page.request.get(`/api/v1/classrooms/${classroom.id}/skills/export`);
   expect(csv.status()).toBe(200);
   expect(await csv.text()).toContain("CCRA.R.2 Main idea & summary");
 });

@@ -39,7 +39,7 @@ longer maintains a separate copy of the access decisions.
 `tests/search-sql-predicate.test.ts` covers SQL structure, PostgreSQL enum casts,
 and bound context values.
 
-Browse has an in-context `q` parameter on `/browse` and `/api/articles`. It uses the same portable article text predicates (`buildSearchTerms` + `articleTextWhere`) but stays within the Browse context: category tabs preserve the query, CEFR filters combine with it, and the Picks view filters candidates before personalized scoring. Browse search remains public-listable only.
+Browse has an in-context `q` parameter on `/browse` and `/api/v1/articles`. It uses the same portable article text predicates (`buildSearchTerms` + `articleTextWhere`) but stays within the Browse context: category tabs preserve the query, CEFR filters combine with it, and the Picks view filters candidates before personalized scoring. Browse search remains public-listable only.
 
 ## Search candidate contract
 

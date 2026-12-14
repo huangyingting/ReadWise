@@ -1,34 +1,32 @@
 /**
  * Unit tests for the admin crawl-run history UI wiring (#1153).
  *
- * The backend `GET /api/admin/sources/[key]/crawl-runs` (gated sources.manage)
+ * The backend `GET /api/v1/admin/sources/[key]/crawl-runs` (gated sources.manage)
  * existed for privacy-safe provider drift triage but had NO UI consumer — the
  * Sources page only showed the 3 most-recent runs inline per provider. This adds
  * an `AdminSourceCrawlHistory` client island (a "View history" trigger + Sheet)
  * wired into the Sources page, backed by pure helpers in
  * `src/lib/admin/sources/crawl-history-ui.ts`.
  *
- * Mirrors the source-string + mocked-`client-fetch` conventions of
- * tests/admin-series-reorder-ui.test.ts (no jsdom / real DOM). The pure helpers
- * + endpoint builder that feed getJson are asserted directly (and via a mock);
- * the island is verified by source-string. Backend behaviour stays covered by
- * the route tests.
+ * No jsdom / real DOM: the pure helpers and the contract URL are asserted
+ * directly; the island is verified by source-string. Backend behaviour stays
+ * covered by the route tests.
  */
 process.env.LOG_LEVEL = "error";
 
-import { before, beforeEach, mock, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve, join } from "node:path";
 
 import {
   CRAWL_HISTORY_UI_LIMIT,
-  crawlRunsEndpoint,
   distinctOutcomes,
   filterByOutcome,
   formatCrawlDuration,
   type CrawlRunHistoryRowView,
 } from "@/lib/admin/sources/crawl-history-ui";
+import { buildUrl, endpoints } from "@readwise/contracts";
 
 const WORKTREE = resolve(import.meta.dirname, "..");
 
@@ -55,46 +53,25 @@ function makeRun(overrides: Partial<CrawlRunHistoryRowView> = {}): CrawlRunHisto
   };
 }
 
-type GetCall = { url: string };
-let getCalls: GetCall[] = [];
-let getResponse: unknown;
-let clientFetch: typeof import("@/lib/client-fetch");
-
-before(async () => {
-  mock.module("@/lib/client-fetch", {
-    namedExports: {
-      getJson: async (url: string) => {
-        getCalls.push({ url });
-        return getResponse;
-      },
-    },
-  });
-  clientFetch = await import("@/lib/client-fetch");
-});
-
-beforeEach(() => {
-  getCalls = [];
-  getResponse = null;
-});
-
 // ---------------------------------------------------------------------------
-// crawlRunsEndpoint — exact strings + encoding
+// The crawl-runs URL — exact strings + encoding
 // ---------------------------------------------------------------------------
 
-test("crawlRunsEndpoint builds the exact route with the default UI limit", () => {
+function crawlRunsUrl(key: string, limit: number = CRAWL_HISTORY_UI_LIMIT): string {
+  return buildUrl(endpoints.adminListCrawlRuns, { params: { key }, query: { limit } });
+}
+
+test("the crawl-runs URL carries the default UI limit", () => {
   assert.equal(CRAWL_HISTORY_UI_LIMIT, 50);
-  assert.equal(crawlRunsEndpoint("reuters"), "/api/admin/sources/reuters/crawl-runs?limit=50");
+  assert.equal(crawlRunsUrl("reuters"), "/api/v1/admin/sources/reuters/crawl-runs?limit=50");
 });
 
-test("crawlRunsEndpoint honours an explicit limit", () => {
-  assert.equal(crawlRunsEndpoint("reuters", 10), "/api/admin/sources/reuters/crawl-runs?limit=10");
+test("the crawl-runs URL honours an explicit limit", () => {
+  assert.equal(crawlRunsUrl("reuters", 10), "/api/v1/admin/sources/reuters/crawl-runs?limit=10");
 });
 
-test("crawlRunsEndpoint URL-encodes a provider key that needs it", () => {
-  assert.equal(
-    crawlRunsEndpoint("acme news/eu"),
-    "/api/admin/sources/acme%20news%2Feu/crawl-runs?limit=50",
-  );
+test("the crawl-runs URL encodes a provider key that needs it", () => {
+  assert.equal(crawlRunsUrl("acme news/eu"), "/api/v1/admin/sources/acme%20news%2Feu/crawl-runs?limit=50");
 });
 
 // ---------------------------------------------------------------------------
@@ -143,28 +120,15 @@ test("formatCrawlDuration formats null, sub-second, and second durations", () =>
 });
 
 // ---------------------------------------------------------------------------
-// Mocked getJson — the island's fetch lands on crawlRunsEndpoint(providerKey)
-// ---------------------------------------------------------------------------
-
-test("getJson loads crawl runs from crawlRunsEndpoint(providerKey) with limit=50", async () => {
-  getResponse = { ok: true, providerKey: "reuters", runs: [makeRun()] };
-  const res = await clientFetch.getJson<{ runs: CrawlRunHistoryRowView[] }>(
-    crawlRunsEndpoint("reuters"),
-  );
-  assert.equal(getCalls[0]?.url, "/api/admin/sources/reuters/crawl-runs?limit=50");
-  assert.equal(res.runs.length, 1);
-});
-
-// ---------------------------------------------------------------------------
 // AdminSourceCrawlHistory island — primitives, states, wiring, token-driven
 // ---------------------------------------------------------------------------
 
 test("AdminSourceCrawlHistory is a read-only client island wired to the helpers", () => {
   const src = readSrc("src/components/admin/sources/AdminSourceCrawlHistory.tsx");
   assert.ok(src.includes('"use client"'), "must be a client component");
-  assert.ok(src.includes("getJson"), "loads via getJson");
+  assert.ok(src.includes("api.call(endpoints.adminListCrawlRuns"), "loads via the v1 client");
   assert.ok(!src.includes("useMutation"), "read-only — no mutation hook");
-  assert.ok(src.includes("crawlRunsEndpoint"), "builds the URL from the pure helper");
+  assert.ok(src.includes("CRAWL_HISTORY_UI_LIMIT"), "requests the UI history limit");
   assert.ok(src.includes("distinctOutcomes"), "derives filter options from the pure helper");
   assert.ok(src.includes("filterByOutcome"), "filters via the pure helper");
   assert.ok(src.includes("classifyAdminFetchError"), "classifies fetch errors");

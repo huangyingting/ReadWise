@@ -1,7 +1,7 @@
 ---
 type: "reference"
 status: "current"
-last_updated: "2026-11-19"
+last_updated: "2026-12-13"
 description: "Documents invitation-only and public account admission, password registration and recovery, encrypted GitHub Actions email queueing, explicit social-account linking, admin invitation operations, bootstrap, rate limits, and retention."
 ---
 
@@ -88,7 +88,7 @@ recovery is unavailable.
 
 ## Password recovery
 
-`POST /api/auth/password/forgot` always returns the same accepted response,
+`POST /api/v1/auth/password/forgot` always returns the same accepted response,
 whether or not a Password Credential exists. A real credential receives a
 single-use, one-hour reset link when email delivery is available.
 
@@ -142,18 +142,18 @@ arguments or output.
 
 | Endpoint | Access | Purpose |
 | --- | --- | --- |
-| `POST /api/auth/register` | Public | Invitation claim or public pending registration, depending on mode. |
-| `POST /api/auth/verify-email` | Public | Consume a public-registration verification token and create a Session. |
-| `POST /api/auth/password/login` | Public | Authenticate a Password Credential and create a Session. |
-| `POST /api/auth/password/forgot` | Public | Request a generic, anti-enumeration reset outcome. |
-| `POST /api/auth/password/reset` | Public | Consume a reset token and revoke existing Sessions. |
-| `POST /api/auth/invitation` | Public | Inspect a token through a masked, secret-free invitation view. |
-| `POST /api/account-mail/tick` | Worker bearer secret | Check configuration, atomically claim up to ten encrypted-outbox messages, or acknowledge a claimed message. |
-| `GET /api/account/auth-methods` | Session | List password presence and linked provider names. |
-| `PUT /api/account/auth-methods` | Session | Add or change the current User's Password Credential. |
-| `GET`, `POST /api/admin/invitations` | `members.manage` | List or create Account Invitations. |
-| `POST /api/admin/invitations/{id}/rotate` | `members.manage` | Invalidate the old token and issue a new one. |
-| `DELETE /api/admin/invitations/{id}` | `members.manage` | Revoke a pending invitation. |
+| `POST /api/v1/auth/register` | Public | Invitation claim or public pending registration, depending on mode. |
+| `POST /api/v1/auth/verify-email` | Public | Consume a public-registration verification token and create a Session. |
+| `POST /api/v1/auth/password/login` | Public | Authenticate a Password Credential and create a Session. |
+| `POST /api/v1/auth/password/forgot` | Public | Request a generic, anti-enumeration reset outcome. |
+| `POST /api/v1/auth/password/reset` | Public | Consume a reset token and revoke existing Sessions. |
+| `POST /api/v1/auth/invitation` | Public | Inspect a token through a masked, secret-free invitation view. |
+| `POST /api/v1/account-mail/tick` | Worker bearer secret | Check configuration, atomically claim up to ten encrypted-outbox messages, or acknowledge a claimed message. |
+| `GET /api/v1/account/auth-methods` | Session | List password presence and linked provider names. |
+| `PUT /api/v1/account/auth-methods` | Session | Add or change the current User's Password Credential. |
+| `GET`, `POST /api/v1/admin/invitations` | `members.manage` | List or create Account Invitations. |
+| `POST /api/v1/admin/invitations/{id}/rotate` | `members.manage` | Invalidate the old token and issue a new one. |
+| `DELETE /api/v1/admin/invitations/{id}` | `members.manage` | Revoke a pending invitation. |
 
 State-changing routes use the shared same-origin/CSRF guard. Public auth
 requests are rate-limited by both trusted-proxy-aware IP key and a SHA-256
@@ -165,7 +165,7 @@ normalized-email key where an email is available.
 | --- | --- |
 | `ACCOUNT_ADMISSION_MODE` | `invitation-only`; accepts `invitation-only` or `public`. |
 | `ACCOUNT_MAIL_WORKFLOW_ENABLED` | `false`; must be `true` before account mail is queued. |
-| `ACCOUNT_MAIL_WORKER_SECRET` | Shared bearer credential used only by the private sender workflow and `/api/account-mail/tick`. |
+| `ACCOUNT_MAIL_WORKER_SECRET` | Shared bearer credential used only by the private sender workflow and `/api/v1/account-mail/tick`. |
 | `ACCOUNT_ADMISSION_RETENTION_DAYS` | `90`; retention for terminal invitation records. |
 | `RATE_LIMIT_AUTH_REQUESTS` | `10` per shared rate-limit window by default. Also bounds classroom join-code attempts (per user, and failed attempts per IP). |
 | `APP_URL` | Preferred public origin for generated invitation, verification, and reset links. Falls back to `NEXT_PUBLIC_APP_URL`, `NEXTAUTH_URL`, then `NEXT_PUBLIC_SITE_URL`. |
@@ -205,7 +205,10 @@ one-time copy-link fallback for administrators.
 - deletes expired or terminal account-mail outbox records after clearing their
   encrypted payloads;
 - deletes terminal Account Invitations older than
-  `ACCOUNT_ADMISSION_RETENTION_DAYS`.
+  `ACCOUNT_ADMISSION_RETENTION_DAYS`;
+- deletes device sessions and device hand-off codes that expired more than
+  `ACCOUNT_ADMISSION_RETENTION_DAYS` ago (the `device-auth` area; see
+  [authentication](../platform/authentication.md#device-tokens-for-native-apps)).
 
 Production invokes the same shared maintenance policy daily through
 `POST /api/maintenance/retention`, authenticated by

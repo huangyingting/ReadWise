@@ -1,8 +1,9 @@
 "use client";
 
+import { endpoints } from "@readwise/contracts";
+import { api } from "@/lib/api-v1/web-client";
 import { useMemo, useState } from "react";
 import type { MembershipRole } from "@prisma/client";
-import { deleteJson, patchJson } from "@/lib/client-fetch";
 import { MEMBERSHIP_ROLES } from "@/lib/rbac";
 import { useAdminAction } from "@/hooks/useAdminAction";
 import ConfirmAction from "@/components/ConfirmAction";
@@ -83,10 +84,10 @@ export default function OrgMembersCard({
     if (!member || member.role === role) return;
     setNotice(null);
     await run(roleActionKey(memberId), async () => {
-      const data = await patchJson<{ ok: true; role: MembershipRole }>(
-        `/api/orgs/${encodeURIComponent(orgId)}/members/${encodeURIComponent(memberId)}`,
-        { role },
-      );
+      const data = await api.call(endpoints.updateOrgMemberRole, {
+        params: { id: orgId, memberId },
+        body: { role },
+      });
       setMembers((current) =>
         current.map((candidate) =>
           candidate.userId === memberId
@@ -105,9 +106,7 @@ export default function OrgMembersCard({
     if (!member) return;
     setNotice(null);
     await run(removeActionKey(memberId), async () => {
-      await deleteJson<{ ok: true }>(
-        `/api/orgs/${encodeURIComponent(orgId)}/members/${encodeURIComponent(memberId)}`,
-      );
+      await api.call(endpoints.removeOrgMember, { params: { id: orgId, memberId } });
       setMembers((current) =>
         current.filter((candidate) => candidate.userId !== memberId),
       );

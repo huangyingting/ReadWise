@@ -59,7 +59,7 @@ function eligibleSnapshot(source: SeededSource) {
 }
 
 async function mockTrustGet(page: Page, source: SeededSource): Promise<void> {
-  await page.route(`**/api/admin/discovery-sources/${source.id}/trust`, async (route) => {
+  await page.route(`**/api/v1/admin/discovery-sources/${source.id}/trust`, async (route) => {
     if (route.request().method() === "GET") {
       await route.fulfill({
         status: 200,
@@ -112,12 +112,19 @@ test("@high-risk admin source trust: evidence, eligibility gating + promote stat
 
   await test.step("an eligible source can be promoted with a required reason (mocked)", async () => {
     await mockTrustGet(page, source);
-    await page.route(`**/api/admin/discovery-sources/${source.id}/trust`, async (route) => {
+    await page.route(`**/api/v1/admin/discovery-sources/${source.id}/trust`, async (route) => {
       if (route.request().method() === "POST") {
         await route.fulfill({
           status: 200,
           contentType: "application/json",
-          body: JSON.stringify({ ok: true, action: "promote", changed: true, definitionVersion: 1, before: false, after: true }),
+          body: JSON.stringify({
+            ok: true,
+            action: "promote",
+            changed: true,
+            definitionVersion: 1,
+            before: { autoPublishTrusted: false, canRepublishPublicly: false, canFetchAuthenticated: false },
+            after: { autoPublishTrusted: true, canRepublishPublicly: false, canFetchAuthenticated: false },
+          }),
         });
         return;
       }
@@ -137,12 +144,12 @@ test("@high-risk admin source trust: evidence, eligibility gating + promote stat
 
   await test.step("a version-mismatch (409) prompts a refetch rather than a hard error", async () => {
     await mockTrustGet(page, source);
-    await page.route(`**/api/admin/discovery-sources/${source.id}/trust`, async (route) => {
+    await page.route(`**/api/v1/admin/discovery-sources/${source.id}/trust`, async (route) => {
       if (route.request().method() === "POST") {
         await route.fulfill({
           status: 409,
           contentType: "application/json",
-          body: JSON.stringify({ error: "Definition changed under you", reason: "version-mismatch" }),
+          body: JSON.stringify({ error: "Definition changed under you", code: "version-mismatch" }),
         });
         return;
       }

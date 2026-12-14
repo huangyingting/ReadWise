@@ -28,7 +28,7 @@ flowchart TD
 | Seed helpers | `src/lib/learning/placement.ts` | Client-safe seed-level validation and profile-to-seed mapping. |
 | Passage loader | `src/lib/learning/placement-passage.ts` | Selects a curated public-library passage and question DTO for a seed level. |
 | Attempt submission | `src/lib/learning/placement-attempt.ts` | Validates count relationships and public-passage eligibility, scores, upserts, and emits privacy-safe analytics. |
-| API | `src/app/api/placement/route.ts` | Adapts `GET` passage and `POST` attempt results to HTTP. |
+| API | `src/app/api/v1/placement/route.ts` | Adapts `GET` passage and `POST` attempt results to HTTP. |
 | UI card | `src/components/placement/ReadingPlacementCard.tsx` | Fetches passage, tracks answers/lookups, submits counts, supports skip. |
 | Welcome prompt | `src/app/(app)/welcome/page.tsx`, `WelcomePlacement.tsx` | One-time post-onboarding prompt when no placement result exists. |
 | Settings retake | `src/app/(app)/settings/RetakePlacement.tsx` | Retake affordance that upserts the same per-user result row. |
@@ -53,9 +53,9 @@ A2, B1, B2
 Attempt submission may recommend one band below or above the seed, clamped to
 `A1..C1`.
 
-## GET /api/placement
+## GET /api/v1/placement
 
-`GET /api/placement?seedLevel=A2|B1|B2` returns:
+`GET /api/v1/placement?seedLevel=A2|B1|B2` returns:
 
 - `{ available: false }` when no eligible public passage exists;
 - otherwise `{ available: true, passage }` with the passage article id, display
@@ -64,7 +64,7 @@ Attempt submission may recommend one band below or above the seed, clamped to
 The passage is rendered client-side for the learner. The GET route does not
 persist an attempt.
 
-## POST /api/placement
+## POST /api/v1/placement
 
 The POST route accepts only structured fields:
 

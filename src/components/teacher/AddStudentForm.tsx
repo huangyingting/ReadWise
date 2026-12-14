@@ -1,7 +1,8 @@
 "use client";
 
+import { endpoints } from "@readwise/contracts";
+import { api } from "@/lib/api-v1/web-client";
 import { useEffect, useMemo, useState } from "react";
-import { getJson, postJson } from "@/lib/client-fetch";
 import { Input } from "@/components/ui/Input";
 import { Field } from "@/components/ui/Field";
 import { Button } from "@/components/ui/Button";
@@ -39,13 +40,6 @@ function candidateMatches(candidate: StudentCandidate, query: string): boolean {
   return haystack.includes(query.toLowerCase());
 }
 
-function studentCandidatesUrl(classroomId: string, query: string): string {
-  const params = new URLSearchParams();
-  if (query) params.set("q", query);
-  const qs = params.toString();
-  return `/api/classrooms/${classroomId}/student-candidates${qs ? `?${qs}` : ""}`;
-}
-
 export default function AddStudentForm({
   classroomId,
   initialCandidates,
@@ -62,8 +56,9 @@ export default function AddStudentForm({
     setSearchError(null);
     runCandidateSearch({
       fetcher: (signal) =>
-        getJson<StudentCandidatesResponse>(
-          studentCandidatesUrl(classroomId, trimmedQuery),
+        api.call(
+          endpoints.searchStudentCandidates,
+          { params: { id: classroomId }, query: { q: trimmedQuery } },
           { signal },
         ),
       onResult: (data) => {
@@ -84,9 +79,9 @@ export default function AddStudentForm({
     e.preventDefault();
     if (!selected) return;
     await run(async () => {
-      await postJson(`/api/classrooms/${classroomId}/members`, {
-        userId: selected.id,
-        role: "Student",
+      await api.call(endpoints.addClassroomMember, {
+        params: { id: classroomId },
+        body: { userId: selected.id, role: "Student" },
       });
       setQuery("");
       setSelected(null);

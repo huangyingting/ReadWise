@@ -23,6 +23,7 @@ const CARD = {
   example: "The moment felt ephemeral.",
   contextSentence: null,
   articleId: null,
+  cloze: null,
 };
 
 const CARD2 = {
@@ -119,7 +120,7 @@ describe("useReviewSession hook behavior", () => {
         assert.equal(hook.appState.cards.length, 2);
       }
       assert.equal(hook.dueCount, 6);
-      assert.deepEqual(phases, ["/api/study/flashcards"]);
+      assert.deepEqual(phases, ["/api/v1/study/flashcards"]);
       assert.equal(starts, 1);
       assert.equal(ends, 1);
     } finally {
@@ -173,9 +174,9 @@ describe("useReviewSession hook behavior", () => {
       assert.equal(hook.appState.phase, "session");
       assert.equal(hook.dueCount, 1);
       assert.deepEqual(urls, [
-        "/api/study/flashcards",
-        "/api/study/cloze",
-        "/api/study/flashcards",
+        "/api/v1/study/flashcards",
+        "/api/v1/study/cloze",
+        "/api/v1/study/flashcards",
       ]);
     } finally {
       globalThis.fetch = originalFetch;
@@ -305,15 +306,15 @@ describe("useReviewSession hook behavior", () => {
       assert.equal(afterAdvanceCalls, 0);
       assert.deepEqual(announcements, []);
 
-      assert.equal(requests[1]?.url, "/api/study/flashcards/grade");
+      assert.equal(requests[1]?.url, `/api/v1/study/flashcards/${CARD.id}/grade`);
       assert.equal(requests[1]?.init?.method, "POST");
       assert.deepEqual(
         requests[1]?.init?.headers,
-        { "Content-Type": "application/json" },
+        { Accept: "application/json", "Content-Type": "application/json" },
       );
       assert.deepEqual(
         JSON.parse(String(requests[1]?.init?.body ?? "{}")),
-        { savedWordId: CARD.id, grade: "hard" },
+        { grade: "hard" },
       );
 
       gradeResponse.resolve(jsonResponse({ dueAt: null, dueCount: 5 }));
@@ -383,7 +384,7 @@ describe("useReviewSession hook behavior", () => {
       let afterFlipCalls = 0;
 
       globalThis.fetch = (async (input) => {
-        assert.equal(String(input), "/api/study/flashcards");
+        assert.equal(String(input), "/api/v1/study/flashcards");
         return jsonResponse({ cards: [CARD], dueCount: 1 });
       }) as typeof fetch;
 
@@ -399,13 +400,15 @@ describe("useReviewSession hook behavior", () => {
       assert.equal(hook.appState.phase, "session");
 
       announcements.length = 0;
+      // The deck fetch's own timeout timer is already cleared; count from here.
+      const handlesBeforeFlip = timers.handles.length;
       hook.flipCard();
       assert.deepEqual(announcements, ["Answer revealed"]);
       assert.equal(afterFlipCalls, 0);
-      assert.equal(timers.handles.length, 1);
+      assert.equal(timers.handles.length, handlesBeforeFlip + 1);
 
       runCleanups();
-      assert.equal(timers.handles[0]?.cleared, true);
+      assert.equal(timers.handles.at(-1)?.cleared, true);
       timers.runPending();
       assert.equal(afterFlipCalls, 0);
     } finally {
@@ -420,7 +423,7 @@ describe("useReviewSession hook behavior", () => {
       const announcements: string[] = [];
 
       globalThis.fetch = (async (input) => {
-        assert.equal(String(input), "/api/study/cloze");
+        assert.equal(String(input), "/api/v1/study/cloze");
         return jsonResponse({ items: [CARD] });
       }) as typeof fetch;
 

@@ -7,9 +7,11 @@
  * removed. The original article text is always available as "Original".
  */
 
+import { endpoints } from "@readwise/contracts";
+import { api } from "@/lib/api-v1/web-client";
 import { useState, type SubmitEvent } from "react";
 import { useRouter } from "next/navigation";
-import { clientErrorMessage, deleteJson, postJson, putJson } from "@/lib/client-fetch";
+import { clientErrorMessage } from "@/lib/client-fetch";
 import {
   ARTICLE_LEVEL_KEYS,
   readingLevelLabel,
@@ -50,7 +52,7 @@ function LevelRow({
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
-  const url = `/api/admin/articles/${encodeURIComponent(articleId)}/levels/${levelKey}`;
+  const params = { id: articleId, level: levelKey };
   const label = readingLevelLabel(levelKey);
 
   async function save(event: SubmitEvent<HTMLFormElement>) {
@@ -58,7 +60,7 @@ function LevelRow({
     setPending("save");
     setError(null);
     try {
-      await putJson(url, { title, text });
+      await api.call(endpoints.adminSaveArticleLevel, { params, body: { title, text } });
       setEditing(false);
       setMessage("Saved.");
       router.refresh();
@@ -73,7 +75,7 @@ function LevelRow({
     setPending("generate");
     setError(null);
     try {
-      await postJson(`${url}/generate`, { replace: Boolean(level) });
+      await api.call(endpoints.adminGenerateArticleLevel, { params, body: { replace: Boolean(level) } });
       setMessage("Generation queued — refresh in a minute.");
     } catch (err) {
       setError(clientErrorMessage(err, "Couldn’t queue generation."));
@@ -135,7 +137,7 @@ function LevelRow({
                 onConfirm={async () => {
                   setDeleting(true);
                   try {
-                    await deleteJson(url);
+                    await api.call(endpoints.adminDeleteArticleLevel, { params });
                     router.refresh();
                   } catch (err) {
                     setError(clientErrorMessage(err, "Couldn’t delete the level."));

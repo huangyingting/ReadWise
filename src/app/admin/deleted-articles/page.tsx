@@ -17,7 +17,7 @@ type SearchParams = {
  * Admin deleted-identity recovery page (#1104, Phase 3.5, AC2). Gates on
  * `sources.manage` server-side (repo convention), then hands the initial filter
  * state to the {@link DeletedArticleQueue} client island which fetches the
- * sanitized queue from `/api/admin/deleted-articles` and drives explicit,
+ * sanitized queue from `/api/v1/admin/deleted-articles` and drives explicit,
  * audited recovery. The client island additionally renders an explicit
  * unauthorized view if the API later returns 401/403 (defence-in-depth for
  * mid-session revocation). Recovery re-admits a deleted identity for

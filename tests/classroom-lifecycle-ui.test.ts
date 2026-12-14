@@ -6,10 +6,12 @@
  */
 process.env.LOG_LEVEL = "error";
 
-import { before, beforeEach, mock, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve, join } from "node:path";
+
+import { buildUrl, endpoints } from "@readwise/contracts";
 
 const WORKTREE = resolve(import.meta.dirname, "..");
 
@@ -17,62 +19,11 @@ function readSrc(relPath: string): string {
   return readFileSync(join(WORKTREE, relPath), "utf8");
 }
 
-type PatchCall = { url: string; body: unknown };
-type DeleteCall = { url: string };
-type GetCall = { url: string };
-
-let patchCalls: PatchCall[] = [];
-let deleteCalls: DeleteCall[] = [];
-let getCalls: GetCall[] = [];
-let clientFetch: typeof import("@/lib/client-fetch");
-
-before(async () => {
-  mock.module("@/lib/client-fetch", {
-    namedExports: {
-      getJson: async (url: string) => {
-        getCalls.push({ url });
-        return { classrooms: [] };
-      },
-      patchJson: async (url: string, body: unknown) => {
-        patchCalls.push({ url, body });
-        return { ok: true, classroom: { id: "class-1", name: "Class 1", archivedAt: null } };
-      },
-      deleteJson: async (url: string) => {
-        deleteCalls.push({ url });
-        return { ok: true };
-      },
-      ApiResponseError: class ApiResponseError extends Error {
-        readonly status: number;
-        constructor(status: number, message: string) {
-          super(message);
-          this.status = status;
-        }
-      },
-    },
-  });
-  clientFetch = await import("@/lib/client-fetch");
-});
-
-beforeEach(() => {
-  patchCalls = [];
-  deleteCalls = [];
-  getCalls = [];
-});
-
-test("client-fetch calls match classroom lifecycle endpoints and bodies", async () => {
-  await clientFetch.patchJson("/api/classrooms/class-1", { name: "Renamed" });
-  await clientFetch.patchJson("/api/classrooms/class-1", { archived: true });
-  await clientFetch.patchJson("/api/classrooms/class-1", { archived: false });
-  await clientFetch.deleteJson("/api/classrooms/class-1");
-  await clientFetch.getJson("/api/classrooms?archived=true");
-
-  assert.deepEqual(patchCalls, [
-    { url: "/api/classrooms/class-1", body: { name: "Renamed" } },
-    { url: "/api/classrooms/class-1", body: { archived: true } },
-    { url: "/api/classrooms/class-1", body: { archived: false } },
-  ]);
-  assert.deepEqual(deleteCalls, [{ url: "/api/classrooms/class-1" }]);
-  assert.deepEqual(getCalls, [{ url: "/api/classrooms?archived=true" }]);
+test("lifecycle endpoints map to the v1 classroom routes", () => {
+  assert.equal(buildUrl(endpoints.updateClassroom, { params: { id: "class-1" } }), "/api/v1/classrooms/class-1");
+  assert.equal(endpoints.updateClassroom.method, "PATCH");
+  assert.equal(endpoints.deleteClassroom.method, "DELETE");
+  assert.equal(buildUrl(endpoints.listClassrooms, { query: { archived: "true" } }), "/api/v1/classrooms?archived=true");
 });
 
 test("ClassroomSettingsCard wires rename, archive, unarchive, delete, and 409 copy", () => {
@@ -86,10 +37,10 @@ test("ClassroomSettingsCard wires rename, archive, unarchive, delete, and 409 co
   assert.ok(src.includes("<Button"), "uses Button primitive");
   assert.ok(src.includes("ConfirmAction"), "uses existing confirm primitive");
   assert.ok(src.includes("<PanelError"), "uses shared error primitive");
-  assert.ok(src.includes("patchJson<ClassroomLifecycleResponse>"), "uses PATCH helper");
+  assert.ok(src.includes("endpoints.updateClassroom"), "uses the update endpoint");
   assert.ok(src.includes("name: trimmedName"), "renames via { name } body");
-  assert.ok(src.includes("archived,"), "archives/unarchives via { archived } body");
-  assert.ok(src.includes("deleteJson<{ ok: true }>"), "deletes via DELETE helper");
+  assert.ok(src.includes("body: { archived }"), "archives/unarchives via { archived } body");
+  assert.ok(src.includes("endpoints.deleteClassroom"), "deletes via the delete endpoint");
   assert.ok(src.includes("EMPTY_CLASSROOM_DELETE_MESSAGE"), "maps 409 delete conflicts");
   assert.ok(src.includes("Classroom isn't empty — remove students and assignments first."), "has clear 409 copy");
   assert.ok(src.includes("router.refresh()"), "refreshes after lifecycle success");
@@ -100,14 +51,14 @@ test("ArchivedClassroomsSection fetches archived classrooms with states and unar
   const src = readSrc("src/components/teacher/ArchivedClassroomsSection.tsx");
 
   assert.ok(src.includes('"use client"'), "is a client island");
-  assert.ok(src.includes('"/api/classrooms?archived=true"'), "fetches archived query");
+  assert.ok(src.includes('endpoints.listClassrooms, { query: { archived: "true" } }'), "fetches archived query");
   assert.ok(src.includes("loadArchivedClassrooms"), "has retryable loader");
   assert.ok(src.includes("<PanelLoading"), "uses shared loading primitive");
   assert.ok(src.includes("<PanelEmpty"), "uses shared empty primitive");
   assert.ok(src.includes("<PanelError"), "uses shared error primitive");
   assert.ok(src.includes("<Button"), "uses Button primitive for retry/unarchive");
   assert.ok(src.includes("Retry"), "offers retry on load failure");
-  assert.ok(src.includes("patchJson(classroomEndpoint(classroomId), { archived: false })"), "unarchives via PATCH body");
+  assert.ok(src.includes("body: { archived: false }"), "unarchives via PATCH body");
   assert.ok(src.includes("router.refresh()"), "refreshes after unarchive");
 });
 

@@ -33,7 +33,7 @@ beforeEach(() => {
 });
 
 async function postReviewCard(id = "h-1"): Promise<Response> {
-  const { POST } = (await import("@/app/api/highlights/[id]/review-card/route")) as {
+  const { POST } = (await import("@/app/api/v1/highlights/[id]/review-card/route")) as {
     POST: RouteHandler;
   };
   return POST(new Request(`http://test/api/highlights/${id}/review-card`, { method: "POST" }), withParams({ id }));

@@ -149,11 +149,10 @@ test("AdminSeriesRowActions source includes activate/archive/delete operations",
   assert.ok(src.includes("useMutation"), "RowActions must use useMutation hook");
 });
 
-test("AdminSeriesRowActions source uses patchJson and deleteJson", () => {
+test("AdminSeriesRowActions source updates and deletes through the v1 series endpoints", () => {
   const src = readSrc("src/components/AdminSeriesRowActions.tsx");
-  assert.ok(src.includes("patchJson"), "RowActions must use patchJson for updates");
-  assert.ok(src.includes("deleteJson"), "RowActions must use deleteJson for deletion");
-  assert.ok(src.includes("/api/admin/series/"), "RowActions must target correct API path");
+  assert.ok(src.includes("endpoints.adminUpdateSeries"), "RowActions must use the update endpoint");
+  assert.ok(src.includes("endpoints.adminDeleteSeries"), "RowActions must use the delete endpoint");
 });
 
 // ---------------------------------------------------------------------------
@@ -175,12 +174,11 @@ test("slugify converts title to URL-safe slug", () => {
   assert.equal(slugify(""), "");
 });
 
-test("AdminSeriesCreate source uses the shared series sheet and postJson", () => {
+test("AdminSeriesCreate source uses the shared series sheet and the create endpoint", () => {
   const src = readSrc("src/components/AdminSeriesCreate.tsx");
   assert.ok(src.includes('<SeriesFormSheet\n        mode="create"'), "Create component must use the create-mode form sheet");
-  assert.ok(src.includes("postJson"), "Create component must use postJson");
+  assert.ok(src.includes("endpoints.adminCreateSeries"), "Create component must use the create endpoint");
   assert.ok(src.includes("useMutation"), "Create component must use useMutation");
-  assert.ok(src.includes("/api/admin/series"), "Create component must target correct API path");
 });
 
 test("SeriesFormSheet renders in a Sheet and auto-slugs titles in create mode", () => {

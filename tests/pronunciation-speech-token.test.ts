@@ -70,7 +70,7 @@ beforeEach(() => {
 describe("GET /api/speech/token", () => {
   test("returns configured:false when Speech unconfigured", async () => {
     speechConfigured = false;
-    const { GET } = (await import("@/app/api/speech/token/route")) as {
+    const { GET } = (await import("@/app/api/v1/speech/token/route")) as {
       GET: RouteHandler;
     };
     const res = await GET(new Request("http://test/api/speech/token"));
@@ -81,7 +81,7 @@ describe("GET /api/speech/token", () => {
   });
 
   test("returns {configured:true, token, region} on success", async () => {
-    const { GET } = (await import("@/app/api/speech/token/route")) as {
+    const { GET } = (await import("@/app/api/v1/speech/token/route")) as {
       GET: RouteHandler;
     };
     const res = await GET(new Request("http://test/api/speech/token"));
@@ -93,33 +93,31 @@ describe("GET /api/speech/token", () => {
     assert.ok(!("key" in body), "AZURE_SPEECH_KEY must never be sent");
   });
 
-  test("returns 502 with {configured:true, error} when issueToken call fails (non-2xx)", async () => {
+  test("returns 502 with an error when issueToken call fails (non-2xx)", async () => {
     mockFetchStatus = 401;
-    const { GET } = (await import("@/app/api/speech/token/route")) as {
+    const { GET } = (await import("@/app/api/v1/speech/token/route")) as {
       GET: RouteHandler;
     };
     const res = await GET(new Request("http://test/api/speech/token"));
     assert.equal(res.status, 502);
     const body = await res.json();
-    assert.equal(body.configured, true);
-    assert.ok("error" in body);
+    assert.equal(body.error, "Speech service unavailable");
   });
 
   test("returns 502 when fetch throws (network error)", async () => {
     mockFetchShouldThrow = true;
-    const { GET } = (await import("@/app/api/speech/token/route")) as {
+    const { GET } = (await import("@/app/api/v1/speech/token/route")) as {
       GET: RouteHandler;
     };
     const res = await GET(new Request("http://test/api/speech/token"));
     assert.equal(res.status, 502);
     const body = await res.json();
-    assert.equal(body.configured, true);
-    assert.ok("error" in body);
+    assert.equal(body.error, "Speech service unavailable");
   });
 
   test("returns 401 when unauthenticated", async () => {
     authState = "unauth";
-    const { GET } = (await import("@/app/api/speech/token/route")) as {
+    const { GET } = (await import("@/app/api/v1/speech/token/route")) as {
       GET: RouteHandler;
     };
     const res = await GET(new Request("http://test/api/speech/token"));

@@ -1,5 +1,7 @@
 "use client";
 
+import { endpoints } from "@readwise/contracts";
+import { api } from "@/lib/api-v1/web-client";
 import { FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { LogIn } from "lucide-react";
@@ -7,7 +9,6 @@ import { Field, Input, Stack } from "@/components/ui";
 import { Notice } from "@/components/ui/Notice";
 import { AuthSubmitButton, EmailField } from "@/components/auth/AuthFormParts";
 import { useMutation } from "@/hooks/useMutation";
-import { postJson } from "@/lib/client-fetch";
 
 export default function PasswordSignInForm({
   callbackUrl,
@@ -22,9 +23,8 @@ export default function PasswordSignInForm({
     const form = new FormData(event.currentTarget);
     await run(
       () =>
-        postJson("/api/auth/password/login", {
-          email: String(form.get("email") ?? ""),
-          password: String(form.get("password") ?? ""),
+        api.call(endpoints.signInWithPassword, {
+          body: { email: String(form.get("email") ?? ""), password: String(form.get("password") ?? "") },
         }),
       {
         onSuccess: () => {

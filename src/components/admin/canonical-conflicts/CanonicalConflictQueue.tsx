@@ -1,5 +1,6 @@
 "use client";
 
+import { endpoints } from "@readwise/contracts";
 import { useCallback, useState } from "react";
 
 import { Badge, EmptyState } from "@/components/ui";
@@ -56,7 +57,7 @@ function buildQuery(f: Filters): string {
 
 /**
  * Canonical conflict queue (#1104, AC1). Client island that fetches the sanitized
- * OPEN / RESOLVED / DISMISSED conflict queue from `/api/admin/canonical-conflicts`,
+ * OPEN / RESOLVED / DISMISSED conflict queue from `/api/v1/admin/canonical-conflicts`,
  * filters + paginates it, and opens a detail drawer where an operator selects the
  * surviving public Article and resolves the conflict (required audit reason +
  * explicit confirm). Renders every required state: loading, empty, unauthorized
@@ -71,7 +72,7 @@ export default function CanonicalConflictQueue({
   initialLimit,
 }: CanonicalConflictQueueProps) {
   const { filters, data, load, applyFilters, goToOffset } = useAdminQueue<Filters, CanonicalConflictPage>({
-    endpoint: "/api/admin/canonical-conflicts",
+    endpoint: endpoints.adminListConflicts,
     initialFilters: {
       status: initialStatus,
       providerKey: initialProviderKey,

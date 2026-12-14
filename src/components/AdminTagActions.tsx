@@ -1,8 +1,9 @@
 "use client";
 
+import { endpoints } from "@readwise/contracts";
+import { api } from "@/lib/api-v1/web-client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { deleteJson, getJson, patchJson, postJson } from "@/lib/client-fetch";
 import ConfirmAction from "@/components/ConfirmAction";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
@@ -65,8 +66,8 @@ export default function AdminTagActions({
     if (!tagOptions) {
       setLoadingTags(true);
       try {
-        const data = await getJson<TagOption[]>("/api/admin/tags");
-        const others = data.filter((t) => t.id !== tagId);
+        const { tags } = await api.call(endpoints.adminListTags, {});
+        const others = tags.filter((t) => t.id !== tagId);
         setTagOptions(others);
         setMergeTargetId(others[0]?.id ?? "");
       } catch {
@@ -79,7 +80,7 @@ export default function AdminTagActions({
 
   async function runRename() {
     await runTagAction(
-      () => patchJson(`/api/admin/tags/${tagId}`, { name: newName }),
+      () => api.call(endpoints.adminRenameTag, { params: { id: tagId }, body: { name: newName } }),
       "Rename failed",
       () => setOpenPanel(null),
     );
@@ -88,7 +89,7 @@ export default function AdminTagActions({
   async function runMerge() {
     if (!mergeTargetId) return;
     await runTagAction(
-      () => postJson(`/api/admin/tags/${tagId}/merge`, { targetId: mergeTargetId }),
+      () => api.call(endpoints.adminMergeTag, { params: { id: tagId }, body: { targetId: mergeTargetId } }),
       "Merge failed",
       () => setOpenPanel(null),
     );
@@ -96,7 +97,7 @@ export default function AdminTagActions({
 
   async function runDelete() {
     await runTagAction(
-      () => deleteJson(`/api/admin/tags/${tagId}`),
+      () => api.call(endpoints.adminDeleteTag, { params: { id: tagId } }),
       "Delete failed",
     );
   }

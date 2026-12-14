@@ -41,7 +41,7 @@ import {
   type SourceTrustSnapshot,
   type SourceTrustWarning,
 } from "@/lib/scraper/incremental/source-trust-ui";
-import { ApiResponseError } from "@/lib/client-fetch";
+import { ApiError } from "@readwise/contracts";
 import type {
   SourceTrustBlocker as BackendBlocker,
   SourceTrustWarning as BackendWarning,
@@ -222,9 +222,7 @@ test("trustMutationErrorFrom classifies version-mismatch, busy, ineligible, stal
 });
 
 test("classifyTrustMutationError preserves controlled API errors and hides arbitrary prose", () => {
-  const apiError = Object.assign(new ApiResponseError(409, "Refresh this source."), {
-    cause: { reason: "version-mismatch" },
-  });
+  const apiError = new ApiError(409, "Refresh this source.", undefined, { code: "version-mismatch" });
   assert.deepEqual(classifyTrustMutationError(apiError), {
     kind: "versionMismatch",
     message: "Refresh this source.",
@@ -244,9 +242,8 @@ test("classifyTrustMutationError preserves controlled API errors and hides arbit
 
 test("SourceTrustPanel posts to the trust endpoint with action + definitionVersion + reason", () => {
   const src = readSrc("src/components/admin/SourceTrustPanel.tsx");
-  assert.ok(src.includes("/trust`"));
-  assert.ok(src.includes("getJson"));
-  assert.ok(src.includes("postJson"));
+  assert.ok(src.includes("endpoints.adminGetSourceTrust"));
+  assert.ok(src.includes("endpoints.adminChangeSourceTrust"));
   assert.ok(src.includes("definitionVersion"));
   assert.ok(src.includes("reason"));
   // Promote gated on eligibility; blockers + warnings surfaced.

@@ -15,7 +15,16 @@ let authState: AuthState = "ok";
 let articleReadable = true;
 let aiConfigured = true;
 let articleExists = true;
-let saveResult: unknown = { ok: true, level: { levelKey: "B1", wordCount: 120, lexileApprox: 840 } };
+const SAVED_LEVEL = {
+  levelKey: "B1",
+  title: "T",
+  wordCount: 120,
+  lexileApprox: 840,
+  cefrLevel: "B1",
+  source: "manual",
+  updatedAt: new Date("2026-01-01T00:00:00.000Z"),
+};
+let saveResult: unknown = { ok: true, level: SAVED_LEVEL };
 let deleted = true;
 let calls: Array<{ fn: string; args: unknown[] }> = [];
 let audits: Array<Record<string, unknown>> = [];
@@ -111,7 +120,7 @@ beforeEach(() => {
   articleReadable = true;
   aiConfigured = true;
   articleExists = true;
-  saveResult = { ok: true, level: { levelKey: "B1", wordCount: 120, lexileApprox: 840 } };
+  saveResult = { ok: true, level: SAVED_LEVEL };
   deleted = true;
   calls = [];
   audits = [];
@@ -120,14 +129,14 @@ beforeEach(() => {
 
 async function routes() {
   return {
-    level: (await import("@/app/api/admin/articles/[id]/levels/[level]/route")) as { PUT: RouteHandler; DELETE: RouteHandler },
-    generate: (await import("@/app/api/admin/articles/[id]/levels/[level]/generate/route")) as { POST: RouteHandler },
-    levels: (await import("@/app/api/reader/[id]/levels/route")) as { GET: RouteHandler },
-    quiz: (await import("@/app/api/reader/[id]/quiz/route")) as { POST: RouteHandler },
+    level: (await import("@/app/api/v1/admin/articles/[id]/levels/[level]/route")) as { PUT: RouteHandler; DELETE: RouteHandler },
+    generate: (await import("@/app/api/v1/admin/articles/[id]/levels/[level]/generate/route")) as { POST: RouteHandler },
+    levels: (await import("@/app/api/v1/articles/[id]/levels/route")) as { GET: RouteHandler },
+    quiz: (await import("@/app/api/v1/articles/[id]/quiz/route")) as { POST: RouteHandler },
   };
 }
 
-const LEVEL = "http://test/api/admin/articles/a1/levels/B1";
+const LEVEL = "http://test/api/v1/admin/articles/a1/levels/B1";
 const b1 = withParams({ id: "a1", level: "B1" });
 
 test("admin level routes require content moderation", async () => {

@@ -29,7 +29,7 @@ flowchart TD
 | Data | `TextSet`, `TextSetItem`, `Assignment.textSetId` (Prisma) | Set metadata and visibility; ordered items with guiding notes; unit link on assignments. |
 | Domain | `src/lib/classroom/text-sets.ts` | Authorization, list/detail, create/update/delete/duplicate, assign, unit rollups, org-scoped article search, assignable classrooms. |
 | API glue | `src/lib/classroom/text-set-schemas.ts`, `src/lib/classroom/text-set-audit.ts` | Body schemas, failure → status mapping, request-scoped audit rows. |
-| API | `/api/text-sets`, `/api/text-sets/[id]`, `/[id]/duplicate`, `/[id]/assign`, `/api/text-sets/article-options` | See below. |
+| API | `/api/v1/text-sets`, `/api/v1/text-sets/[id]`, `/[id]/duplicate`, `/[id]/assign`, `/api/v1/text-sets/article-options` | See below. |
 | Teacher UI | `/teacher/text-sets` (Created by me / Shared at my organization), `/teacher/text-sets/new`, `/teacher/text-sets/[id]`; `TextSetEditor`, `TextSetActions` | Author, reorder, share, duplicate, delete, assign. |
 | Classroom UI | `TextSetUnitsCard` on `/teacher/classrooms/[id]` | Unit-level progress. |
 | Student UI | `groupAssignmentsByTextSet` in `src/lib/classroom/student-reads.ts`, `/assignments` | Readings grouped as a unit with the essential question and "N of M done". |
@@ -71,14 +71,14 @@ assignments (the unit link is cleared).
 
 | Method + path | Body / query | Result |
 | --- | --- | --- |
-| `GET /api/text-sets` | — | `{ mine, shared }` summaries |
-| `POST /api/text-sets` | `{ organizationId, title, essentialQuestion, description, educatorNotes, visibility: "PRIVATE"\|"ORG", items: [{ articleId, guidingNote }] }` | 201 `{ id }` |
-| `GET /api/text-sets/[id]` | — | `{ textSet }` (with `canEdit`) or 404 |
-| `PATCH /api/text-sets/[id]` | same fields as create, without `organizationId` | replaces fields and ordered items |
-| `DELETE /api/text-sets/[id]` | — | `{ ok }` |
-| `POST /api/text-sets/[id]/duplicate` | — | 201 `{ id }` |
-| `POST /api/text-sets/[id]/assign` | `{ classroomIds: string[], dueDate? }` | `{ classrooms: [{ classroomId, created, failed }] }` |
-| `GET /api/text-sets/article-options` | `?organizationId=&q=` | `{ articles }` (teachers of that org only) |
+| `GET /api/v1/text-sets` | — | `{ mine, shared }` summaries |
+| `POST /api/v1/text-sets` | `{ organizationId, title, essentialQuestion, description, educatorNotes, visibility: "PRIVATE"\|"ORG", items: [{ articleId, guidingNote }] }` | 201 `{ id }` |
+| `GET /api/v1/text-sets/[id]` | — | `{ textSet }` (with `canEdit`) or 404 |
+| `PATCH /api/v1/text-sets/[id]` | same fields as create, without `organizationId` | replaces fields and ordered items |
+| `DELETE /api/v1/text-sets/[id]` | — | `{ ok }` |
+| `POST /api/v1/text-sets/[id]/duplicate` | — | 201 `{ id }` |
+| `POST /api/v1/text-sets/[id]/assign` | `{ classroomIds: string[], dueDate? }` | `{ classrooms: [{ classroomId, created, failed }] }` |
+| `GET /api/v1/text-sets/article-options` | `?organizationId=&q=` | `{ articles }` (teachers of that org only) |
 
 Failures: 400 (`empty_items`, `invalid_articles`, `invalid_classrooms`, body
 validation), 403 (`forbidden`), 404 (`not_found`).

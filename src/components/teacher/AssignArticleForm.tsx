@@ -1,15 +1,16 @@
 "use client";
 
+import { endpoints } from "@readwise/contracts";
+import { api } from "@/lib/api-v1/web-client";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Check } from "lucide-react";
-import { getJson, postJson } from "@/lib/client-fetch";
 import { Badge, Button, Field, Input, Select, Textarea } from "@/components/ui";
 import { useMutation } from "@/hooks/useMutation";
 import { useFilteredFetch } from "@/hooks/useFilteredFetch";
 import AssignmentAudienceSelector from "./AssignmentAudienceSelector";
 import { TeacherFormShell } from "./TeacherFormShell";
 import ReadingLevelLockField, { STUDENT_CHOICE } from "./ReadingLevelLockField";
-import type { ReadingLevelKey } from "@/lib/article-levels/levels";
+import { isReadingLevelKey, type ReadingLevelKey } from "@/lib/article-levels/levels";
 
 type ArticleOption = {
   id: string;
@@ -28,11 +29,6 @@ interface AssignArticleFormProps {
 
 type ArticleOptionsResponse = {
   articles: ArticleOption[];
-};
-
-type BulkAssignmentResponse = {
-  created: unknown[];
-  failed: { articleId: string; reason: string }[];
 };
 
 const ARTICLE_QUERY_MAX_LENGTH = 100;
@@ -59,13 +55,6 @@ function articleMatches(article: ArticleOption, query: string): boolean {
   return haystack.includes(query.toLowerCase());
 }
 
-function articleOptionsUrl(classroomId: string, query: string): string {
-  const params = new URLSearchParams();
-  if (query) params.set("q", query);
-  const qs = params.toString();
-  return `/api/classrooms/${classroomId}/article-options${qs ? `?${qs}` : ""}`;
-}
-
 function buildAssignmentPayload(
   articleId: string,
   dueDate: string,
@@ -88,7 +77,7 @@ function buildAssignmentPayload(
       ? new Date(publishAt).toISOString()
       : undefined,
     studentIds,
-    lockedLevelKey: lockedLevelKey || undefined,
+    lockedLevelKey: isReadingLevelKey(lockedLevelKey) ? lockedLevelKey : undefined,
   };
 }
 
@@ -119,8 +108,9 @@ export default function AssignArticleForm({
     setSearchError(null);
     runArticleSearch({
       fetcher: (signal) =>
-        getJson<ArticleOptionsResponse>(
-          articleOptionsUrl(classroomId, trimmedQuery),
+        api.call(
+          endpoints.searchClassroomArticles,
+          { params: { id: classroomId }, query: { q: trimmedQuery } },
           { signal },
         ),
       onResult: (data) => {
@@ -144,10 +134,9 @@ export default function AssignArticleForm({
     setLevelOptions([]);
     if (!singleArticleId) return;
     const controller = new AbortController();
-    getJson<{ levels: ReadingLevelKey[] }>(`/api/reader/${encodeURIComponent(singleArticleId)}/levels`, {
-      signal: controller.signal,
-    })
-      .then((data) => setLevelOptions(data.levels))
+    api
+      .call(endpoints.getArticleLevels, { params: { id: singleArticleId } }, { signal: controller.signal })
+      .then((data: { levels: ReadingLevelKey[] }) => setLevelOptions(data.levels))
       .catch(() => setLevelOptions([]));
     return () => controller.abort();
   }, [singleArticleId]);
@@ -196,9 +185,9 @@ export default function AssignArticleForm({
       if (selected.length === 1) {
         const studentIds =
           audience === "students" && targetIds.length > 0 ? targetIds : undefined;
-        await postJson(
-          `/api/classrooms/${classroomId}/assignments`,
-          buildAssignmentPayload(
+        await api.call(endpoints.createAssignment, {
+          params: { id: classroomId },
+          body: buildAssignmentPayload(
             selected[0].id,
             form.dueDate,
             form.instructions,
@@ -209,11 +198,11 @@ export default function AssignArticleForm({
             studentIds,
             lockedLevelKey,
           ),
-        );
+        });
       } else {
-        const result = await postJson<BulkAssignmentResponse>(
-          `/api/classrooms/${classroomId}/assignments/bulk`,
-          {
+        const result = await api.call(endpoints.bulkCreateAssignments, {
+          params: { id: classroomId },
+          body: {
             articleIds: selected.map((article) => article.id),
             points: form.points ? Number(form.points) : undefined,
             dueDate: form.dueDate || undefined,
@@ -224,7 +213,7 @@ export default function AssignArticleForm({
               : undefined,
             studentIds: audience === "students" && targetIds.length > 0 ? targetIds : undefined,
           },
-        );
+        });
         if (result.failed.length > 0) {
           const failedArticleIds = new Set(
             result.failed.map((failure) => failure.articleId),

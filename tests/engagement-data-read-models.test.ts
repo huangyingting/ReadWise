@@ -30,6 +30,7 @@ let savedWordFindManyCalls: unknown[] = [];
 let savedWordCountCalls: unknown[] = [];
 let savedWordUpserts: unknown[] = [];
 let savedWordDeleteCalls: unknown[] = [];
+let savedWordFindUniqueCalls: unknown[] = [];
 let articleFindManyCalls: unknown[] = [];
 let articleRows: Array<{ id: string; title: string }> = [];
 
@@ -149,6 +150,10 @@ before(() => {
           deleteMany: async (args: unknown) => {
             savedWordDeleteCalls.push(args);
             return { count: 1 };
+          },
+          findUnique: async (args: { where: { userId_word: { word: string } } }) => {
+            savedWordFindUniqueCalls.push(args);
+            return savedWordsRows.find((row) => row.word === args.where.userId_word.word) ?? null;
           },
         },
         article: {
@@ -296,7 +301,18 @@ test("saved-word repository builds query shapes and handles no-op deletes safely
   const countWhere = (savedWordCountCalls[0] as { where: Record<string, unknown> }).where;
   assert.equal(countWhere.userId, "user-1");
   assert.equal(countWhere.articleId, "article-1");
-  assert.ok(Array.isArray(countWhere.OR), "due/search filters should contribute OR predicates");
+  assert.deepEqual(
+    (countWhere.AND as Array<{ OR?: unknown[] }>).map((condition) => condition.OR?.length),
+    [2, 2],
+    "search and due filters are both applied",
+  );
+
+  savedWordCountCalls.length = 0;
+  await getFilteredSavedWords("user-1", { filter: "new" });
+  assert.deepEqual((savedWordCountCalls[0] as { where: unknown }).where, { userId: "user-1", AND: [{ dueAt: null }] });
+  savedWordCountCalls.length = 0;
+  await getFilteredSavedWords("user-1");
+  assert.deepEqual((savedWordCountCalls[0] as { where: unknown }).where, { userId: "user-1" });
 
   await saveWord("user-1", {
     word: "  Durable  ",
@@ -324,6 +340,19 @@ test("saved-word repository builds query shapes and handles no-op deletes safely
     "article-1": "Accessible title",
   });
   assert.equal(articleFindManyCalls.length, 1);
+});
+
+test("getSavedWordByWord trims the word and skips blank input", async () => {
+  const { getSavedWordByWord } = await import("@/lib/lexical/saved-words");
+  savedWordFindUniqueCalls = [];
+  savedWordsRows = [
+    { id: "word-1", word: "reef", explanation: null, example: null, contextSentence: null, articleId: null, createdAt: now, dueAt: null },
+  ];
+  assert.equal((await getSavedWordByWord("user-1", "  reef "))?.id, "word-1");
+  assert.deepEqual((savedWordFindUniqueCalls[0] as { where: unknown }).where, { userId_word: { userId: "user-1", word: "reef" } });
+  assert.equal(await getSavedWordByWord("user-1", "tide"), null);
+  assert.equal(await getSavedWordByWord("user-1", "   "), null);
+  assert.equal(savedWordFindUniqueCalls.length, 2, "blank input never queries");
 });
 
 test("saved-word set matching is case-insensitive and avoids empty input queries", async () => {

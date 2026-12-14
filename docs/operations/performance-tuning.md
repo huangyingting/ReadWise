@@ -20,7 +20,7 @@ flowchart TD
 ## App-side database metrics
 
 ReadWise times Prisma operations in `src/lib/prisma.ts` by default and exports
-content-free metrics from `GET /api/admin/metrics`:
+content-free metrics from `GET /api/v1/admin/metrics`:
 
 | Metric | Meaning |
 | --- | --- |

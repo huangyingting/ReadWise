@@ -1,8 +1,9 @@
 "use client";
 
+import { endpoints } from "@readwise/contracts";
+import { api } from "@/lib/api-v1/web-client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { patchJson } from "@/lib/client-fetch";
 import { Switch } from "@/components/ui/Switch";
 import { useMutation } from "@/hooks/useMutation";
 
@@ -33,9 +34,7 @@ export default function AdminSourceActions({
     const prev = on;
     setOn(next);
     const updated = await run(async () => {
-      await patchJson(`/api/admin/sources/${encodeURIComponent(providerKey)}`, {
-        enabled: next,
-      });
+      await api.call(endpoints.adminToggleSource, { params: { key: providerKey }, body: { enabled: next } });
       return true;
     });
     if (updated) {

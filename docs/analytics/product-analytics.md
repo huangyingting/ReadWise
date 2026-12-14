@@ -1,7 +1,7 @@
 ---
 type: "design"
 status: "current"
-last_updated: "2026-07-19"
+last_updated: "2026-12-13"
 description: "Documents the append-only product analytics event stream, retention helpers, and privacy boundaries. Captures current event schemas, sanitizer behavior, dashboard/export rules, and metadata-only constraints."
 ---
 
@@ -161,21 +161,21 @@ best-effort and non-blocking, so it never changes the outcome of the action:
 
 | Event                 | Call site                                                     |
 | --------------------- | ------------------------------------------------------------ |
-| `onboarding_complete` | `POST /api/onboarding`                                       |
+| `onboarding_complete` | `POST /api/v1/me/onboarding`                                       |
 | `article_view`        | reader page `src/app/(app)/reader/[id]/page.tsx`             |
-| `progress_complete`   | `POST /api/reader/[id]/progress` (when completion crossed)   |
-| `lookup`              | `POST /api/dictionary`                                       |
-| `save_word`           | `POST /api/vocabulary/save`                                  |
-| `quiz_complete`       | `POST /api/reader/[id]/quiz/attempt`                         |
-| `import`              | `POST /api/articles/import` (url + text paths)              |
-| `study_review`        | `POST /api/study/flashcards/grade`                           |
+| `progress_complete`   | `POST /api/v1/articles/[id]/progress` (when completion crossed)   |
+| `lookup`              | `POST /api/v1/dictionary`                                    |
+| `save_word`           | `POST /api/v1/words`                                         |
+| `quiz_complete`       | `POST /api/v1/articles/[id]/quiz/attempts`                         |
+| `import`              | `POST /api/v1/imports` (url + text paths)              |
+| `study_review`        | `POST /api/v1/study/flashcards/{id}/grade`                   |
 | `today_session_generated` / `today_no_candidate` | `getOrCreateTodaySession` (Today generator, on first create) |
-| `today_session_viewed` | `loadTodayViewModel` (the `/today` page + `GET /api/today`)  |
-| `today_reading_complete` | `markTodayReadingComplete` (progress sync) + `markTodayReadingCompleteManual` (`POST /api/today/read-complete`) |
+| `today_session_viewed` | `loadTodayViewModel` (the `/today` page + `GET /api/v1/today`)  |
+| `today_reading_complete` | `markTodayReadingComplete` (progress sync) + `markTodayReadingCompleteManual` (`POST /api/v1/today/read-complete`) |
 | `today_comprehension_complete` | `markTodayComprehensionComplete` (quiz / difficulty signal) |
 | `today_word_review_complete` / `today_session_complete` | `recomputeTodayCompletion` (Today completion engine, on first transition) |
-| `today_skip`          | `skipTodaySession` (`POST /api/today/skip`, on actual skip)  |
-| `today_article_selected` | `setTodayPrimaryArticle` (`POST /api/today/set-article`, on a user-selected override) |
+| `today_skip`          | `skipTodaySession` (`POST /api/v1/today/skip`, on actual skip)  |
+| `today_article_selected` | `setTodayPrimaryArticle` (`POST /api/v1/today/article`, on a user-selected override) |
 
 Other types (`onboarding_start`, `quiz_start`, `translation_use`, `tutor_use`,
 `offline_save`) are part of the v1 vocabulary and can be wired at their call
@@ -227,7 +227,7 @@ content, definitions, notes, prompts, or PII.
   are stored as a JSON string array, filtered in TS).
 - `/admin/analytics` (gated `analytics.view`) renders these views with
   time-range + segment controls and CSV/JSON export
-  (`GET /api/admin/analytics/export`).
+  (`GET /api/v1/admin/analytics/export`).
 - `/admin/analytics/ai` (gated `analytics.view`) renders AI cost / volume /
   latency / fallback dashboards (from the `AiInvocation` ledger) and content-ops
   health (from `ArticleProcessingStep` + the job queue) — see

@@ -4,7 +4,7 @@
  * useHighlightsApi — reader highlights API adapter (REF-030).
  *
  * Extracted from ReaderHighlightsProvider.  Handles:
- *  - Initial GET /api/reader/[id]/highlights fetch
+ *  - Initial GET /api/v1/articles/{id}/highlights fetch
  *  - Optimistic CRUD with immediate dispatch + API confirmation
  *  - Offline fallback via submitMutation (RW-042/RW-043)
  *  - Aria-live announcements via the caller-supplied `announce` callback
@@ -13,7 +13,8 @@
  * `useReducer(highlightsReducer, [])`.
  */
 
-import { ORIGINAL_LEVEL, levelQuery, type ReadingLevelKey } from "@/lib/article-levels/levels";
+import { buildUrl, endpoints } from "@readwise/contracts";
+import { ORIGINAL_LEVEL, type ReadingLevelKey } from "@/lib/article-levels/levels";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   captureOfflineMutationGeneration,
@@ -38,13 +39,18 @@ function isOptimisticId(id: string): boolean {
   return id.startsWith("optimistic-");
 }
 
-/** Level-scoped highlights endpoint (#1303): adapted levels add `?level=`. */
+/** `?level=` value for adapted levels; the original text needs none (#1303). */
+function levelParam(levelKey: ReadingLevelKey) {
+  return levelKey === ORIGINAL_LEVEL ? undefined : levelKey;
+}
+
+/** Level-scoped highlights endpoint (#1303). */
 function readerHighlightsEndpoint(articleId: string, levelKey: ReadingLevelKey): string {
-  return `/api/reader/${articleId}/highlights${levelQuery(levelKey)}`;
+  return buildUrl(endpoints.listArticleHighlights, { params: { id: articleId }, query: { level: levelParam(levelKey) } });
 }
 
 function highlightEndpoint(id: string): string {
-  return `/api/highlights/${id}`;
+  return buildUrl(endpoints.updateHighlight, { params: { id } });
 }
 
 function findHighlight(highlights: Highlight[], id: string): Highlight | undefined {
@@ -99,11 +105,10 @@ function pendingAnchorDeleteEndpoint(
   levelKey: ReadingLevelKey,
   input: CreateHighlightInput,
 ): string {
-  const query = new URLSearchParams({
-    startOffset: String(input.startOffset),
-    endOffset: String(input.endOffset),
+  return buildUrl(endpoints.deleteArticleHighlight, {
+    params: { id: articleId },
+    query: { level: levelParam(levelKey), startOffset: input.startOffset, endOffset: input.endOffset },
   });
-  return `/api/reader/${articleId}/highlights?${query}${levelQuery(levelKey, "&")}`;
 }
 
 export interface UseHighlightsApiOptions {

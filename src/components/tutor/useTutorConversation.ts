@@ -14,12 +14,9 @@
  */
 
 import { useCallback, useEffect, useState } from "react";
-import {
-  clientErrorMessage,
-  deleteJson,
-  getJson,
-  postJson,
-} from "@/lib/client-fetch";
+import { endpoints } from "@readwise/contracts";
+import { clientErrorMessage } from "@/lib/client-fetch";
+import { api } from "@/lib/api-v1/web-client";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -63,10 +60,6 @@ type TutorAskResponse = {
 
 const THINKING_TRANSIENT_ID = "t-thinking";
 
-function getTutorEndpoint(articleId: string) {
-  return `/api/reader/${articleId}/tutor`;
-}
-
 function createTransientId(kind: "user" | "fallback" | "error") {
   return `t-${kind}-${Date.now()}`;
 }
@@ -106,9 +99,11 @@ export function useTutorConversation(
     setFetching(true);
     void (async () => {
       try {
-        const data = await getJson<TutorMessagesResponse>(getTutorEndpoint(articleId), {
-          signal: controller.signal,
-        });
+        const data: TutorMessagesResponse = await api.call(
+          endpoints.getTutorConversation,
+          { params: { id: articleId } },
+          { signal: controller.signal },
+        );
         if (!cancelled) setMessages(data.messages ?? []);
       } catch {
         /* silently degrade — empty conversation shown */
@@ -138,12 +133,15 @@ export function useTutorConversation(
       setTransient([userItem, { kind: "thinking", id: THINKING_TRANSIENT_ID }]);
 
       try {
-        const data = await postJson<TutorAskResponse>(getTutorEndpoint(articleId), {
-          question: q,
-          // #377 — Privacy: only the current paragraph of the article the
-          // user is reading is sent as optional context. Capped at 500 chars
-          // on the server. No other user data is included.
-          ...(paragraphContext ? { paragraphContext } : {}),
+        const data: TutorAskResponse = await api.call(endpoints.askTutor, {
+          params: { id: articleId },
+          body: {
+            question: q,
+            // #377 — Privacy: only the current paragraph of the article the
+            // user is reading is sent as optional context. Capped at 500 chars
+            // on the server. No other user data is included.
+            ...(paragraphContext ? { paragraphContext } : {}),
+          },
         });
 
         // Replace persisted messages with server's authoritative list.
@@ -187,7 +185,7 @@ export function useTutorConversation(
     setClearLoading(true);
     setClearError(null);
     try {
-      await deleteJson(getTutorEndpoint(articleId));
+      await api.call(endpoints.clearTutorConversation, { params: { id: articleId } });
       setMessages([]);
       setTransient([]);
       return true;

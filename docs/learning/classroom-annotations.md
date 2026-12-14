@@ -72,7 +72,7 @@ passages 2,000.
 
 ## Reader
 
-`ReaderClassAnnotationsProvider` loads `GET /api/reader/[id]/annotations` once
+`ReaderClassAnnotationsProvider` loads `GET /api/v1/articles/[id]/annotations` once
 per article; a failure leaves the feature empty and the reader unchanged.
 
 - **Inline:** prompts are painted after personal highlights as transparent
@@ -91,13 +91,13 @@ per article; a failure leaves the feature empty and the reader unchanged.
 
 | Method + path | Body | Who |
 | --- | --- | --- |
-| `GET /api/reader/[id]/annotations` | — | Signed-in reader of the article |
-| `GET /api/assignments/[id]/annotations` | — | Classroom managers (review) |
-| `POST /api/assignments/[id]/annotations` | anchor + `prompt` | Classroom managers |
-| `PATCH /api/assignment-annotations/[id]` | `{ prompt }` | Classroom managers |
-| `DELETE /api/assignment-annotations/[id]` | — | Classroom managers |
-| `POST /api/assignments/[id]/annotation-responses` | `{ annotationId?, anchor?, body }` | Students in the assignment |
-| `DELETE /api/annotation-responses/[id]` | — | The response's author |
+| `GET /api/v1/articles/[id]/annotations` | — | Signed-in reader of the article |
+| `GET /api/v1/assignments/[id]/annotations` | — | Classroom managers (review) |
+| `POST /api/v1/assignments/[id]/annotations` | anchor + `prompt` | Classroom managers |
+| `PATCH /api/v1/guided-prompts/[id]` | `{ prompt }` | Classroom managers |
+| `DELETE /api/v1/guided-prompts/[id]` | — | Classroom managers |
+| `POST /api/v1/assignments/[id]/annotation-responses` | `{ annotationId?, anchor?, body }` | Students in the assignment |
+| `DELETE /api/v1/annotation-responses/[id]` | — | The response's author |
 
 Prompt changes write `assignment_annotation.create`, `.update`, or `.delete`
 audit rows in the same transaction with the assignment and classroom ids only.

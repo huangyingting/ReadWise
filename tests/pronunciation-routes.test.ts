@@ -44,14 +44,14 @@ function attemptBody(overrides: Record<string, unknown> = {}): Record<string, un
 }
 
 async function loadAttemptRoute(): Promise<RouteHandler> {
-  const { POST } = (await import("@/app/api/pronunciation/attempt/route")) as {
+  const { POST } = (await import("@/app/api/v1/pronunciation/attempts/route")) as {
     POST: RouteHandler;
   };
   return POST;
 }
 
 async function loadHistoryRoute(): Promise<RouteHandler> {
-  const { GET } = (await import("@/app/api/pronunciation/history/route")) as {
+  const { GET } = (await import("@/app/api/v1/pronunciation/attempts/route")) as {
     GET: RouteHandler;
   };
   return GET;

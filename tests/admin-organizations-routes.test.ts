@@ -2,9 +2,9 @@
  * HTTP route tests for the platform-admin organizations endpoints (#1163).
  *
  * Covers:
- *   GET  /api/admin/organizations           (list)
- *   POST /api/admin/organizations           (create + seed first OrgAdmin)
- *   GET  /api/admin/organizations/[id]       (detail)
+ *   GET  /api/v1/admin/organizations           (list)
+ *   POST /api/v1/admin/organizations           (create + seed first OrgAdmin)
+ *   GET  /api/v1/admin/organizations/[id]       (detail)
  *   plus capability gating (401 unauth, 403 insufficient capability) on each.
  *
  * Mocks: @/lib/api-auth (capability gate via the shared fullAuthExports helper),
@@ -13,6 +13,8 @@
  * @/lib/prisma (owner-existence lookup) — no DB.
  */
 process.env.LOG_LEVEL = "error";
+
+const CREATED_AT = new Date("2026-01-01T00:00:00.000Z");
 
 import { before, beforeEach, mock, test } from "node:test";
 import assert from "node:assert/strict";
@@ -43,8 +45,8 @@ let auditCalls: Array<{
   metadata?: Record<string, unknown> | null;
 }> = [];
 
-const COLLECTION_URL = "http://test/api/admin/organizations";
-const DETAIL_URL = "http://test/api/admin/organizations/org-1";
+const COLLECTION_URL = "http://test/api/v1/admin/organizations";
+const DETAIL_URL = "http://test/api/v1/admin/organizations/org-1";
 
 before(() => {
   mock.module("@/lib/api-auth", {
@@ -69,8 +71,21 @@ before(() => {
       createOrganization: async (input: { name: string; slug?: string }, userId: string) => {
         createOrgCalls.push({ input, userId });
         return {
-          organization: { id: "org-created", name: input.name, slug: input.slug ?? "org-created" },
-          membership: { id: "m-created", orgId: "org-created", userId, role: "OrgAdmin" },
+          organization: {
+            id: "org-created",
+            name: input.name,
+            slug: input.slug ?? "org-created",
+            createdAt: CREATED_AT,
+            updatedAt: CREATED_AT,
+          },
+          membership: {
+            id: "m-created",
+            orgId: "org-created",
+            userId,
+            role: "OrgAdmin",
+            createdAt: CREATED_AT,
+            updatedAt: CREATED_AT,
+          },
         };
       },
       addMember: async (orgId: string, userId: string, role: string) => {
@@ -149,22 +164,22 @@ beforeEach(() => {
 });
 
 async function getList(url = COLLECTION_URL) {
-  const { GET } = (await import("@/app/api/admin/organizations/route")) as { GET: RouteHandler };
+  const { GET } = (await import("@/app/api/v1/admin/organizations/route")) as { GET: RouteHandler };
   return GET(getReq(url));
 }
 
 async function postCreate(body: unknown) {
-  const { POST } = (await import("@/app/api/admin/organizations/route")) as { POST: RouteHandler };
+  const { POST } = (await import("@/app/api/v1/admin/organizations/route")) as { POST: RouteHandler };
   return POST(jsonPost(COLLECTION_URL, body));
 }
 
 async function getDetail(id = "org-1") {
-  const { GET } = (await import("@/app/api/admin/organizations/[id]/route")) as { GET: RouteHandler };
-  return GET(getReq(`http://test/api/admin/organizations/${id}`), withParams({ id }));
+  const { GET } = (await import("@/app/api/v1/admin/organizations/[id]/route")) as { GET: RouteHandler };
+  return GET(getReq(`http://test/api/v1/admin/organizations/${id}`), withParams({ id }));
 }
 
 // ===========================================================================
-// GET /api/admin/organizations
+// GET /api/v1/admin/organizations
 // ===========================================================================
 
 test("GET list returns 401 when unauthenticated", async () => {
@@ -194,7 +209,7 @@ test("GET list forwards search/pagination/sort params to the read model", async 
 });
 
 // ===========================================================================
-// POST /api/admin/organizations
+// POST /api/v1/admin/organizations
 // ===========================================================================
 
 test("POST create returns 401 when unauthenticated", async () => {
@@ -248,7 +263,7 @@ test("POST create seeds the owner as the first OrgAdmin and returns 201", async 
 });
 
 // ===========================================================================
-// GET /api/admin/organizations/[id]
+// GET /api/v1/admin/organizations/[id]
 // ===========================================================================
 
 test("GET detail returns 401 when unauthenticated", async () => {

@@ -2,47 +2,31 @@
 
 import Link from "next/link";
 import { Compass, CheckCircle2 } from "lucide-react";
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
+import { endpoints, type Level } from "@readwise/contracts";
 import type { ListingArticle } from "@/lib/article-library";
 import type { ProgressSummary } from "@/lib/engagement";
 import { buttonVariants } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui";
-import { getJson } from "@/lib/client-fetch";
+import { api } from "@/lib/api-v1/web-client";
+import { toListingPage, type ListingPage } from "@/lib/api-v1/listing-page";
 import ArticleListingGrid from "@/components/ArticleListingGrid";
 import { useLoadMoreList } from "@/hooks/useLoadMoreList";
-
-/** Shape returned by GET /api/feed */
-type FeedApiResponse = {
-  articles?: ListingArticle[];
-  progress?: Record<string, ProgressSummary>;
-  hasMore?: boolean;
-  offset?: number;
-  reasons?: Record<string, string>;
-};
 
 type ForYouFeedProps = {
   initialArticles: ListingArticle[];
   initialProgress: Record<string, ProgressSummary>;
-  initialHasMore: boolean;
-  initialOffset: number;
+  /** Cursor for the page after the SSR articles; null when there are no more. */
+  initialCursor: string | null;
   /** SSR saved article ids — bookmark overlay initial state. */
   initialSavedIds?: string[];
   /** SSR personalisation reasons keyed by articleId. */
   initialReasons?: Record<string, string>;
-  /** Active CEFR level cap — threaded to /api/feed so Load more stays filtered. */
-  level?: string | null;
+  /** Active CEFR level cap — threaded to the feed API so Load more stays filtered. */
+  level?: Level | null;
 };
 
 const FEED_PAGE_SIZE = 6;
-
-function feedUrl(nextOffset: number, level?: string | null): string {
-  const params = new URLSearchParams({
-    offset: String(nextOffset),
-    limit: String(FEED_PAGE_SIZE),
-  });
-  if (level) params.set("level", level);
-  return `/api/feed?${params.toString()}`;
-}
 
 function loadedAnnouncement(count: number): string {
   return `${count} more article${count === 1 ? "" : "s"} loaded`;
@@ -71,7 +55,7 @@ function EndOfFeedCap() {
  * M15 "For You" feed client component.
  *
  * Thin wrapper over {@link useLoadMoreList} + {@link ArticleListingGrid} that
- * targets GET /api/feed (personalized ranking) instead of /api/articles
+ * targets GET /api/v1/feed (personalized ranking) instead of /api/articles
  * (category browse). The shared grid preserves the M4 card DOM contract
  * (data-article-id + js-progress-* + .js-bookmark hooks) verbatim; the only
  * feed-specific additions are the per-card `reason` chip, the screen-reader
@@ -82,8 +66,7 @@ function EndOfFeedCap() {
 export default function ForYouFeed({
   initialArticles,
   initialProgress,
-  initialHasMore,
-  initialOffset,
+  initialCursor,
   initialSavedIds,
   initialReasons,
   level,
@@ -93,23 +76,27 @@ export default function ForYouFeed({
   // live-region text for a11y ("N more articles loaded")
   const [announcement, setAnnouncement] = useState<string>("");
 
-  const fetchPage = useCallback(
-    async (nextOffset: number): Promise<FeedApiResponse> => {
-      return getJson<FeedApiResponse>(feedUrl(nextOffset, level));
-    },
-    [level],
-  );
+  // The feed pages by opaque cursor; the shared hook's offset is unused.
+  const cursorRef = useRef(initialCursor);
+
+  const fetchPage = useCallback(async (): Promise<ListingPage> => {
+    const page = await api.call(endpoints.getFeed, {
+      query: { cursor: cursorRef.current ?? undefined, limit: FEED_PAGE_SIZE, level: level ?? undefined },
+    });
+    cursorRef.current = page.nextCursor;
+    return toListingPage(page);
+  }, [level]);
 
   const { articles, progress, hasMore, loading, loadError, loadMore } =
     useLoadMoreList({
       initialArticles,
       initialProgress,
-      initialHasMore,
-      initialOffset,
+      initialHasMore: initialCursor !== null,
+      initialOffset: initialArticles.length,
       fetchPage,
       onPageLoaded: useCallback(
-        (page: FeedApiResponse, newArticles: ListingArticle[]) => {
-          setReasons((prev) => ({ ...prev, ...(page.reasons ?? {}) }));
+        (page: ListingPage, newArticles: ListingArticle[]) => {
+          setReasons((prev) => ({ ...prev, ...page.reasons }));
           if (newArticles.length > 0) {
             setAnnouncement(loadedAnnouncement(newArticles.length));
           }

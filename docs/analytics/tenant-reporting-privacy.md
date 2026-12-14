@@ -93,7 +93,7 @@ The enforced visibility rules live in `src/lib/analytics/tenant.ts`
 
 Enforcement path:
 
-1. `GET /api/classrooms/[id]/analytics` resolves `viewerRoleForClassroom` from
+1. `GET /api/v1/classrooms/[id]/analytics` resolves `viewerRoleForClassroom` from
    session + classroom + org membership.
 2. A request that is not from a teacher, org admin, or system admin receives
    **403 Forbidden** before any data is fetched.
@@ -106,7 +106,7 @@ Enforcement path:
    aggregate. During migration, any existing assignment with learner activity
    is conservatively treated as historically targeted because older target rows
    may already have been deleted.
-5. Classroom analytics exports (`/api/classrooms/[id]/analytics/export`) reuse
+5. Classroom analytics exports (`/api/v1/classrooms/[id]/analytics/export`) reuse
    the same role resolution and redaction path before serializing CSV/JSON.
 6. `assignmentId` and `studentId` filters require teacher/system-admin
    individual-data access. Aggregate-only org admins receive 403 rather than a
@@ -219,8 +219,8 @@ AI subsystem, not by Analytics or Access & Tenancy.
 
 | Surface | Authorized roles | What is exported | Individual learner data |
 |---|---|---|---|
-| `/api/admin/analytics/export` | `analytics.view` (system admin) | Product event stream aggregates (CSV/JSON) | No — aggregated counts only |
-| Classroom analytics API (`/api/classrooms/[id]/analytics`) | Teacher, org admin, system admin | JSON response as described in §3 | Teacher/system admin: yes; org admin: no |
+| `/api/v1/admin/analytics/export` | `analytics.view` (system admin) | Product event stream aggregates (CSV/JSON) | No — aggregated counts only |
+| Classroom analytics API (`/api/v1/classrooms/[id]/analytics`) | Teacher, org admin, system admin | JSON response as described in §3 | Teacher/system admin: yes; org admin: no |
 
 > **⚠ Follow-up required**  
 > There is no classroom-specific bulk export endpoint today. If one is added, it
@@ -235,7 +235,7 @@ AI subsystem, not by Analytics or Access & Tenancy.
 | Invariant | Enforced by |
 |---|---|
 | Org admins never receive named per-student rows | `redactIndividualData` in `src/lib/analytics/tenant.ts` |
-| Learners cannot query classroom analytics endpoints | 403 gate in `src/app/api/classrooms/[id]/analytics/route.ts` |
+| Learners cannot query classroom analytics endpoints | 403 gate in `src/app/api/v1/classrooms/[id]/analytics/route.ts` |
 | Cross-classroom/org data never mixed in one response | Membership check + `aggregateClassroom` student-set filter |
 | Deleted learners removed from future aggregates | Cascade-delete on `AssignmentCompletion` |
 | Product events never contain PII or content | `sanitizeEventProperties` drops sensitive keys at write time |

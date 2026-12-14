@@ -11,6 +11,7 @@
  */
 process.env.LOG_LEVEL = "error";
 
+import { quizFixture, speechFixture, translationFixture, vocabularyFixture } from "./support/reader-fixtures";
 import { test, before, beforeEach, mock, describe } from "node:test";
 import assert from "node:assert/strict";
 import { buildArticle } from "./helpers";
@@ -114,7 +115,7 @@ before(() => {
       isSupportedLanguage: () => true,
       getOrCreateTranslation: async () => {
         helperCalls.push("translation");
-        return { lang: "es", content: "Hola", cached: false, fallback: false };
+        return translationFixture();
       },
       articleHtmlToReaderText: (html: string) => html,
     },
@@ -124,7 +125,7 @@ before(() => {
     namedExports: {
       getOrCreateArticleVocabulary: async () => {
         helperCalls.push("vocabulary");
-        return { articleId: "private-article", items: [], fallback: false };
+        return vocabularyFixture("private-article");
       },
     },
   });
@@ -133,7 +134,7 @@ before(() => {
     namedExports: {
       getOrCreateArticleQuiz: async () => {
         helperCalls.push("quiz");
-        return { articleId: "private-article", questions: [], fallback: false };
+        return quizFixture("private-article");
       },
     },
   });
@@ -142,7 +143,7 @@ before(() => {
     namedExports: {
       getOrCreateArticleSpeech: async () => {
         helperCalls.push("speech");
-        return { fallback: false, mimeType: "audio/mpeg", words: [] };
+        return speechFixture();
       },
     },
   });
@@ -181,6 +182,7 @@ before(() => {
         pronunciationAttempts.push(attempt);
         return { attempt: { id: "attempt-1" }, bestScore: 90 };
       },
+      getPronunciationHistory: async () => ({ attempts: [] }),
     },
   });
 
@@ -261,43 +263,43 @@ function assertLastVisibilityCheck(id: string): void {
 const aiRouteCases = [
   {
     label: "translation",
-    importPath: "@/app/api/reader/[id]/translate/route",
+    importPath: "@/app/api/v1/articles/[id]/translation/route",
     body: { lang: "es" },
     helper: "translation",
   },
   {
     label: "vocabulary",
-    importPath: "@/app/api/reader/[id]/vocabulary/route",
+    importPath: "@/app/api/v1/articles/[id]/vocabulary/route",
     body: {},
     helper: "vocabulary",
   },
   {
     label: "quiz",
-    importPath: "@/app/api/reader/[id]/quiz/route",
+    importPath: "@/app/api/v1/articles/[id]/quiz/route",
     body: {},
     helper: "quiz",
   },
   {
     label: "speech",
-    importPath: "@/app/api/reader/[id]/speech/route",
+    importPath: "@/app/api/v1/articles/[id]/speech/route",
     body: {},
     helper: "speech",
   },
   {
     label: "tags",
-    importPath: "@/app/api/reader/[id]/tags/route",
+    importPath: "@/app/api/v1/articles/[id]/tags/route",
     body: {},
     helper: "tags",
   },
   {
     label: "grammar",
-    importPath: "@/app/api/reader/[id]/grammar/route",
+    importPath: "@/app/api/v1/articles/[id]/grammar/route",
     body: { phrase: "ran", contextSentence: "He ran." },
     helper: "grammar",
   },
   {
     label: "tutor",
-    importPath: "@/app/api/reader/[id]/tutor/route",
+    importPath: "@/app/api/v1/articles/[id]/tutor/route",
     body: { question: "What does this mean?" },
     helper: "tutor:post",
   },
@@ -338,7 +340,7 @@ describe("AI route IDOR protection — gates on article visibility before AI wor
 describe("pronunciation attempt IDOR protection", () => {
   test("pronunciation attempts reject non-viewable article ids before quota or history writes", async () => {
     viewableArticle = null;
-    const { POST } = (await import("@/app/api/pronunciation/attempt/route")) as { POST: RouteHandler };
+    const { POST } = (await import("@/app/api/v1/pronunciation/attempts/route")) as { POST: RouteHandler };
 
     const res = await POST(
       jsonReq({

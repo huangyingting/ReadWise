@@ -10,6 +10,7 @@ import {
   pruneTerminalJobs,
 } from "@/lib/jobs/retention";
 import { countOldAuditLogs, pruneOldAuditLogs } from "@/lib/security/audit";
+import { countExpiredDeviceAuth, pruneExpiredDeviceAuth } from "@/lib/auth/device-sessions";
 import { aiLedgerRetentionDays } from "@/lib/runtime-config/ai";
 import { analyticsRetentionDays } from "@/lib/runtime-config/analytics";
 import { accountAdmissionRetentionDays } from "@/lib/runtime-config/account-admission";
@@ -21,7 +22,8 @@ export type MaintenanceArea =
   | "ai"
   | "audit"
   | "jobs"
-  | "account-admission";
+  | "account-admission"
+  | "device-auth";
 
 export type RetentionOptions = {
   dryRun: boolean;
@@ -108,6 +110,15 @@ export async function runRetentionMaintenance(
       options.dryRun,
       countExpiredAccountAdmissionData,
       pruneExpiredAccountAdmissionData,
+    ),
+    // Device sessions and hand-off codes past their expiry, kept for the same
+    // window as other expired admission credentials.
+    runArea(
+      "device-auth",
+      options.admissionDays,
+      options.dryRun,
+      (days) => countExpiredDeviceAuth(days),
+      (days) => pruneExpiredDeviceAuth(days),
     ),
   ]);
   return { dryRun: options.dryRun, executed: !options.dryRun, results };

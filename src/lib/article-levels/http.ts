@@ -1,24 +1,10 @@
 /**
- * Request helpers for level-scoped reader routes (#1303).
+ * Request helper for level-scoped reader routes (#1303); the `?level=`
+ * query itself is validated by the `/api/v1` contract (`LevelQuery`).
  */
 import { ApiError } from "@/lib/errors/api-error";
-import { ORIGINAL_LEVEL, isReadingLevelKey, type ReadingLevelKey } from "./levels";
+import { ORIGINAL_LEVEL, type ReadingLevelKey } from "./levels";
 import { getArticleLevelVariant, type ArticleLevelVariant } from "./variants";
-
-/** Parses `?level=` (absent = "original"); unknown levels are a 400. */
-export function parseLevelParam(
-  params: URLSearchParams,
-): { ok: true; value: ReadingLevelKey } | { ok: false; error: string } {
-  const raw = params.get("level");
-  if (raw === null || raw === "") return { ok: true, value: ORIGINAL_LEVEL };
-  return isReadingLevelKey(raw) ? { ok: true, value: raw } : { ok: false, error: "level is not a known reading level" };
-}
-
-/** Query parser for routes whose only query input is `level`. */
-export function levelQuery(params: URLSearchParams) {
-  const parsed = parseLevelParam(params);
-  return parsed.ok ? { ok: true as const, value: { level: parsed.value } } : parsed;
-}
 
 /**
  * The adapted variant for a level (null for "original"). Throws 404 when the

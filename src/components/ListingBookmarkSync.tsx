@@ -7,7 +7,7 @@
  * state changed during this session (tracked in sessionStorage by
  * CardBookmarkButton and ReaderBookmarkCluster). Only articles that are BOTH
  * in the changed set AND present on the current page are queried — a single
- * POST /api/saved request handles all of them.
+ * POST /api/v1/bookmarks/lookup request handles all of them.
  *
  * DOM contract:
  *   - Finds card wrapper via `[data-article-id="<id>"]`
@@ -19,6 +19,8 @@
  * sync contract.
  */
 
+import { endpoints } from "@readwise/contracts";
+import { api } from "@/lib/api-v1/web-client";
 import { useEffect } from "react";
 import { getBookmarkChangedIds, clearBookmarkChangedIds } from "@/lib/bookmarkChanges";
 
@@ -30,7 +32,6 @@ type ListingBookmarkSyncProps = {
   articleIds: string[];
 };
 
-const SAVED_ENDPOINT = "/api/saved";
 const BOOKMARK_BUTTON_SELECTOR = ".js-bookmark";
 
 function getIdsToRefresh(articleIds: string[]): string[] {
@@ -86,16 +87,8 @@ export default function ListingBookmarkSync({
 
     void (async () => {
       try {
-        // batch DOM sync: not a user mutation, uses raw fetch for non-interactive state sync
-        const res = await fetch(SAVED_ENDPOINT, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ ids: toRefresh }),
-        });
-        if (!res.ok || cancelled) {
-          return;
-        }
-        const data = (await res.json()) as SavedResponse;
+        const data: SavedResponse = await api.call(endpoints.lookupBookmarks, { body: { ids: toRefresh } });
+        if (cancelled) return;
         const bookmarkedSet = new Set(data.bookmarked ?? []);
         for (const id of toRefresh) {
           applyToCard(id, bookmarkedSet.has(id));

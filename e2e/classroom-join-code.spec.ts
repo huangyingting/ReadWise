@@ -53,10 +53,10 @@ test.beforeAll(async ({ playwright }, testInfo) => {
     baseURL: testInfo.project.use.baseURL,
     extraHTTPHeaders: { cookie: `next-auth.session-token=${session.sessionToken}` },
   });
-  for (const path of ["/join-class", "/settings", "/teacher/classrooms/prewarm", "/api/classrooms/prewarm/join-code"]) {
+  for (const path of ["/join-class", "/settings", "/teacher/classrooms/prewarm", "/api/v1/classrooms/prewarm/join-code"]) {
     await api.get(path, { timeout: PREWARM_TIMEOUT });
   }
-  await api.post("/api/classrooms/join", { data: {}, timeout: PREWARM_TIMEOUT });
+  await api.post("/api/v1/classrooms/join", { data: {}, timeout: PREWARM_TIMEOUT });
   await api.dispose();
 });
 

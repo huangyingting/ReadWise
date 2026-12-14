@@ -25,6 +25,7 @@ import {
   jsonPatch,
   deleteReq,
 } from "./support/route";
+import { orgMembershipRow, organizationRow } from "./support/classroom-fixtures";
 
 type AuthState = "ok" | "unauth";
 let authState: AuthState = "ok";
@@ -34,14 +35,9 @@ let targetMembershipStub: Record<string, unknown> | null = null;
 let isOrgAdminStub = false;
 let isSystemAdminStub = false;
 
-let addMemberResult: Record<string, unknown> = {
-  id: "mem1",
-  userId: "u2",
-  orgId: "org-1",
-  role: "Member",
-};
+let addMemberResult: Record<string, unknown> = orgMembershipRow({ id: "mem1", userId: "u2", role: "Member" });
 let listUserOrganizationsResult: Array<Record<string, unknown>> = [];
-let getOrganizationResult: Record<string, unknown> | null = { id: "org-1", slug: "readwise", name: "ReadWise" };
+let getOrganizationResult: Record<string, unknown> | null = organizationRow({ slug: "readwise", name: "ReadWise" });
 let listOrgMembersResult: Array<Record<string, unknown>> = [];
 let updateMemberRoleResult: { ok: true; role: string } | { ok: false; status: number; error: string } = {
   ok: true,
@@ -164,14 +160,20 @@ beforeEach(() => {
   isOrgAdminStub = false;
   isSystemAdminStub = false;
 
-  addMemberResult = { id: "mem1", userId: "u2", orgId: "org-1", role: "Member" };
+  addMemberResult = orgMembershipRow({ id: "mem1", userId: "u2", role: "Member" });
   listUserOrganizationsResult = [
-    { id: "m1", orgId: "org-1", userId: "user-1", role: "Teacher", org: { id: "org-1", name: "ReadWise" } },
+    { ...orgMembershipRow({ id: "m1" }), org: organizationRow({ name: "ReadWise" }) },
   ];
-  getOrganizationResult = { id: "org-1", slug: "readwise", name: "ReadWise" };
+  getOrganizationResult = organizationRow({ slug: "readwise", name: "ReadWise" });
   listOrgMembersResult = [
-    { userId: "user-1", role: "OrgAdmin", user: { id: "user-1", name: "Teacher", email: "t@e.com", image: null } },
-    { userId: "u2", role: "Member", user: { id: "u2", name: "Member", email: "m@e.com", image: null } },
+    {
+      ...orgMembershipRow({ id: "m1", role: "OrgAdmin" }),
+      user: { id: "user-1", name: "Teacher", email: "t@e.com", image: null },
+    },
+    {
+      ...orgMembershipRow({ id: "m2", userId: "u2", role: "Member" }),
+      user: { id: "u2", name: "Member", email: "m@e.com", image: null },
+    },
   ];
   updateMemberRoleResult = { ok: true, role: "Teacher" };
   removeMemberResult = { ok: true };
@@ -182,24 +184,24 @@ beforeEach(() => {
 });
 
 async function getOrgs() {
-  const { GET } = (await import("@/app/api/orgs/route")) as { GET: RouteHandler };
-  return GET(getReq("http://test/api/orgs"));
+  const { GET } = (await import("@/app/api/v1/orgs/route")) as { GET: RouteHandler };
+  return GET(getReq("http://test/api/v1/orgs"));
 }
 
 async function getOrg(id = "org-1") {
-  const { GET } = (await import("@/app/api/orgs/[id]/route")) as { GET: RouteHandler };
-  return GET(getReq(`http://test/api/orgs/${id}`), withParams({ id }));
+  const { GET } = (await import("@/app/api/v1/orgs/[id]/route")) as { GET: RouteHandler };
+  return GET(getReq(`http://test/api/v1/orgs/${id}`), withParams({ id }));
 }
 
 async function getOrgMembers(id = "org-1") {
-  const { GET } = (await import("@/app/api/orgs/[id]/members/route")) as { GET: RouteHandler };
-  return GET(getReq(`http://test/api/orgs/${id}/members`), withParams({ id }));
+  const { GET } = (await import("@/app/api/v1/orgs/[id]/members/route")) as { GET: RouteHandler };
+  return GET(getReq(`http://test/api/v1/orgs/${id}/members`), withParams({ id }));
 }
 
 async function postOrgMember() {
-  const { POST } = (await import("@/app/api/orgs/[id]/members/route")) as { POST: RouteHandler };
+  const { POST } = (await import("@/app/api/v1/orgs/[id]/members/route")) as { POST: RouteHandler };
   return POST(
-    jsonPost("http://test/api/orgs/org-1/members", { userId: "u2", role: "Member" }),
+    jsonPost("http://test/api/v1/orgs/org-1/members", { userId: "u2", role: "Member" }),
     withParams({ id: "org-1" }),
   );
 }
@@ -208,22 +210,22 @@ async function patchOrgMember(
   memberId = "u2",
   body: Record<string, unknown> = { role: "Teacher" },
 ) {
-  const { PATCH } = (await import("@/app/api/orgs/[id]/members/[memberid]/route")) as {
+  const { PATCH } = (await import("@/app/api/v1/orgs/[id]/members/[memberId]/route")) as {
     PATCH: RouteHandler;
   };
   return PATCH(
-    jsonPatch(`http://test/api/orgs/org-1/members/${memberId}`, body),
-    withParams({ id: "org-1", memberid: memberId }),
+    jsonPatch(`http://test/api/v1/orgs/org-1/members/${memberId}`, body),
+    withParams({ id: "org-1", memberId }),
   );
 }
 
 async function deleteOrgMember(memberId = "u2") {
-  const { DELETE } = (await import("@/app/api/orgs/[id]/members/[memberid]/route")) as {
+  const { DELETE } = (await import("@/app/api/v1/orgs/[id]/members/[memberId]/route")) as {
     DELETE: RouteHandler;
   };
   return DELETE(
-    deleteReq(`http://test/api/orgs/org-1/members/${memberId}`),
-    withParams({ id: "org-1", memberid: memberId }),
+    deleteReq(`http://test/api/v1/orgs/org-1/members/${memberId}`),
+    withParams({ id: "org-1", memberId }),
   );
 }
 
@@ -322,11 +324,12 @@ test("POST /api/orgs/[id]/members returns 403 when caller lacks org membership m
   assert.equal(res.status, 403);
 });
 
-test("POST /api/orgs/[id]/members returns 201 with new membership on success", async () => {
+test("POST /api/orgs/[id]/members returns the new membership on success", async () => {
   membershipStub = { role: "OrgAdmin" };
   isOrgAdminStub = true;
   const res = await postOrgMember();
-  assert.equal(res.status, 201);
+  // Add-or-update: one success status for both outcomes.
+  assert.equal(res.status, 200);
   const body = (await res.json()) as { ok: boolean; membership: { id: string } };
   assert.equal(body.ok, true);
   assert.equal(body.membership.id, "mem1");
@@ -343,18 +346,13 @@ test("POST /api/orgs/[id]/members returns 201 with new membership on success", a
 
 test("POST /api/orgs/[id]/members delegates existing membership role changes through the guarded command", async () => {
   membershipStub = { role: "OrgAdmin" };
-  targetMembershipStub = {
-    id: "existing-mem",
-    orgId: "org-1",
-    userId: "u2",
-    role: "Member",
-  };
+  targetMembershipStub = orgMembershipRow({ id: "existing-mem", userId: "u2", role: "Member" });
   isOrgAdminStub = true;
   updateMemberRoleResult = { ok: true, role: "Teacher" };
 
-  const { POST } = (await import("@/app/api/orgs/[id]/members/route")) as { POST: RouteHandler };
+  const { POST } = (await import("@/app/api/v1/orgs/[id]/members/route")) as { POST: RouteHandler };
   const res = await POST(
-    jsonPost("http://test/api/orgs/org-1/members", { userId: "u2", role: "Teacher" }),
+    jsonPost("http://test/api/v1/orgs/org-1/members", { userId: "u2", role: "Teacher" }),
     withParams({ id: "org-1" }),
   );
 
@@ -376,12 +374,7 @@ test("POST /api/orgs/[id]/members delegates existing membership role changes thr
 
 test("POST /api/orgs/[id]/members preserves the last-OrgAdmin demotion guard for existing memberships", async () => {
   membershipStub = { role: "OrgAdmin" };
-  targetMembershipStub = {
-    id: "last-admin-membership",
-    orgId: "org-1",
-    userId: "u2",
-    role: "OrgAdmin",
-  };
+  targetMembershipStub = orgMembershipRow({ id: "last-admin-membership", userId: "u2", role: "OrgAdmin" });
   isOrgAdminStub = true;
   updateMemberRoleResult = {
     ok: false,

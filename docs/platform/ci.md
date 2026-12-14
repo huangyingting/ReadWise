@@ -1,8 +1,8 @@
 ---
 type: "testing"
 status: "current"
-last_updated: "2026-11-19"
-description: "Documents CI quality gates, production container builds, native coverage, test tiers, isolated Playwright configuration, UI audit sharding/artifacts, generated-doc drift checks, and release-readiness automation."
+last_updated: "2026-12-13"
+description: "Documents CI quality gates, production container builds, native coverage, the mobile app job, test tiers, isolated Playwright configuration, UI audit sharding/artifacts, generated-doc drift checks, and release-readiness automation."
 ---
 
 # Continuous Integration & release readiness
@@ -27,13 +27,15 @@ flowchart TD
 
 | Job (check name) | What it runs | Local command |
 | --- | --- | --- |
-| **Fast checks (typecheck + lint)** | `tsc --noEmit` + `eslint .` + API catalog drift check + docs structure check | `npm run typecheck && npm run lint && npm run docs:check` |
+| **Fast checks (typecheck + lint)** | `tsc --noEmit` + `eslint .` + API catalog drift check + OpenAPI drift check + docs structure check | `npm run typecheck && npm run lint && npm run openapi -- --check && npm run docs:check` |
 | **Unit tests** | DB-free Node built-in test runner (`tests/**`) | `npm test` |
 | **Build** | Production Next.js build | `npm run build` |
 | **Container builds (web + worker)** | PostgreSQL production web and worker Docker targets, including non-root runtime checks | `docker build --target runner --build-arg PRISMA_SCHEMA_PATH=prisma/postgresql/schema.prisma . && docker build --target worker --build-arg PRISMA_SCHEMA_PATH=prisma/postgresql/schema.prisma .` |
 | **PostgreSQL integration + native coverage** | PG migrate/integration, a complete PostgreSQL coverage run, a migrated SQLite provider-adapter supplement, and the merged 98% gate | See [Native Node coverage gate](#native-node-coverage-gate) |
 | **Supply-chain hygiene** | Lockfile integrity + fail-closed production/full dependency audit | `npm ci --ignore-scripts && npm run audit:dependencies` |
 | **Dependency review** | New-dep vulnerability scan (PRs only; blocks on HIGH/CRITICAL) | — (GitHub Advisory DB) |
+| **Mobile app** | In `apps/mobile`: `npm ci`, typecheck, lint, Jest, `expo-doctor`, Android and iOS `expo export` bundles, production dependency audit (HIGH+) | See [Mobile app gate](#mobile-app-gate) |
+| **Mobile iOS build** | On macOS: `expo prebuild`, `pod install`, unsigned Release `xcodebuild` for the iOS Simulator; uploads `readwise-ios-simulator` (push to main/dev, nightly, manual; not a PR gate) | See [Mobile app gate](#mobile-app-gate) |
 | **E2E smoke (Playwright)** | Small browser smoke slice (`e2e/smoke.spec.ts`) | `npm run test:e2e:smoke` |
 | **Full UI audit (Playwright)** | 560-case audit, sharded in CI when enabled | `npm run test:e2e:ui-audit:full -- --shard=1/4` |
 | **CI summary** | Pass/fail digest in the run summary | — |
@@ -72,7 +74,7 @@ to a few seconds, so the signal clarity is worth the small extra cost.
 
 - **Required per-PR gates:** fast checks, unit tests, host build, PostgreSQL
   web/worker container builds, PostgreSQL migrate/integration + native coverage,
-  supply-chain lockfile integrity, and dependency review. The dependency audit
+  supply-chain lockfile integrity, the mobile app job, and dependency review. The dependency audit
   blocks when the production graph contains any HIGH/CRITICAL advisory and when
   the full graph contains any unapproved HIGH/CRITICAL advisory; dependency
   review separately blocks PRs that add or update
@@ -240,6 +242,39 @@ The **Docs structure check** step in **Fast checks** runs `npm run docs:check`
 outside a flat `docs/<subsystem>/` folder, or when a generated index in a
 `README.md` is stale. Fix with `npm run docs:index` and commit the regenerated
 files; see [`documentation-governance.md`](./documentation-governance.md).
+
+## OpenAPI drift gate
+
+`docs/platform/openapi-v1.json` is generated from `packages/contracts` (see
+[API v1](./api-v1.md)). The **OpenAPI drift check** step in **Fast checks** runs
+`npm run openapi -- --check`, and `tests/contracts.test.ts` asserts the same in
+the unit suite. Fix with `npm run openapi` and commit the regenerated file.
+
+## Mobile app gate
+
+The **Mobile app** job runs in `apps/mobile` with that app's own lockfile (it is
+not an npm workspace of the root). It needs no Android SDK or Xcode:
+`expo export` runs the full Metro bundle for each platform, which proves module
+resolution (including `packages/contracts`), Babel transforms, and the route
+tree. Reproduce locally:
+
+```bash
+cd apps/mobile
+npm ci
+npm run typecheck && npm run lint && npm test -- --ci
+npx expo-doctor
+npm run export:android && npm run export:ios
+npm audit --omit=dev --audit-level=high
+```
+
+The **Mobile iOS build** job compiles the native iOS app, which needs macOS and
+Xcode, so it runs on a `macos-15` runner after the mobile job passes. It builds
+an unsigned Release app for the iOS Simulator (no Apple account) and uploads it
+as the `readwise-ios-simulator` artifact (`ReadWise.app`, zipped, kept 14 days).
+Like E2E it skips pull requests, because macOS runner minutes are expensive.
+Signed device and store builds come from EAS, outside CI.
+
+See [the mobile app reference](../mobile/mobile-app.md) for the code map.
 
 ## API catalog drift gate
 

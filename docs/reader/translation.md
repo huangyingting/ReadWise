@@ -30,7 +30,7 @@ flowchart TD
 | Supported languages | `src/lib/supported-languages.ts` | Language codes and display labels. |
 | AI lifecycle | `src/lib/ai/cache.ts` | Cache-first generation and no-cache fallback contract. |
 | Prompts | `src/lib/ai/prompts/translation.ts`, `src/lib/ai/prompts/sentence-translation.ts` | Prompt templates and versions. |
-| Routes | `src/app/api/reader/[id]/translate/route.ts`, `src/app/api/reader/[id]/translate-sentence/route.ts` | Auth, validation, request context, responses. |
+| Routes | `src/app/api/v1/articles/[id]/translation/route.ts`, `src/app/api/v1/articles/[id]/sentence-translation/route.ts` | Auth, validation, request context, responses. |
 
 ## Full-article translations
 

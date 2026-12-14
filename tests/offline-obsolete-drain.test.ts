@@ -104,7 +104,7 @@ test("an obsolete drain cannot delete newly queued current-account mutations", a
     {
       clientMutationId: "old-today",
       type: "today.read-complete",
-      endpoint: "/api/today/read-complete",
+      endpoint: "/api/v1/today/read-complete",
       method: "POST",
       payload: { localDate: "2026-09-08", timezone: "UTC" },
       createdAt: "2026-01-01T00:00:00.000Z",
@@ -135,7 +135,7 @@ test("an obsolete drain cannot delete newly queued current-account mutations", a
   for (let i = 0; sent.length === 0 && i < 10; i += 1) {
     await new Promise((resolve) => setTimeout(resolve, 0));
   }
-  assert.deepEqual(sent, ["/api/today/read-complete"]);
+  assert.deepEqual(sent, ["/api/v1/today/read-complete"]);
 
   await runtime.setOfflineSyncActor("account-b");
   const newGeneration = runtime.captureOfflineMutationGeneration();
@@ -152,7 +152,7 @@ test("an obsolete drain cannot delete newly queued current-account mutations", a
   releaseOldRequest();
   await oldDrain;
 
-  assert.deepEqual(sent, ["/api/today/read-complete"]);
+  assert.deepEqual(sent, ["/api/v1/today/read-complete"]);
   assert.deepEqual(
     queue.map((mutation) => mutation.clientMutationId),
     ["old-today"],

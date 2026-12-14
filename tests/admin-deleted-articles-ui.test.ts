@@ -40,7 +40,7 @@ import {
   terminalReasonLabel,
   type RecoverResponse,
 } from "@/lib/scraper/incremental/deleted-article-ui";
-import { ApiResponseError } from "@/lib/client-fetch";
+import { ApiError } from "@readwise/contracts";
 
 const WORKTREE = resolve(import.meta.dirname, "..");
 
@@ -136,10 +136,8 @@ test("recoverErrorFrom classifies conflict, ineligible, not-found, validation, a
   assert.equal(recoverErrorFrom(500, {}, "x").kind, "generic");
 });
 
-test("classifyRecoverError unwraps an ApiResponseError body", () => {
-  const err = Object.assign(new ApiResponseError(409, "Candidate changed concurrently"), {
-    cause: { reason: "conflict", stale: true },
-  });
+test("classifyRecoverError reads the v1 error code", () => {
+  const err = new ApiError(409, "Candidate changed concurrently", undefined, { code: "conflict" });
   assert.equal(classifyRecoverError(err).kind, "conflict");
   assert.equal(classifyRecoverError(new Error("boom")).kind, "generic");
 });
@@ -169,12 +167,12 @@ test("describeRecoverOutcome describes the re-admission (not a content restore)"
 
 test("DeletedArticleQueue posts an explicit confirm + reason to the recover endpoint", () => {
   const src = readSrc("src/components/admin/deleted-articles/DeletedArticleQueue.tsx");
-  assert.ok(src.includes('endpoint: "/api/admin/deleted-articles"'));
-  assert.ok(src.includes("/recover`"));
+  assert.ok(src.includes("endpoint: endpoints.adminListDeletedArticles"));
+  assert.ok(src.includes("endpoints.adminRecoverDeletedArticle"));
   assert.ok(src.includes("confirm: true"));
   assert.ok(src.includes("reason"));
   assert.ok(src.includes("useAdminQueue"), "loads the queue via the shared admin queue hook");
-  assert.ok(src.includes("postJson"));
+  assert.ok(src.includes("api.call"));
   assert.ok(src.includes("EmptyState"));
   assert.ok(src.includes("Skeleton"));
   assert.ok(src.includes('<Notice tone="danger"'), "mutation errors render as an alert notice");

@@ -88,7 +88,7 @@ beforeEach(() => {
 });
 
 async function callGet(id: string, range?: string) {
-  const { GET } = await import("@/app/api/reader/[id]/speech/audio/route");
+  const { GET } = await import("@/app/api/v1/articles/[id]/speech/audio/route");
   const request = getReq(`http://test/api/reader/${id}/speech/audio`);
   if (range) request.headers.set("Range", range);
   return GET(request, withParams({ id }));

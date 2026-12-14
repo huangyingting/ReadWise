@@ -1,0 +1,99 @@
+/**
+ * Hooks for the reader's tools: comprehension quiz, translation, the AI tutor,
+ * and narration. AI-backed responses carry `fallback` when the deterministic
+ * fallback answered instead of the model.
+ */
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { endpoints } from "@readwise/contracts";
+import { useApi } from "@/auth/AuthProvider";
+import { deviceTimezone, localDate } from "@/lib/local-date";
+import { queryKeys } from "./queries";
+
+export function useArticleQuiz(articleId: string) {
+  const api = useApi();
+  return useQuery({
+    queryKey: queryKeys.quiz(articleId),
+    queryFn: () => api.call(endpoints.getArticleQuiz, { params: { id: articleId } }),
+    staleTime: Infinity,
+  });
+}
+
+export function useQuizHistory(articleId: string) {
+  const api = useApi();
+  return useQuery({
+    queryKey: queryKeys.quizHistory(articleId),
+    queryFn: () => api.call(endpoints.getQuizHistory, { params: { id: articleId } }),
+  });
+}
+
+export function useSubmitQuiz(articleId: string) {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (answers: { index: number; selectedIndex: number }[]) =>
+      api.call(endpoints.submitQuizAttempt, {
+        params: { id: articleId },
+        body: { answers, timezone: deviceTimezone(), localDate: localDate() },
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.quizHistory(articleId) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.today });
+    },
+  });
+}
+
+export function useTranslation(articleId: string, lang: string | null) {
+  const api = useApi();
+  return useQuery({
+    queryKey: queryKeys.translation(articleId, lang ?? ""),
+    enabled: lang !== null,
+    queryFn: () => api.call(endpoints.translateArticle, { params: { id: articleId }, body: { lang: lang ?? "" } }),
+    staleTime: Infinity,
+  });
+}
+
+export function useTutorConversation(articleId: string) {
+  const api = useApi();
+  return useQuery({
+    queryKey: queryKeys.tutor(articleId),
+    queryFn: () => api.call(endpoints.getTutorConversation, { params: { id: articleId } }),
+  });
+}
+
+export function useAskTutor(articleId: string) {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (question: string) => api.call(endpoints.askTutor, { params: { id: articleId }, body: { question } }),
+    onSuccess: (answer) => queryClient.setQueryData(queryKeys.tutor(articleId), { messages: answer.messages }),
+  });
+}
+
+export function useClearTutor(articleId: string) {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.call(endpoints.clearTutorConversation, { params: { id: articleId } }),
+    onSuccess: () => queryClient.setQueryData(queryKeys.tutor(articleId), { messages: [] }),
+  });
+}
+
+/** Key words for the article with explanations and the caller's saved state. */
+export function useArticleVocabulary(articleId: string) {
+  const api = useApi();
+  return useQuery({
+    queryKey: queryKeys.vocabulary(articleId),
+    queryFn: () => api.call(endpoints.getArticleVocabulary, { params: { id: articleId } }),
+  });
+}
+
+/** Prepares (or reuses) narration; `audioUrl` is null when narration is unavailable. */
+export function useNarration(articleId: string, enabled: boolean) {
+  const api = useApi();
+  return useQuery({
+    queryKey: queryKeys.narration(articleId),
+    enabled,
+    queryFn: () => api.call(endpoints.prepareNarration, { params: { id: articleId } }),
+    staleTime: Infinity,
+  });
+}

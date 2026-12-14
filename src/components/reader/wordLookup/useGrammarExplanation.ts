@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useRef, useState } from "react";
+import { endpoints } from "@readwise/contracts";
+import { api } from "@/lib/api-v1/web-client";
 import type { GrammarResult } from "@/components/GrammarPopover";
 
 type ContextSentenceProvider = (phrase: string) => string;
@@ -12,15 +14,11 @@ async function requestGrammarExplanation(
   phrase: string,
   contextSentence: string,
 ) {
-  const res = await fetch(`/api/reader/${articleId}/grammar`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ phrase, contextSentence }),
+  const result: GrammarResult = await api.call(endpoints.explainGrammar, {
+    params: { id: articleId },
+    body: { phrase, contextSentence },
   });
-
-  if (!res.ok) throw new Error("Request failed");
-
-  return (await res.json()) as GrammarResult;
+  return result;
 }
 
 export function useGrammarExplanation(

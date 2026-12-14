@@ -166,7 +166,7 @@ test("assignment lifecycle round trip updates student and teacher progress", asy
     await expect(studentPage).toHaveURL(/\/forbidden$/);
 
     await teacherPage.route(
-      `**/api/classrooms/${classroom.id}/article-options*`,
+      `**/api/v1/classrooms/${classroom.id}/article-options*`,
       async (route) => {
         await route.fulfill({
           status: 500,
@@ -207,7 +207,7 @@ test("assignment lifecycle round trip updates student and teacher progress", asy
     const assignmentResponsePromise = teacherPage.waitForResponse(
       (response) =>
         response.request().method() === "POST" &&
-        response.url().endsWith(`/api/classrooms/${classroom.id}/assignments`),
+        response.url().endsWith(`/api/v1/classrooms/${classroom.id}/assignments`),
     );
     await teacherPage.getByRole("button", { name: "Assign article" }).click();
     const assignmentResponse = await assignmentResponsePromise;
@@ -248,7 +248,7 @@ test("assignment lifecycle round trip updates student and teacher progress", asy
       releaseFailureRequest = () => resolve();
     });
     await studentPage.route(
-      "**/api/assignments/*/completion",
+      "**/api/v1/assignments/*/completion",
       async (route) => {
         await failureRequestGate;
         await route.fulfill({
@@ -270,7 +270,7 @@ test("assignment lifecycle round trip updates student and teacher progress", asy
       releaseSuccessRequest = () => resolve();
     });
     await studentPage.route(
-      "**/api/assignments/*/completion",
+      "**/api/v1/assignments/*/completion",
       async (route) => {
         await successRequestGate;
         await route.continue();
@@ -298,7 +298,7 @@ test("assignment lifecycle round trip updates student and teacher progress", asy
     await expect(outsiderPage.getByText("No assignments yet")).toBeVisible();
 
     const outsiderAttempt = await outsiderPage.request.post(
-      `/api/assignments/${assignmentPayload.assignment.id}/completion`,
+      `/api/v1/assignments/${assignmentPayload.assignment.id}/completion`,
       { data: { status: "COMPLETED" } },
     );
     expect(outsiderAttempt.status()).toBe(404);

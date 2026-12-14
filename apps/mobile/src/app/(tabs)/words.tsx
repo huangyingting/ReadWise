@@ -1,0 +1,131 @@
+import { useState } from "react";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { router } from "expo-router";
+import type { Highlight, SavedWord } from "@readwise/contracts";
+import { useDeleteHighlight, useHighlights } from "@/api/collections";
+import { useUnsaveWord, useWords } from "@/api/queries";
+import { PagedList } from "@/ui/PagedList";
+import { AppText, Button, Card, Stack, TextField } from "@/ui/primitives";
+import { SegmentedControl } from "@/ui/SegmentedControl";
+import { useTheme } from "@/ui/theme";
+
+type Filter = "all" | "due" | "new";
+type Collection = "words" | "highlights";
+
+function WordRow({ word, onRemove, removing }: { word: SavedWord; onRemove: () => void; removing: boolean }) {
+  return (
+    <Card>
+      <AppText variant="heading">{word.word}</AppText>
+      {word.explanation ? <AppText>{word.explanation}</AppText> : null}
+      {word.contextSentence ? (
+        <AppText variant="caption" muted>
+          {word.contextSentence}
+        </AppText>
+      ) : null}
+      <Button label="Remove" variant="ghost" loading={removing} onPress={onRemove} accessibilityLabel={`Remove ${word.word}`} />
+    </Card>
+  );
+}
+
+function HighlightRow({ highlight, onRemove, removing }: { highlight: Highlight; onRemove: () => void; removing: boolean }) {
+  return (
+    <Card
+      onPress={() => router.push({ pathname: "/article/[id]", params: { id: highlight.article.id } })}
+      accessibilityLabel={`Highlight from ${highlight.article.title}`}
+    >
+      <AppText>“{highlight.quote}”</AppText>
+      {highlight.note ? <AppText muted>{highlight.note}</AppText> : null}
+      <AppText variant="caption" tone="primary">
+        {highlight.article.title}
+      </AppText>
+      <Button label="Delete" variant="ghost" loading={removing} onPress={onRemove} accessibilityLabel="Delete highlight" />
+    </Card>
+  );
+}
+
+export default function WordsScreen() {
+  const { palette } = useTheme();
+  const [collection, setCollection] = useState<Collection>("words");
+  const [filter, setFilter] = useState<Filter>("all");
+  const [search, setSearch] = useState("");
+  const words = useWords(filter, search.trim());
+  const unsave = useUnsaveWord();
+  const highlights = useHighlights();
+  const deleteHighlight = useDeleteHighlight();
+  const total = collection === "words" ? words.data?.pages[0]?.total : highlights.data?.pages[0]?.total;
+
+  const header = (
+    <Stack gap={4}>
+      <Stack gap={1}>
+        <AppText variant="title">Words</AppText>
+        {total !== undefined ? <AppText muted>{total} saved</AppText> : null}
+      </Stack>
+      <SegmentedControl
+        label="Saved collection"
+        value={collection}
+        onChange={setCollection}
+        options={[
+          { value: "words", label: "Words" },
+          { value: "highlights", label: "Highlights" },
+        ]}
+      />
+      {collection === "words" ? (
+        <Stack gap={4}>
+          <TextField label="Search words" value={search} onChangeText={setSearch} autoCapitalize="none" autoCorrect={false} />
+          <SegmentedControl
+            label="Word filter"
+            value={filter}
+            onChange={setFilter}
+            options={[
+              { value: "all", label: "All" },
+              { value: "due", label: "Due" },
+              { value: "new", label: "New" },
+            ]}
+          />
+        </Stack>
+      ) : null}
+      {unsave.isError ? <AppText tone="danger">Could not remove that word. Try again.</AppText> : null}
+      {deleteHighlight.isError ? <AppText tone="danger">Could not delete that highlight. Try again.</AppText> : null}
+    </Stack>
+  );
+
+  if (collection === "highlights") {
+    return (
+      <SafeAreaView style={{ flex: 1, backgroundColor: palette.bg }} edges={["top"]}>
+        <PagedList
+          query={highlights}
+          header={header}
+          renderItem={(highlight) => (
+            <HighlightRow
+              highlight={highlight}
+              removing={deleteHighlight.isPending && deleteHighlight.variables === highlight.id}
+              onRemove={() => deleteHighlight.mutate(highlight.id)}
+            />
+          )}
+          emptyTitle="No highlights yet"
+          emptyDescription="Highlights you make while reading on the web appear here."
+          errorFallback="Could not load your highlights."
+        />
+      </SafeAreaView>
+    );
+  }
+
+  return (
+    <SafeAreaView style={{ flex: 1, backgroundColor: palette.bg }} edges={["top"]}>
+      <PagedList
+        query={words}
+        header={header}
+        renderItem={(word) => (
+          <WordRow
+            word={word}
+            removing={unsave.isPending && unsave.variables === word.word}
+            onRemove={() => unsave.mutate(word.word)}
+          />
+        )}
+        emptyTitle="No words yet"
+        emptyDescription="Tap a word while reading to look it up and save it."
+        errorFallback="Could not load your words."
+      />
+    </SafeAreaView>
+  );
+}

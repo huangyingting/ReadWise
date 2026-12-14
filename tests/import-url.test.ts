@@ -7,7 +7,7 @@ import { Prisma } from "@prisma/client";
 import type { ScrapedArticle } from "@/lib/scraper/types";
 import type { UrlImportDeps } from "@/lib/import/url-import";
 
-const req = new Request("http://localhost/api/articles/import", { method: "POST" });
+const req = new Request("http://localhost/api/v1/imports", { method: "POST" });
 const session = { user: { id: "user-1", role: "Reader" }, expires: "2099-01-01" } as Session;
 
 const scraped: ScrapedArticle = {

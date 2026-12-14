@@ -92,7 +92,7 @@ before(() => {
         calls.push(["setPasswordForUser", input]);
         return { userId: "admin-1", created: true };
       },
-      listAccountInvitations: async () => [invitation],
+      listAccountInvitations: async () => [{ ...invitation, invitedBy: null, acceptedBy: null }],
       createAccountInvitation: async (input: unknown) => {
         calls.push(["createAccountInvitation", input]);
         return { invitation, token: "token", delivery: { queued: true } };
@@ -139,8 +139,10 @@ beforeEach(() => {
 });
 
 /** Handler context; cast because the exported handlers are typed as Next route handlers. */
+const log = { error: () => {}, warn: () => {}, info: () => {} };
+
 function ctx(overrides: Record<string, unknown> = {}) {
-  return { req, session, requestId, ...overrides } as never;
+  return { req, session, requestId, log, ...overrides } as never;
 }
 
 async function rejectsWith(action: Promise<unknown>, status: number, code?: string) {
@@ -153,7 +155,7 @@ async function rejectsWith(action: Promise<unknown>, status: number, code?: stri
 }
 
 test("password sign-in sets a session cookie only for valid credentials", async () => {
-  const { POST } = await import("@/app/api/auth/password/login/route");
+  const { POST } = await import("@/app/api/v1/auth/password/login/route");
   const body = { email: "reader@example.test", password: "correct horse battery staple" };
 
   await rejectsWith(POST(ctx({ body })), 401);
@@ -167,8 +169,8 @@ test("password sign-in sets a session cookie only for valid credentials", async 
 });
 
 test("password recovery accepts requests without revealing accounts and resets with a token", async () => {
-  const forgot = await import("@/app/api/auth/password/forgot/route");
-  const reset = await import("@/app/api/auth/password/reset/route");
+  const forgot = await import("@/app/api/v1/auth/password/forgot/route");
+  const reset = await import("@/app/api/v1/auth/password/reset/route");
 
   const accepted = await forgot.POST(ctx({ body: { email: "anyone@example.test" } }));
   assert.equal(accepted.status, 202);
@@ -180,24 +182,25 @@ test("password recovery accepts requests without revealing accounts and resets w
 });
 
 test("invitation inspection and email verification go through the admission service", async () => {
-  const invitationRoute = await import("@/app/api/auth/invitation/route");
-  const verifyRoute = await import("@/app/api/auth/verify-email/route");
+  const invitationRoute = await import("@/app/api/v1/auth/invitation/route");
+  const verifyRoute = await import("@/app/api/v1/auth/verify-email/route");
 
   const inspected = await invitationRoute.POST(ctx({ body: { token: "invite-token" } }));
   assert.equal((await inspected.json()).invitation.status, "pending");
 
   const verified = await verifyRoute.POST(ctx({ body: { token: "verify-token" } }));
-  assert.equal(verified.status, 201);
+  assert.equal(verified.status, 200);
   assert.deepEqual(cookies, [{ sessionToken: "verified-session" }]);
 });
 
 test("registration requires an invitation, or working mail delivery in public mode", async () => {
-  const { POST } = await import("@/app/api/auth/register/route");
+  const { POST } = await import("@/app/api/v1/auth/register/route");
   const body = { email: "reader@example.test", password: "correct horse battery staple", name: "Reader" };
 
   await rejectsWith(POST(ctx({ body })), 403, "invitation_required");
   const invited = await POST(ctx({ body: { ...body, token: "invite-token" } }));
-  assert.equal(invited.status, 201);
+  assert.equal(invited.status, 200);
+  assert.equal((await invited.json()).outcome, "signed_in");
   assert.deepEqual(cookies, [{ sessionToken: "invited-session" }]);
 
   mode = "public";
@@ -205,12 +208,14 @@ test("registration requires an invitation, or working mail delivery in public mo
   await rejectsWith(POST(ctx({ body })), 503, "email_unavailable");
   mailConfigured = true;
   const pending = await POST(ctx({ body }));
-  assert.equal(pending.status, 202);
+  assert.equal(pending.status, 200);
+  assert.equal((await pending.json()).outcome, "verification_sent");
   assert.deepEqual(calls.at(-1), ["beginPublicRegistration", body]);
 });
 
 test("authentication methods are listed and a password can be added", async () => {
-  const { GET, PUT } = await import("@/app/api/account/auth-methods/route");
+  const { GET } = await import("@/app/api/v1/account/auth-methods/route");
+  const { PUT } = await import("@/app/api/v1/account/password/route");
 
   assert.deepEqual(await (await GET(ctx())).json(), { hasPassword: true, providers: ["admin-1"] });
 
@@ -220,7 +225,7 @@ test("authentication methods are listed and a password can be added", async () =
 });
 
 test("admins list and create invitations in invitation-only mode with an audited link", async () => {
-  const { GET, POST } = await import("@/app/api/admin/invitations/route");
+  const { GET, POST } = await import("@/app/api/v1/admin/invitations/route");
 
   const listed = await (await GET(ctx())).json();
   assert.equal(listed.invitations[0].id, "inv-1");
@@ -248,8 +253,8 @@ test("admins list and create invitations in invitation-only mode with an audited
 });
 
 test("admins rotate and revoke invitations with audit records", async () => {
-  const rotate = await import("@/app/api/admin/invitations/[id]/rotate/route");
-  const revoke = await import("@/app/api/admin/invitations/[id]/route");
+  const rotate = await import("@/app/api/v1/admin/invitations/[id]/rotate/route");
+  const revoke = await import("@/app/api/v1/admin/invitations/[id]/route");
   const params = { id: "inv-1" };
 
   const rotated = await (await rotate.POST(ctx({ params, body: {} }))).json();

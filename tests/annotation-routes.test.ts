@@ -11,6 +11,10 @@ import assert from "node:assert/strict";
 import { ApiError } from "@/lib/errors/api-error";
 import { type RouteHandler, getReq, jsonPost, makeJsonRequest, withParams } from "./support/route";
 import { type AuthState, fullAuthExports } from "./support/auth-mock";
+import { annotationResponseRow, guidedPromptRow } from "./support/classroom-fixtures";
+
+const REVIEW_ASSIGNMENT = { id: "as1", classroomId: "c1", classroomName: "Class", articleId: "a1", articleTitle: "Coral" };
+const wire = (value: unknown) => JSON.parse(JSON.stringify(value));
 
 type Failure = { ok: false; status: number; reason: string };
 type AuditFactory = (entry: { action: string; targetId: string; metadata: Record<string, unknown> }) => Record<string, unknown>;
@@ -45,17 +49,17 @@ before(() => {
       },
       getAssignmentAnnotationReview: async (assignmentId: string) => {
         calls.push({ fn: "review", args: [assignmentId] });
-        return failure ?? { ok: true, review: { assignment: { id: assignmentId }, guides: [], evidence: [] } };
+        return failure ?? { ok: true, review: { assignment: { ...REVIEW_ASSIGNMENT, id: assignmentId }, guides: [], evidence: [] } };
       },
       createGuidedAnnotation: async (_viewer: unknown, assignmentId: string, input: unknown, audit: AuditFactory) => {
         calls.push({ fn: "create", args: [assignmentId, input] });
         auditInputs.push(audit({ action: "assignment_annotation.create", targetId: "g1", metadata: { assignmentId } }));
-        return failure ?? { ok: true, guide: { id: "g1" } };
+        return failure ?? { ok: true, guide: guidedPromptRow() };
       },
       updateGuidedAnnotation: async (_viewer: unknown, id: string, prompt: string, audit: AuditFactory) => {
         calls.push({ fn: "update", args: [id, prompt] });
         auditInputs.push(audit({ action: "assignment_annotation.update", targetId: id, metadata: {} }));
-        return failure ?? { ok: true, guide: { id, prompt } };
+        return failure ?? { ok: true, guide: guidedPromptRow({ id, prompt }) };
       },
       deleteGuidedAnnotation: async (_viewer: unknown, id: string, audit: AuditFactory) => {
         calls.push({ fn: "delete", args: [id] });
@@ -64,7 +68,7 @@ before(() => {
       },
       submitAnnotationResponse: async (viewer: { id: string }, assignmentId: string, input: unknown) => {
         calls.push({ fn: "respond", args: [viewer.id, assignmentId, input] });
-        return failure ?? { ok: true, response: { id: "r1" } };
+        return failure ?? { ok: true, response: annotationResponseRow() };
       },
       deleteAnnotationResponse: async (viewer: { id: string }, id: string) => {
         calls.push({ fn: "withdraw", args: [viewer.id, id] });
@@ -84,19 +88,19 @@ beforeEach(() => {
 
 async function routes() {
   return {
-    reader: (await import("@/app/api/reader/[id]/annotations/route")) as { GET: RouteHandler },
-    guides: (await import("@/app/api/assignments/[id]/annotations/route")) as { GET: RouteHandler; POST: RouteHandler },
-    guide: (await import("@/app/api/assignment-annotations/[id]/route")) as { PATCH: RouteHandler; DELETE: RouteHandler },
-    respond: (await import("@/app/api/assignments/[id]/annotation-responses/route")) as { POST: RouteHandler },
-    response: (await import("@/app/api/annotation-responses/[id]/route")) as { DELETE: RouteHandler },
+    reader: (await import("@/app/api/v1/articles/[id]/annotations/route")) as { GET: RouteHandler },
+    guides: (await import("@/app/api/v1/assignments/[id]/annotations/route")) as { GET: RouteHandler; POST: RouteHandler },
+    guide: (await import("@/app/api/v1/guided-prompts/[id]/route")) as { PATCH: RouteHandler; DELETE: RouteHandler },
+    respond: (await import("@/app/api/v1/assignments/[id]/annotation-responses/route")) as { POST: RouteHandler },
+    response: (await import("@/app/api/v1/annotation-responses/[id]/route")) as { DELETE: RouteHandler },
   };
 }
 
-const READER = "http://test/api/reader/a1/annotations";
-const GUIDES = "http://test/api/assignments/as1/annotations";
-const RESPOND = "http://test/api/assignments/as1/annotation-responses";
-const GUIDE = "http://test/api/assignment-annotations/g1";
-const RESPONSE = "http://test/api/annotation-responses/r1";
+const READER = "http://test/api/v1/articles/a1/annotations";
+const GUIDES = "http://test/api/v1/assignments/as1/annotations";
+const RESPOND = "http://test/api/v1/assignments/as1/annotation-responses";
+const GUIDE = "http://test/api/v1/guided-prompts/g1";
+const RESPONSE = "http://test/api/v1/annotation-responses/r1";
 const assignment = withParams({ id: "as1" });
 const anchor = { quote: "reefs recover", startOffset: 10, endOffset: 23, prefix: "Some ", suffix: " slowly", levelKey: "B1" };
 
@@ -129,11 +133,11 @@ test("teachers create, edit, and delete prompts; each change is audited by id", 
   const r = await routes();
   const created = await r.guides.POST(jsonPost(GUIDES, { ...anchor, prompt: "  Why does this matter?  " }), assignment);
   assert.equal(created.status, 201);
-  assert.deepEqual(await created.json(), { guide: { id: "g1" } });
+  assert.deepEqual(await created.json(), { guide: wire(guidedPromptRow()) });
   assert.deepEqual(calls.at(-1), { fn: "create", args: ["as1", { ...anchor, prompt: "Why does this matter?" }] });
 
   const updated = await r.guide.PATCH(makeJsonRequest(GUIDE, "PATCH", { prompt: "New prompt" }), withParams({ id: "g1" }));
-  assert.deepEqual(await updated.json(), { guide: { id: "g1", prompt: "New prompt" } });
+  assert.deepEqual(await updated.json(), { guide: wire(guidedPromptRow({ prompt: "New prompt" })) });
   const deleted = await r.guide.DELETE(makeJsonRequest(GUIDE, "DELETE"), withParams({ id: "g1" }));
   assert.deepEqual(await deleted.json(), { ok: true });
 
@@ -147,7 +151,7 @@ test("teachers create, edit, and delete prompts; each change is audited by id", 
   );
 
   const review = await r.guides.GET(getReq(GUIDES), assignment);
-  assert.deepEqual(await review.json(), { assignment: { id: "as1" }, guides: [], evidence: [] });
+  assert.deepEqual(await review.json(), { assignment: REVIEW_ASSIGNMENT, guides: [], evidence: [] });
 });
 
 test("prompt and response bodies are validated", async () => {
@@ -174,11 +178,11 @@ test("learners reply, share evidence, and withdraw their own responses", async (
   const r = await routes();
   const reply = await r.respond.POST(jsonPost(RESPOND, { annotationId: "g1", body: " Because… " }), assignment);
   assert.equal(reply.status, 201);
-  assert.deepEqual(await reply.json(), { response: { id: "r1" } });
-  assert.deepEqual(calls.at(-1), { fn: "respond", args: ["user-1", "as1", { annotationId: "g1", anchor: undefined, body: "Because…" }] });
+  assert.deepEqual(await reply.json(), { response: wire(annotationResponseRow()) });
+  assert.deepEqual(calls.at(-1), { fn: "respond", args: ["user-1", "as1", { annotationId: "g1", anchor: null, body: "Because…" }] });
 
   await r.respond.POST(jsonPost(RESPOND, { anchor, body: "" }), assignment);
-  assert.deepEqual(calls.at(-1)?.args[2], { annotationId: undefined, anchor, body: "" });
+  assert.deepEqual(calls.at(-1)?.args[2], { annotationId: null, anchor, body: "" });
 
   const withdrawn = await r.response.DELETE(makeJsonRequest(RESPONSE, "DELETE"), withParams({ id: "r1" }));
   assert.deepEqual(await withdrawn.json(), { ok: true });

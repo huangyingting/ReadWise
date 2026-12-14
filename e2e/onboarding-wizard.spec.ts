@@ -149,7 +149,7 @@ test("completes the five-step onboarding wizard and reaches the welcome screen",
   const completionResponse = page.waitForResponse(
     (response) =>
       response.request().method() === "POST" &&
-      new URL(response.url()).pathname === "/api/onboarding",
+      new URL(response.url()).pathname === "/api/v1/me/onboarding",
     { timeout: 120_000 },
   );
   await page.keyboard.press("Enter");

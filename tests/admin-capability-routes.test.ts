@@ -54,9 +54,20 @@ before(() => {
     namedExports: {
       listAdminJobs: async () => {
         handlerCalls.jobs++;
-        return { jobs: [], total: 0, page: 1, totalPages: 1 };
+        return {
+          jobs: [],
+          total: 0,
+          page: 1,
+          pageSize: 25,
+          totalPages: 1,
+          status: null,
+          type: null,
+          articleId: null,
+          failureReason: null,
+          stuck: false,
+        };
       },
-      getJobDashboard: async () => ({ byStatus: {}, byType: {}, stuck: [] }),
+      getJobDashboard: async () => ({ byStatus: {}, byType: {}, total: 0, stuck: 0, recentFailures: [], deadLetter: [] }),
     },
   });
   mock.module("@/lib/article-library/admin-tags", {
@@ -71,7 +82,12 @@ before(() => {
     namedExports: {
       getAdminAnalytics: async () => {
         handlerCalls.analytics++;
-        return { totals: {} };
+        return {
+          articlesByCategory: [],
+          articlesByLevel: [],
+          memberActivity: { totalMembers: 0, activeReaders: 0, readsTracked: 0, completedReads: 0, savedWords: 0 },
+          topTags: [],
+        };
       },
     },
   });
@@ -112,29 +128,29 @@ const cases: Array<{
 }> = [
   {
     name: "jobs admin API",
-    module: "@/app/api/admin/jobs/route",
-    url: "http://test/api/admin/jobs",
+    module: "@/app/api/v1/admin/jobs/route",
+    url: "http://test/api/v1/admin/jobs",
     capability: CAPABILITIES.jobsManage,
     callKey: "jobs",
   },
   {
     name: "tags admin API",
-    module: "@/app/api/admin/tags/route",
-    url: "http://test/api/admin/tags",
+    module: "@/app/api/v1/admin/tags/route",
+    url: "http://test/api/v1/admin/tags",
     capability: CAPABILITIES.tagsManage,
     callKey: "tags",
   },
   {
     name: "analytics admin API",
-    module: "@/app/api/admin/analytics/route",
-    url: "http://test/api/admin/analytics",
+    module: "@/app/api/v1/admin/analytics/route",
+    url: "http://test/api/v1/admin/analytics",
     capability: CAPABILITIES.analyticsView,
     callKey: "analytics",
   },
   {
     name: "security events admin API",
-    module: "@/app/api/admin/security/events/route",
-    url: "http://test/api/admin/security/events",
+    module: "@/app/api/v1/admin/security/events/route",
+    url: "http://test/api/v1/admin/security/events",
     capability: CAPABILITIES.securityView,
     callKey: "security",
   },

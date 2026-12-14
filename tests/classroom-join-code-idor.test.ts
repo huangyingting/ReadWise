@@ -55,7 +55,7 @@ before(() => {
         commandCalls.push("view");
         return null;
       },
-      toJoinCodeView: () => ({ displayCode: "ABCD-2345", status: "active" }),
+      toJoinCodeView: () => ({ displayCode: "ABCD-2345", status: "active", expiresAt: null, maxUses: null, useCount: 0 }),
       rotateClassroomJoinCode: async () => {
         commandCalls.push("rotate");
         return { joinCode: { code: "ABCD2345", expiresAt: null, maxUses: null }, replaced: false };
@@ -85,12 +85,12 @@ beforeEach(() => {
 });
 
 async function callAll(classroomId: string): Promise<number[]> {
-  const route = (await import("@/app/api/classrooms/[id]/join-code/route")) as {
+  const route = (await import("@/app/api/v1/classrooms/[id]/join-code/route")) as {
     GET: RouteHandler;
     POST: RouteHandler;
     DELETE: RouteHandler;
   };
-  const url = `http://test/api/classrooms/${classroomId}/join-code`;
+  const url = `http://test/api/v1/classrooms/${classroomId}/join-code`;
   const params = () => withParams({ id: classroomId });
   return [
     (await route.GET(getReq(url), params())).status,

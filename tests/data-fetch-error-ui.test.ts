@@ -2,14 +2,13 @@
  * UI wiring tests for explicit data-fetch error + retry states (#1188).
  *
  * These components used to fail closed: reminder preferences rendered nothing on
- * `/api/push/preferences` failure and the Offline Library collapsed IndexedDB
+ * a failed preference fetch and the Offline Library collapsed IndexedDB
  * failures into an empty state. The tests follow the repo source-string
- * convention for client islands and mock `client-fetch` where an endpoint is
- * asserted.
+ * convention for client islands, including the contract endpoints they call.
  */
 process.env.LOG_LEVEL = "error";
 
-import { before, beforeEach, mock, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve, join } from "node:path";
@@ -20,47 +19,10 @@ function readSrc(relPath: string): string {
   return readFileSync(join(WORKTREE, relPath), "utf8");
 }
 
-type GetCall = { url: string };
-let getCalls: GetCall[] = [];
-let clientFetch: typeof import("@/lib/client-fetch");
-
-before(async () => {
-  mock.module("@/lib/client-fetch", {
-    namedExports: {
-      getJson: async (url: string) => {
-        getCalls.push({ url });
-        return {
-          preference: {
-            enabled: true,
-            preferredHour: null,
-            quietHoursStart: null,
-            quietHoursEnd: null,
-            timezone: "UTC",
-          },
-        };
-      },
-      putJson: async () => ({
-        preference: {
-          enabled: true,
-          preferredHour: null,
-          quietHoursStart: null,
-          quietHoursEnd: null,
-          timezone: "UTC",
-        },
-      }),
-    },
-  });
-  clientFetch = await import("@/lib/client-fetch");
-});
-
-beforeEach(() => {
-  getCalls = [];
-});
-
-test("ReminderPreferencesForm fetches the exact push preferences endpoint", async () => {
-  await clientFetch.getJson("/api/push/preferences");
-  assert.equal(getCalls.length, 1);
-  assert.equal(getCalls[0]?.url, "/api/push/preferences");
+test("ReminderPreferencesForm reads and writes the reminder preference endpoints", () => {
+  const src = readSrc("src/components/ReminderPreferencesForm.tsx");
+  assert.ok(src.includes("endpoints.getReminderPreference"), "loads through the contract endpoint");
+  assert.ok(src.includes("endpoints.updateReminderPreference"), "saves through the contract endpoint");
 });
 
 test("ReminderPreferencesForm has explicit loading, error, retry, and ready states", () => {

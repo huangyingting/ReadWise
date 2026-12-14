@@ -1,6 +1,7 @@
 "use client";
 
-import { ORIGINAL_LEVEL, levelQuery, type ReadingLevelKey } from "@/lib/article-levels/levels";
+import { buildUrl, endpoints } from "@readwise/contracts";
+import { ORIGINAL_LEVEL, type ReadingLevelKey } from "@/lib/article-levels/levels";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   captureOfflineMutationGeneration,
@@ -11,7 +12,8 @@ import {
 } from "@/lib/offline/sync-runtime";
 import { OFFLINE_ACTOR_HEADER } from "@/lib/offline-sync";
 import { currentBrowserLocalDate } from "@/lib/browser-local-date";
-import { clientErrorMessage, postJson } from "@/lib/client-fetch";
+import { clientErrorMessage } from "@/lib/client-fetch";
+import { api } from "@/lib/api-v1/web-client";
 
 export type QuizQuestion = {
   question: string;
@@ -124,7 +126,7 @@ export function useArticleQuizPanel(
   levelKey: ReadingLevelKey = ORIGINAL_LEVEL,
 ): UseArticleQuizPanelResult {
   // Level-scoped quiz (#1303): adapted levels have their own questions.
-  const levelSuffix = levelQuery(levelKey);
+  const level = levelKey === ORIGINAL_LEVEL ? undefined : levelKey;
   const [loaded, setLoaded] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -167,7 +169,7 @@ export function useArticleQuizPanel(
     setLoading(true);
     setError(null);
     try {
-      const data = await postJson<QuizResponse>(`/api/reader/${articleId}/quiz${levelSuffix}`, {});
+      const data: QuizResponse = await api.call(endpoints.getArticleQuiz, { params: { id: articleId }, query: { level } });
       setQuestions(data.questions);
       setFallback(data.fallback);
       setLoaded(true);
@@ -180,9 +182,7 @@ export function useArticleQuizPanel(
 
   async function loadHistory() {
     try {
-      const res = await fetch(`/api/reader/${articleId}/quiz/history`);
-      if (!res.ok) return;
-      const data = (await res.json()) as HistoryResponse;
+      const data: HistoryResponse = await api.call(endpoints.getQuizHistory, { params: { id: articleId } });
       setAttempts(data.attempts);
       setBest(data.best);
     } catch {
@@ -209,7 +209,7 @@ export function useArticleQuizPanel(
 
     const generation = captureOfflineMutationGeneration();
     const clientMutationId = newClientMutationId();
-    const endpoint = `/api/reader/${articleId}/quiz/attempt${levelSuffix}`;
+    const endpoint = buildUrl(endpoints.submitQuizAttempt, { params: { id: articleId }, query: { level } });
     const payload = {
       answers: buildSubmittedAnswers(questions, answers),
       clientMutationId,

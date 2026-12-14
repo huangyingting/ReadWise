@@ -1,7 +1,7 @@
 ---
 type: "reference"
 status: "current"
-last_updated: "2026-11-17"
+last_updated: "2026-12-13"
 description: "Documents data classification, retention, export, cascade, and privacy treatment across Prisma models and client stores. Captures current model-by-model classification, deletion behavior, retention windows, export handling, and follow-up gaps."
 ---
 
@@ -54,6 +54,8 @@ flowchart TD
 | `User` (id, name, email, image, role) | Auth / Account | **personal** | ✅ partial — id, name, email, image, role, timestamps | Cascade (self) | Not affected | Indefinite | No — email is PII; redacted in audit metadata |
 | `Account` (OAuth provider link; access_token, refresh_token, id_token, scope, providerAccountId) | Auth | **sensitive** | ⛔ provider name + type only; token columns explicitly omitted | Cascade via `Account.userId` | Not affected | Tied to session; NextAuth manages refresh | No — token fields are secrets; must never appear in logs |
 | `Session` (sessionToken, expires) | Auth | **sensitive** | ⛔ | Cascade via `Session.userId`; also via `revokeMemberSessions` | Not affected | `expires` column (NextAuth `session.maxAge`) | No — token is a secret |
+| `DeviceSession` (tokenHash, name, platform, lastUsedAt, expiresAt) | Auth | **sensitive** | ⛔ | Cascade via `DeviceSession.userId`; all of a user's rows are also deleted on password reset | Not affected | 90-day token expiry; rows expired for longer than `ACCOUNT_ADMISSION_RETENTION_DAYS` are deleted by retention maintenance (`device-auth`) | No — only the SHA-256 hash is stored; the raw token is never logged |
+| `DeviceAuthCode` (codeHash, codeChallenge, redirectUri, expiresAt, usedAt) | Auth | **sensitive** | ⛔ | Cascade via `DeviceAuthCode.userId` | Not affected | Single use, 2-minute expiry; pruned with device sessions by retention maintenance | No — code is stored hashed and never logged |
 | `VerificationToken` (token, expires) | Auth | **sensitive** | ⛔ | Not FK-linked to User; expires naturally | Not affected | `expires` column | No |
 | `PasswordCredential` (passwordHash, resetTokenHash, resetExpiresAt) | Account Admission | **sensitive** | ⛔ | Cascade via `PasswordCredential.userId` | Not affected | Password hash lives with User; reset token hash expires after one hour and is cleared by daily retention maintenance | No |
 | `PendingRegistration` (email, passwordHash, tokenHash) | Account Admission | **sensitive** | ⛔ — no User exists yet | Not FK-linked; consumed on verification | Not affected | 24-hour expiry; expired rows deleted by daily retention maintenance | No |
@@ -62,7 +64,8 @@ flowchart TD
 
 > `Account.access_token`, `refresh_token`, `id_token`, `providerAccountId`,
 > `scope`, and `session_state` are never included in exports, audit metadata, or
-> error context. `Session.sessionToken` is never logged.
+> error context. `Session.sessionToken` is never logged, and device tokens and
+> hand-off codes are only ever stored as hashes.
 >
 > Invitation, verification, and reset messages are persisted only as
 > AES-256-GCM ciphertext derived from `NEXTAUTH_SECRET`. The plaintext exists
@@ -126,12 +129,12 @@ flowchart TD
 
 | Model | Owning subsystem | Classification | Exported | User deletion | Tenant deletion | Retention | Log/metadata safe |
 |---|---|---|---|---|---|---|---|
-| `SavedWord` (word, explanation, example, contextSentence, SRS schedule fields) | Vocabulary / Learning | **personal** | ✅ (word, explanation, example, articleId, SRS fields, timestamps; `contextSentence` excluded — contains selected text) | Cascade via `SavedWord.userId`; selective context erasure via `clearSavedWordContextSentence` / `POST /api/vocabulary/erase-context` | Not affected | Deleted with user; `contextSentence` can be nulled independently | No — `contextSentence` is user-selected text; `explanation`/`example` are AI-derived; the export deliberately excludes `contextSentence` |
+| `SavedWord` (word, explanation, example, contextSentence, SRS schedule fields) | Vocabulary / Learning | **personal** | ✅ (word, explanation, example, articleId, SRS fields, timestamps; `contextSentence` excluded — contains selected text) | Cascade via `SavedWord.userId`; selective context erasure via `clearSavedWordContextSentence` / `POST /api/v1/words/erase-context` | Not affected | Deleted with user; `contextSentence` can be nulled independently | No — `contextSentence` is user-selected text; `explanation`/`example` are AI-derived; the export deliberately excludes `contextSentence` |
 
 > **Selective erasure (#897):** `SavedWord.contextSentence` stores the sentence
 > surrounding a saved word (user-selected passage). It is excluded from exports
 > and can now be nulled with `clearSavedWordContextSentence` or
-> `POST /api/vocabulary/erase-context`, preserving the word row, article id, and
+> `POST /api/v1/words/erase-context`, preserving the word row, article id, and
 > SRS schedule fields.
 
 ---
@@ -151,7 +154,7 @@ flowchart TD
 | `WordMastery` (familiarity, confidence, exposures, correctReviews, incorrectReviews, sourceArticleIds) | Learning | **derived** | ✅ all mastery fields, timestamps | Cascade via `WordMastery.userId` | Not affected | Deleted with user | Safe (aggregate scores only; sourceArticleIds are ids, not content) |
 | `ArticleMastery` (comprehensionScore, readingCompletion, quizScore, etc.) | Learning | **derived** | ✅ all mastery fields, timestamps | Cascade via `ArticleMastery.userId` + article | Cascade via article | Deleted with user or article | Safe |
 | `SkillMastery` (confidence, evidenceCount, recentEvidence) | Learning | **derived** | ✅ skill, confidence, evidenceCount, recentEvidence, timestamps | Cascade via `SkillMastery.userId` | Not affected | Deleted with user | `recentEvidence` is a bounded JSON array of `{outcome, weight, at}` — no sensitive content per schema comment |
-| `LearnerCoachMemory` (skill, confidence, evidenceCount, lastObservedAt, trend) | Learning | **derived** | ✅ skill, confidence, evidenceCount, lastObservedAt, trend, createdAt | Cascade via `LearnerCoachMemory.userId` | Not affected | Indefinite (stale > 90d decays in weight, not auto-deleted); deleted with user; user-facing clear via `DELETE /api/coach-memory` | Safe — **structured aggregate signals only**, banned by schema + `upsertCoachMemory` allowlist from storing prompts, article/selected/question/answer text, definitions, examples, notes, tokens, article/question/session ids, or PII. Hard-delete leaves `SkillMastery` (source of truth) intact |
+| `LearnerCoachMemory` (skill, confidence, evidenceCount, lastObservedAt, trend) | Learning | **derived** | ✅ skill, confidence, evidenceCount, lastObservedAt, trend, createdAt | Cascade via `LearnerCoachMemory.userId` | Not affected | Indefinite (stale > 90d decays in weight, not auto-deleted); deleted with user; user-facing clear via `DELETE /api/v1/me/coach-memory` | Safe — **structured aggregate signals only**, banned by schema + `upsertCoachMemory` allowlist from storing prompts, article/selected/question/answer text, definitions, examples, notes, tokens, article/question/session ids, or PII. Hard-delete leaves `SkillMastery` (source of truth) intact |
 | `StudyPlanSnapshot` (weekStart/weekEnd/generatedAt, summary, isStarter, weakAreas, items, sourceVersion) | Learning / Study plan | **derived** | ✅ controlled metadata only — weekStart, weekEnd, generatedAt, summary, isStarter, weakAreas, items, sourceVersion, createdAt | Cascade via `StudyPlanSnapshot.userId` | Not affected | Deleted with user; one row per `(userId, weekStart)` (upsert refresh updates generatedAt/sourceVersion) | Safe when aggregate-only: never include article text, selected text, prompts, definitions, translations, tokens, or credentials in `summary`/`weakAreas`/`items` |
 | `TodaySession` (localDate, timezoneSnapshot, primaryArticleId, backupArticleIds, targetSavedWordIds, controlled status/source/tier/reason, completion + skip timestamps) | Learning / Today | **personal** | ⛔ currently not selected by `exportUserData` | Cascade via `TodaySession.userId` | Not affected | Deleted with user | Safe — stores **ids and anchors only**; `primaryArticleId`/`backupArticleIds`/`targetSavedWordIds` are plain string ids (NOT FKs) revalidated in code, so deleting an Article or SavedWord never cascades here. Never stores article text, word text, definitions, examples, or context sentences |
 | `TodayComprehensionFeedback` (selfRating, todaySessionId, articleId, questionId, mcqCorrect, skillTag, remediationViewed) | Learning / Today | **personal** | ✅ controlled fields + ids/booleans | Cascade via `TodayComprehensionFeedback.userId` | Not affected | Deleted with user | Safe — stores ids/enums/booleans only; never article text, question text, answer/option text, explanations, prompts, definitions, notes, or selected text |
@@ -294,6 +297,8 @@ flowchart TD
 |---|---|---|---|---|---|---|---|
 | IndexedDB `readwise-offline` — article cache (article content, metadata) | Reader / Offline | **personal + sensitive** | ⛔ — client-side only | Cleared by the client before ordinary sign-out and after successful account deletion; also subject to browser storage pressure and versioned cache eviction | Not applicable | Until explicit client purge, SW cache version bump (`SW_CACHE_VERSION`), or browser eviction | `content` is article text; must not be transmitted to server outside authenticated API calls |
 | IndexedDB `readwise-offline` — mutation queue (pending progress/highlight/quiz sync payloads) | Reader / Offline | **personal** | ⛔ — client-side only | Cleared by the client before ordinary sign-out and after successful account deletion | Not applicable | Until delivered, explicitly purged, or retained as `failed`/`conflict` for user-visible resolution | Payloads are JSON bodies for API endpoints; do not log body content. `lastError` contains controlled client-generated status/reason codes only |
+| Mobile app keychain (`expo-secure-store` key `readwise.deviceToken`) | Mobile | **sensitive** | ⛔ — device only | Deleted on sign-out and on any 401; server-side deletion revokes it | Not applicable | Until sign-out, revocation, or app removal | Never logged or sent anywhere except the `Authorization` header |
+| Mobile app query cache (React Query, in memory) | Mobile | **personal** | ⛔ — device only | Cleared on sign-out and on any 401 | Not applicable | Process lifetime only (not persisted) | Not logged |
 
 > **Gap #711-F resolved:** `purgeOfflineUserData()` clears both IndexedDB stores
 > and asks the service worker to purge private caches. Every shell sign-out
@@ -307,7 +312,7 @@ flowchart TD
 | # | Gap | Severity | Status |
 |---|---|---|---|
 | 711-A | `ReminderPreference` not in export bundle | Low | ✅ Resolved (#711) — added to export |
-| 711-B | `SavedWord.contextSentence` has no selective erasure path | Medium | ✅ Resolved (#897) — `clearSavedWordContextSentence` and `POST /api/vocabulary/erase-context` null selected context while preserving word/SRS data |
+| 711-B | `SavedWord.contextSentence` has no selective erasure path | Medium | ✅ Resolved (#897) — `clearSavedWordContextSentence` and `POST /api/v1/words/erase-context` null selected context while preserving word/SRS data |
 | 711-C | `LevelHistory`, `WordMastery`, `ArticleMastery`, `SkillMastery`, `ArticleDifficultyFeedback` not in export | Medium | ✅ Resolved (#711) — all added to export |
 | 711-D | Object-storage bytes not purged on `MediaAsset` DB cascade | Medium | ✅ Resolved (#711) — best-effort purge in `deleteOwnAccount` and `deleteMember` |
 | 711-E | Membership, classroom, assignment completion not in export | Low | ✅ Resolved (#711) — added to export |
@@ -332,7 +337,7 @@ callers bear responsibility** for not passing raw values in the first place:
 | Selected / highlighted text | `Highlight.quote`, sentence-translation request text | Sensitive key `select`, `text` |
 | AI prompts and responses | `TutorMessage.content`, prompt strings | Sensitive keys `prompt`, `completion`, `response` |
 | User private notes | `Highlight.note` | Sensitive key `text` |
-| Credentials / tokens | `Account.access_token`, `Session.sessionToken`, `VerificationToken.token` | Sensitive keys `token`, `authorization`, `credential`, `key`, `secret` |
+| Credentials / tokens | `Account.access_token`, `Session.sessionToken`, `VerificationToken.token`, device bearer tokens and hand-off codes | Sensitive keys `token`, `authorization`, `credential`, `key`, `secret` |
 | Cookies | Session cookies | Sensitive key `cookie`, `session` |
 | Email addresses | `User.email` | Inline `[email]` masking via `redactSensitiveValue` |
 | Push crypto keys | `PushSubscription.p256dh`, `.auth` | Sensitive keys `key`, `auth` |

@@ -29,7 +29,6 @@ import {
 
 export const DEFAULT_LANGUAGE = "en";
 export const LEVEL_TITLE_MAX_LENGTH = 300;
-export const LEVEL_TEXT_MAX_LENGTH = 60_000;
 
 export type ArticleLevelSummary = {
   levelKey: ArticleLevelKey;

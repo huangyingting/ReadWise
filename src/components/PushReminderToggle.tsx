@@ -1,17 +1,15 @@
 "use client";
 
+import { endpoints } from "@readwise/contracts";
+import { api } from "@/lib/api-v1/web-client";
 import { useEffect, useState, useCallback } from "react";
-import { clientErrorMessage, postJson } from "@/lib/client-fetch";
+import { clientErrorMessage } from "@/lib/client-fetch";
 import { Switch } from "@/components/ui/Switch";
 import { SkeletonText } from "@/components/ui/Skeleton";
 import { ui as pushUi } from "@/lib/copy/push";
 
 type PermissionState = "default" | "granted" | "denied";
 type ToggleState = "loading" | "unsupported" | "unconfigured" | "idle" | "subscribed" | "busy";
-type VapidPublicKeyResponse = {
-  configured?: boolean;
-  publicKey?: string;
-};
 
 /**
  * Converts a VAPID public key (Base64url string) to a Uint8Array
@@ -37,14 +35,8 @@ function isPushSupported(): boolean {
 
 async function fetchVapidPublicKey(): Promise<string | null> {
   try {
-    // non-standard init response: checks configured flag before JSON, not using postJson
-    const res = await fetch("/api/push/vapid-public-key");
-    if (!res.ok) return null;
-
-    const json = (await res.json()) as VapidPublicKeyResponse;
-    if (!json.configured) return null;
-
-    return typeof json.publicKey === "string" ? json.publicKey : "";
+    const json = await api.call(endpoints.getVapidPublicKey, {});
+    return json.configured ? json.publicKey : null;
   } catch {
     return null;
   }
@@ -126,10 +118,8 @@ export default function PushReminderToggle() {
 
       // Parse the subscription to extract p256dh and auth keys
       const subJson = sub.toJSON();
-      await postJson("/api/push/subscribe", {
-        endpoint: subJson.endpoint,
-        p256dh: subJson.keys?.p256dh,
-        auth: subJson.keys?.auth,
+      await api.call(endpoints.subscribePush, {
+        body: { endpoint: subJson.endpoint ?? "", p256dh: subJson.keys?.p256dh ?? "", auth: subJson.keys?.auth ?? "" },
       });
       setState("subscribed");
     } catch (err: unknown) {
@@ -148,7 +138,7 @@ export default function PushReminderToggle() {
       if (sub) {
         const endpoint = sub.endpoint;
         await sub.unsubscribe();
-        await postJson("/api/push/unsubscribe", { endpoint });
+        await api.call(endpoints.unsubscribePush, { body: { endpoint } });
       }
       setState("idle");
     } catch (err: unknown) {

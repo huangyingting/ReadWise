@@ -19,9 +19,10 @@
  * never nested inside it (invalid HTML + intercepted navigation).
  */
 
+import { endpoints } from "@readwise/contracts";
+import { api } from "@/lib/api-v1/web-client";
 import { useState, useRef, useEffect } from "react";
 import { Bookmark } from "lucide-react";
-import { deleteJson, postJson } from "@/lib/client-fetch";
 import { IconButton, Tooltip } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import { markBookmarkChanged } from "@/lib/bookmarkChanges";
@@ -66,9 +67,7 @@ export default function CardBookmarkButton({
   async function removeFromList(listId: string) {
     const wrapper = buttonRef.current?.closest<HTMLElement>("[data-card-wrapper]");
     try {
-      await deleteJson(
-        `/api/lists/${encodeURIComponent(listId)}/items/${encodeURIComponent(articleId)}`,
-      );
+      await api.call(endpoints.removeListItem, { params: { id: listId, articleId } });
       wrapper?.setAttribute("data-card-removed", "true");
     } catch {
       // silent — card stays visible
@@ -82,8 +81,8 @@ export default function CardBookmarkButton({
     setSaved(nextSaved);
 
     try {
-      const data = await postJson<{ bookmarked: boolean }>("/api/bookmarks/toggle", {
-        articleId,
+      const data = await api.call(nextSaved ? endpoints.bookmarkArticle : endpoints.unbookmarkArticle, {
+        params: { id: articleId },
       });
       setSaved(data.bookmarked);
       markBookmarkChanged(articleId);

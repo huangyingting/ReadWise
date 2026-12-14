@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { buildUrl, endpoints } from "@readwise/contracts";
 import Link from "next/link";
 import { requireCapability } from "@/lib/session";
 import { CAPABILITIES } from "@/lib/rbac";
@@ -57,15 +58,11 @@ function toFeatureBuckets(featureUsage: AnalyticsOverview["featureUsage"]) {
 }
 
 function buildExportParams(resolvedDays: number, level: string, topic: string) {
-  const params = new URLSearchParams();
-  params.set("days", String(resolvedDays));
-  if (level) params.set("level", level);
-  if (topic) params.set("topic", topic);
-  return params;
+  return { days: String(resolvedDays), level: level || undefined, topic: topic || undefined };
 }
 
-function getExportHref(format: ExportFormat, params: URLSearchParams): string {
-  return `/api/admin/analytics/export?format=${format}&${params.toString()}`;
+function getExportHref(format: ExportFormat, params: ReturnType<typeof buildExportParams>): string {
+  return buildUrl(endpoints.adminExportAnalytics, { query: { format, ...params } });
 }
 
 function formatDate(date: Date): string {

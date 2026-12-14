@@ -244,15 +244,10 @@ test("E2E database guard accepts only the configured isolated SQLite database", 
   }
 });
 
-test("push request schemas accept valid objects and reject non-object bodies", async () => {
-  const { rawObjectBody, subscribeBody, unsubscribeBody } = await import("@/lib/push/schemas");
+test("push request schemas accept valid subscriptions and reject incomplete ones", async () => {
+  const { PushEndpointBody, PushSubscriptionBody } = await import("@readwise/contracts");
 
-  assert.equal(rawObjectBody(null).ok, false);
-  assert.equal(rawObjectBody([]).ok, false);
-  assert.deepEqual(rawObjectBody({ reminders: null }), {
-    ok: true,
-    value: { reminders: null },
-  });
-  assert.equal(subscribeBody({ endpoint: "https://push.example/sub", p256dh: "p", auth: "a" }).ok, true);
-  assert.equal(unsubscribeBody({ endpoint: "https://push.example/sub" }).ok, true);
+  assert.equal(PushSubscriptionBody.safeParse({ endpoint: "https://push.example/sub", p256dh: "p", auth: "a" }).success, true);
+  assert.equal(PushSubscriptionBody.safeParse({ endpoint: "https://push.example/sub" }).success, false);
+  assert.equal(PushEndpointBody.safeParse({ endpoint: "https://push.example/sub" }).success, true);
 });

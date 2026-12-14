@@ -1,8 +1,10 @@
 "use client";
 
+import { endpoints } from "@readwise/contracts";
+import { api } from "@/lib/api-v1/web-client";
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { clientErrorMessage, getJson, patchJson } from "@/lib/client-fetch";
+import { clientErrorMessage } from "@/lib/client-fetch";
 import {
   Button,
   Card,
@@ -12,24 +14,15 @@ import {
   PanelLoading,
 } from "@/components/ui";
 
-type ClassroomListResponse = {
-  classrooms: ArchivedClassroom[];
-};
-
 type ArchivedClassroom = {
   id: string;
   name: string;
   archivedAt: string | null;
 };
 
-const ARCHIVED_CLASSROOMS_ENDPOINT = "/api/classrooms?archived=true";
 const dateFormatter = new Intl.DateTimeFormat(undefined, {
   dateStyle: "medium",
 });
-
-function classroomEndpoint(classroomId: string): string {
-  return `/api/classrooms/${encodeURIComponent(classroomId)}`;
-}
 
 function archivedDateLabel(archivedAt: string | null): string {
   if (!archivedAt) return "Archived";
@@ -51,8 +44,8 @@ export default function ArchivedClassroomsSection() {
       setLoading(true);
       setLoadError(null);
       try {
-        const data = await getJson<ClassroomListResponse>(ARCHIVED_CLASSROOMS_ENDPOINT);
-        if (!isCancelled()) setClassrooms(data.classrooms ?? []);
+        const data = await api.call(endpoints.listClassrooms, { query: { archived: "true" } });
+        if (!isCancelled()) setClassrooms(data.classrooms);
       } catch {
         if (!isCancelled()) setLoadError("Archived classrooms couldn’t load.");
       } finally {
@@ -74,7 +67,7 @@ export default function ArchivedClassroomsSection() {
     setPendingId(classroomId);
     setActionError(null);
     try {
-      await patchJson(classroomEndpoint(classroomId), { archived: false });
+      await api.call(endpoints.updateClassroom, { params: { id: classroomId }, body: { archived: false } });
       setClassrooms((current) => current.filter((classroom) => classroom.id !== classroomId));
       router.refresh();
     } catch (err) {

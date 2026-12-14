@@ -1,13 +1,13 @@
 "use client";
 
-import { deleteJson, patchJson } from "@/lib/client-fetch";
+import { endpoints } from "@readwise/contracts";
+import { api } from "@/lib/api-v1/web-client";
 import { Select } from "@/components/ui/Select";
 import ConfirmAction from "@/components/ConfirmAction";
 import { useAdminAction } from "@/hooks/useAdminAction";
 import type { MembershipRole } from "@prisma/client";
 import {
   ADMIN_ORG_MEMBER_ROLES,
-  orgMemberEndpoint,
 } from "@/lib/admin/organizations/manage-ui";
 
 interface AdminOrgMemberActionsProps {
@@ -19,7 +19,7 @@ interface AdminOrgMemberActionsProps {
 /**
  * Client island: change an org member's role or remove them from the platform-
  * admin surface (#1163). REUSES the existing tenant routes
- * `PATCH/DELETE /api/orgs/[id]/members/[memberId]` (which grant the system-admin
+ * `PATCH/DELETE /api/v1/orgs/[id]/members/[memberId]` (which grant the system-admin
  * super-user bypass and enforce the last-admin guard) — no duplicated mutation.
  */
 export default function AdminOrgMemberActions({
@@ -33,7 +33,12 @@ export default function AdminOrgMemberActions({
   function updateRole(nextRole: string) {
     return run(
       "role",
-      () => patchJson(orgMemberEndpoint(orgId, memberId), { role: nextRole }),
+      async () => {
+        await api.call(endpoints.updateOrgMemberRole, {
+          params: { id: orgId, memberId },
+          body: { role: nextRole as MembershipRole },
+        });
+      },
       { errorFallback: "Could not update role" },
     );
   }
@@ -41,7 +46,9 @@ export default function AdminOrgMemberActions({
   function removeMember() {
     return run(
       "delete",
-      () => deleteJson(orgMemberEndpoint(orgId, memberId)),
+      async () => {
+        await api.call(endpoints.removeOrgMember, { params: { id: orgId, memberId } });
+      },
       { errorFallback: "Could not remove member" },
     );
   }

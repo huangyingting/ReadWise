@@ -1,7 +1,7 @@
 ---
 type: "runbook"
 status: "current"
-last_updated: "2026-07-19"
+last_updated: "2026-12-13"
 description: "Documents incident response, SLO breach triage, mitigation, and post-incident review boundaries. Captures current detection signals, metric queries, subsystem runbooks, escalation, and recovery workflow."
 ---
 
@@ -51,11 +51,11 @@ Follow this sequence for every incident regardless of severity.
 ### 1. Confirm the signal
 
 ```
-GET /api/admin/slo       # current SLI values, objective, status per key
-GET /api/admin/metrics   # raw Prometheus counters and histograms
+GET /api/v1/admin/slo       # current SLI values, objective, status per key
+GET /api/v1/admin/metrics   # raw Prometheus counters and histograms
 ```
 
-Both endpoints are admin-gated. Each `/api/admin/slo` response includes:
+Both endpoints are admin-gated. Each `/api/v1/admin/slo` response includes:
 `evaluatedAt`, `total`, `ok`, `breaching`, `noData`, and the full `slis` array
 with `key`, `value`, `objective`, `status`, and `sampleCount`.
 
@@ -77,7 +77,7 @@ Every structured log line carries `requestId`, `route`, `userId`, and
 | Goal | Log filter |
 | ---- | ---------- |
 | Follow one request | `requestId="<id>"` |
-| Find all captured errors for a route | `message="error.captured" route="/api/reader/*"` |
+| Find all captured errors for a route | `message="error.captured" route="/api/v1/articles/*"` |
 | Find alert-level errors | `message="error.alert"` |
 | Find worker failures | `message="error.captured" source="worker"` |
 | Find dead-lettered jobs | `message="error.captured" severity="fatal"` |
@@ -100,7 +100,7 @@ If `OTEL_EXPORTER_OTLP_ENDPOINT` or `TRACING_ENABLED=true` is set:
 ### 5. Mitigate
 
 Choose the appropriate [playbook](#subsystem-playbooks) below, apply the fix,
-then re-poll `/api/admin/slo` to confirm the SLI recovers.
+then re-poll `/api/v1/admin/slo` to confirm the SLI recovers.
 
 ### 6. Communicate
 
@@ -125,13 +125,13 @@ are the initial conservative targets; adjust after collecting production data.
 | SLI key | Flow | Category | Kind | Target | Source metric / filter |
 | ------- | ---- | -------- | ---- | ------ | ---------------------- |
 | `sign_in` | Sign-in | interactive | availability | ≥ 99.5% non-5xx | `readwise_api_requests_total` route prefix `/api/auth` |
-| `dashboard_load` | Dashboard load | interactive | latency < 1000 ms | ≥ 95% | `readwise_api_request_duration_ms` route `/api/feed` |
-| `reader_load` | Article reader | interactive | latency < 2500 ms | ≥ 90% | `readwise_api_request_duration_ms` route prefix `/api/reader/` |
-| `progress_save` | Progress save | interactive | latency < 500 ms | ≥ 95% | `readwise_api_request_duration_ms` route `/api/reader/[id]/progress` |
-| `dictionary_lookup` | Dictionary lookup | interactive | latency < 2500 ms | ≥ 90% | `readwise_api_request_duration_ms` route `/api/dictionary` |
+| `dashboard_load` | Dashboard load | interactive | latency < 1000 ms | ≥ 95% | `readwise_api_request_duration_ms` route `/api/v1/feed` |
+| `reader_load` | Article reader | interactive | latency < 2500 ms | ≥ 90% | `readwise_api_request_duration_ms` route prefix `/api/v1/articles/` |
+| `progress_save` | Progress save | interactive | latency < 500 ms | ≥ 95% | `readwise_api_request_duration_ms` route `/api/v1/articles/[id]/progress` |
+| `dictionary_lookup` | Dictionary lookup | interactive | latency < 2500 ms | ≥ 90% | `readwise_api_request_duration_ms` route `/api/v1/dictionary` |
 | `ai_feature_response` | AI feature | interactive | availability | ≥ 95% success/(success+error) | `readwise_ai_calls_total` |
 | `ai_feature_latency` | AI feature | interactive | latency < 10 000 ms | ≥ 90% | `readwise_ai_call_duration_ms` outcome=success |
-| `import_success` | Article import | interactive | availability | ≥ 95% non-5xx | `readwise_api_requests_total` route `/api/articles/import` |
+| `import_success` | Article import | interactive | availability | ≥ 95% non-5xx | `readwise_api_requests_total` route `/api/v1/imports` |
 | `worker_processing` | Background processing | background | availability | ≥ 90% success/(success+failed) | `readwise_worker_jobs_total` |
 | `worker_latency` | Background processing | background | latency < 30 000 ms | ≥ 90% | `readwise_worker_job_duration_ms` |
 
@@ -139,14 +139,14 @@ are the initial conservative targets; adjust after collecting production data.
 > handler so not all auth requests flow through the metrics wrapper. The SLI is
 > defined; fuller coverage is future work.
 
-**Reading the Prometheus output** (`GET /api/admin/metrics`):
+**Reading the Prometheus output** (`GET /api/v1/admin/metrics`):
 
 ```
-# COUNTER — total requests to /api/feed broken out by status class
-readwise_api_requests_total{method="GET",route="/api/feed",status="200",status_class="2xx"} 4821
+# COUNTER — total requests to /api/v1/feed broken out by status class
+readwise_api_requests_total{method="GET",route="/api/v1/feed",status="200",status_class="2xx"} 4821
 
-# HISTOGRAM — latency buckets for /api/reader/* (cumulative counts per le boundary)
-readwise_api_request_duration_ms_bucket{method="GET",route="/api/reader/[id]",status_class="2xx",le="2500"} 9103
+# HISTOGRAM — latency buckets for /api/v1/articles/* (cumulative counts per le boundary)
+readwise_api_request_duration_ms_bucket{method="GET",route="/api/v1/articles/[id]",status_class="2xx",le="2500"} 9103
 readwise_api_request_duration_ms_count{...} 9980
 
 # AI calls by feature and outcome
@@ -168,7 +168,7 @@ readwise_job_queue_events_total{event="retry",type="article_process"} 47
 
 ### Detection
 
-Poll `GET /api/admin/slo` on a regular schedule (e.g., every 5 minutes via a
+Poll `GET /api/v1/admin/slo` on a regular schedule (e.g., every 5 minutes via a
 cron or uptime monitor). A breach is confirmed when:
 - `status: "breaching"` for one or more SLI keys, **and**
 - `sampleCount > 0` (the SLI has observed traffic).
@@ -180,10 +180,10 @@ Treat a sustained breach (≥ 2 consecutive poll cycles) as a confirmed incident
 | Breaching SLI key(s) | First check | Likely cause |
 | -------------------- | ----------- | ------------ |
 | `sign_in` | `readwise_api_requests_total` 5xx rate for `/api/auth*`; NextAuth logs | Auth provider down; session store issue; DB connection |
-| `dashboard_load` | `readwise_api_request_duration_ms` for `/api/feed`; DB slow-query logs | Slow DB query; missing index; cold start |
-| `reader_load`, `progress_save`, `dictionary_lookup` | `/api/reader/*` and `/api/dictionary` latency histograms; AI call latency | AI provider slow; DB query regression; cache miss storm |
+| `dashboard_load` | `readwise_api_request_duration_ms` for `/api/v1/feed`; DB slow-query logs | Slow DB query; missing index; cold start |
+| `reader_load`, `progress_save`, `dictionary_lookup` | `/api/v1/articles/*` and `/api/v1/dictionary` latency histograms; AI call latency | AI provider slow; DB query regression; cache miss storm |
 | `ai_feature_response`, `ai_feature_latency` | `readwise_ai_calls_total` outcome=error; AI provider status | AI provider outage/rate-limit; bad deployment config |
-| `import_success` | `readwise_api_requests_total` 5xx for `/api/articles/import`; scraper logs | Scraper provider down; DB write error |
+| `import_success` | `readwise_api_requests_total` 5xx for `/api/v1/imports`; scraper logs | Scraper provider down; DB write error |
 | `worker_processing`, `worker_latency` | `readwise_worker_jobs_total` outcome=failed; `readwise_job_queue_events_total` event=dead_letter | Worker process stopped; provider transient failure; DB unavailable |
 
 ### Mitigation checklist
@@ -199,7 +199,7 @@ Treat a sustained breach (≥ 2 consecutive poll cycles) as a confirmed incident
    is suspected (check process RSS and open-file counts).
 5. **Roll back** the most recent deployment if the breach correlates with a
    release boundary (`APP_VERSION` label in error logs).
-6. **Re-poll** `/api/admin/slo` after mitigation; confirm `status` transitions
+6. **Re-poll** `/api/v1/admin/slo` after mitigation; confirm `status` transitions
    back to `"ok"`.
 
 ---
@@ -212,19 +212,19 @@ Treat a sustained breach (≥ 2 consecutive poll cycles) as a confirmed incident
 - `ai_feature_response` breaching (`readwise_ai_calls_total` outcome=error rising).
 - `ai_feature_latency` breaching (`readwise_ai_call_duration_ms` p90 > 10 s).
 - `readwise_ai_retries_total` increasing rapidly.
-- `error.captured` lines with `route="/api/reader/*"` and AI-related fingerprints.
+- `error.captured` lines with `route="/api/v1/articles/*"` and AI-related fingerprints.
 
 **Triage**
 
 ```
-# From /api/admin/metrics — count error outcomes by feature
+# From /api/v1/admin/metrics — count error outcomes by feature
 readwise_ai_calls_total{outcome="error",...}
 readwise_ai_calls_total{outcome="unconfigured",...}   # config missing — not a provider issue
 readwise_ai_retries_total{...}
 ```
 
 1. Check the AI provider's public status page (Azure OpenAI / OpenAI).
-2. Search logs: `message="error.captured" route="/api/reader/*"` — look for
+2. Search logs: `message="error.captured" route="/api/v1/articles/*"` — look for
    HTTP 429 (rate limit) or 5xx status codes in the fingerprint context.
 3. Check `outcome="unconfigured"` — if non-zero and rising, env vars are missing
    or wrong after a deploy.
@@ -242,7 +242,7 @@ readwise_ai_retries_total{...}
   and bulk-retry `DEAD_LETTER` jobs of type `AI_REBUILD`. Monitor
   `readwise_worker_jobs_total` outcome=success to confirm recovery.
 
-**Recovery check:** `ai_feature_response.status` = `"ok"` at `/api/admin/slo`.
+**Recovery check:** `ai_feature_response.status` = `"ok"` at `/api/v1/admin/slo`.
 
 ---
 
@@ -326,14 +326,14 @@ See also [`docs/platform/database-runbooks.md`](../platform/database-runbooks.md
 
 **Signals**
 - `import_success` SLI breaching.
-- `readwise_api_requests_total{route="/api/articles/import",status_class="5xx"}` rising.
+- `readwise_api_requests_total{route="/api/v1/imports",status_class="5xx"}` rising.
 - `ARTICLE_INGEST` jobs in `DEAD_LETTER` at `/admin/jobs`.
 - `error.captured` lines with fingerprints mentioning scraper provider names or
   network errors.
 
 **Triage**
 
-1. Search logs for `message="error.captured" route="/api/articles/import"` —
+1. Search logs for `message="error.captured" route="/api/v1/imports"` —
    note the fingerprint and provider name in context (hostname appears on
    `scraper.fetch` spans).
 2. Open `/admin/sources` — check provider health counters and enabled status.
@@ -421,8 +421,8 @@ See also [`docs/platform/database-runbooks.md`](../platform/database-runbooks.md
 - `readwise_errors_captured_total{source="client",alert="true"}` appearing in
   logs (`error.alert` lines).
 - `readwise_errors_captured_total{source="client"}` counter growing rapidly in
-  `/api/admin/metrics`.
-- User-facing JavaScript errors reported via `POST /api/client-errors`.
+  `/api/v1/admin/metrics`.
+- User-facing JavaScript errors reported via `POST /api/v1/client-errors`.
 
 **Triage**
 
@@ -535,9 +535,9 @@ reviews are recommended when the incident was novel or recurring.
 
 | Endpoint | Purpose |
 | -------- | ------- |
-| `GET /api/admin/slo` | Current SLI status for all 10 catalog entries |
-| `GET /api/admin/metrics` | Raw Prometheus counters and histograms |
-| `GET /api/admin/stats` | System overview counts |
+| `GET /api/v1/admin/slo` | Current SLI status for all 10 catalog entries |
+| `GET /api/v1/admin/metrics` | Raw Prometheus counters and histograms |
+| `GET /api/v1/admin/stats` | System overview counts |
 | `/admin/jobs` | Job queue dashboard — status, dead-letter, retry, cancel |
 | `/admin/analytics/ai` | AI invocation ledger and processing health |
 | `/admin/security` | Security events and audit log reads |

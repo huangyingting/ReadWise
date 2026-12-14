@@ -35,9 +35,9 @@ export type SliMeasurement =
   | {
       metric: "api";
       kind: SliKind;
-      /** Exact route group (from `routeGroupFromPath`), e.g. "/api/dictionary". */
+      /** Exact route group (from `routeGroupFromPath`), e.g. "/api/v1/dictionary". */
       routeExact?: string;
-      /** Any route group starting with this prefix, e.g. "/api/reader/". */
+      /** Any route group starting with this prefix, e.g. "/api/v1/articles/". */
       routePrefix?: string;
       /** Latency target boundary in ms (latency SLIs only). */
       latencyThresholdMs?: number;
@@ -100,10 +100,10 @@ export const SLI_CATALOG: SliDefinition[] = [
     flow: "Sign-in",
     title: "Sign-in availability",
     description:
-      "Authentication endpoints respond without server errors. Measured across /api/auth/* route groups (NextAuth owns its handler, so coverage is partial).",
+      "Authentication endpoints respond without server errors. Measured across /api/v1/auth/* (password sign-in, registration, device tokens); NextAuth's OAuth handler is not instrumented.",
     category: "interactive",
     objective: 0.995,
-    measurement: { metric: "api", kind: "availability", routePrefix: "/api/auth" },
+    measurement: { metric: "api", kind: "availability", routePrefix: "/api/v1/auth" },
   },
   {
     key: "dashboard_load",
@@ -116,7 +116,7 @@ export const SLI_CATALOG: SliDefinition[] = [
     measurement: {
       metric: "api",
       kind: "latency",
-      routeExact: "/api/feed",
+      routeExact: "/api/v1/feed",
       latencyThresholdMs: 1000,
     },
   },
@@ -125,13 +125,13 @@ export const SLI_CATALOG: SliDefinition[] = [
     flow: "Article reader load",
     title: "Reader API latency",
     description:
-      "The reader's interactive API surface (progress, vocabulary, quiz, translate, speech) responds quickly. Measured across /api/reader/* route groups.",
+      "The reader's interactive API surface (progress, vocabulary, quiz, translate, speech) responds quickly. Measured across /api/v1/articles/* route groups.",
     category: "interactive",
     objective: 0.9,
     measurement: {
       metric: "api",
       kind: "latency",
-      routePrefix: "/api/reader/",
+      routePrefix: "/api/v1/articles/",
       latencyThresholdMs: 2500,
     },
   },
@@ -145,7 +145,7 @@ export const SLI_CATALOG: SliDefinition[] = [
     measurement: {
       metric: "api",
       kind: "latency",
-      routeExact: "/api/reader/[id]/progress",
+      routeExact: "/api/v1/articles/[id]/progress",
       latencyThresholdMs: 500,
     },
   },
@@ -159,7 +159,7 @@ export const SLI_CATALOG: SliDefinition[] = [
     measurement: {
       metric: "api",
       kind: "latency",
-      routeExact: "/api/dictionary",
+      routeExact: "/api/v1/dictionary",
       latencyThresholdMs: 2500,
     },
   },
@@ -192,7 +192,7 @@ export const SLI_CATALOG: SliDefinition[] = [
     measurement: {
       metric: "api",
       kind: "availability",
-      routeExact: "/api/articles/import",
+      routeExact: "/api/v1/imports",
     },
   },
   {

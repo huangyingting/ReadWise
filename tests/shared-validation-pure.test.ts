@@ -14,12 +14,9 @@ import { tutorEvaluator } from "@/lib/ai/evals/evaluators/tutor";
 import { loadEvalDatasets } from "@/lib/ai/evals/datasets";
 import { collectFailures } from "@/lib/ai/evals/report";
 import type { EvalReport } from "@/lib/ai/evals/types";
-import { importBody, parseListQuery } from "@/lib/import/schemas";
-import { parseClozeQuery, parseWordsQuery } from "@/lib/study/schemas";
-import { parseExportQuery, saveWordBody, unsaveBatchBody } from "@/lib/vocabulary/schemas";
+import { ClozeQuery, ImportBody, WordExportQuery, WordListBody, WordsQuery } from "@readwise/contracts";
 import { parseRssUrls } from "@/lib/scraper/rss";
 import { csvField, csvRow, csvRows } from "@/lib/csv";
-import { parsePaginationParams, string, validate } from "@/lib/validation";
 import {
   STORAGE_KEYS,
   lsGet,
@@ -141,64 +138,24 @@ test("parseRssUrls skips URL-shaped but unparsable values", () => {
   assert.deepEqual(urls, ["https://example.com/article"]);
 });
 
-test("feature schema helpers parse and reject route inputs directly", () => {
-  assert.deepEqual(parseListQuery(new URLSearchParams("offset=-5&limit=999")), {
-    ok: true,
-    value: { offset: 0, limit: 50 },
-  });
-  assert.deepEqual(parseClozeQuery(new URLSearchParams("limit=999")), {
-    ok: true,
-    value: { limit: 50 },
-  });
-  assert.deepEqual(parseWordsQuery(new URLSearchParams("filter=bad")), {
-    ok: false,
-    error: 'filter must be "all", "due", or "new"',
-  });
-  assert.deepEqual(parseWordsQuery(new URLSearchParams("filter=due&q=review&articleId=a1&page=2")), {
-    ok: true,
-    value: { q: "review", articleId: "a1", filter: "due", page: 2 },
-  });
-  assert.deepEqual(parseExportQuery(new URLSearchParams("format=anki")), {
-    ok: true,
-    value: { format: "anki" },
-  });
-  assert.deepEqual(parseExportQuery(new URLSearchParams("format=pdf")), {
-    ok: false,
-    error: 'format must be "csv" or "anki"',
-  });
-});
-
-test("generic validation helpers expose validate and pagination parsing seams", () => {
-  assert.deepEqual(validate(string({ min: 2 }), " ok "), { ok: true, value: "ok" });
-  assert.deepEqual(parsePaginationParams(new URLSearchParams("offset=-1&limit=999"), {
-    defaultLimit: 20,
-    maxLimit: 50,
-  }), { offset: 0, limit: 50 });
+test("contract query schemas parse and reject route inputs directly", () => {
+  assert.deepEqual(ClozeQuery.parse({ limit: "999" }), { limit: 50 });
+  assert.equal(WordsQuery.safeParse({ filter: "bad" }).success, false);
+  assert.deepEqual(WordsQuery.parse({ filter: "due", q: " review " }), { q: "review", filter: "due" });
+  assert.deepEqual(WordExportQuery.parse({ format: "anki" }), { format: "anki" });
+  assert.equal(WordExportQuery.safeParse({ format: "pdf" }).success, false);
 });
 
 test("feature body schemas trim and enforce validation contracts", () => {
-  const importResult = importBody({
+  const importResult = ImportBody.parse({
     url: " https://example.com/story ",
     title: null,
     text: "body",
     ignored: "dropped",
   });
-  assert.deepEqual(importResult, {
-    ok: true,
-    value: { url: "https://example.com/story", title: undefined, text: "body" },
-  });
+  assert.deepEqual(importResult, { url: "https://example.com/story", title: null, text: "body" });
 
-  assert.deepEqual(saveWordBody({ word: "  luminance  ", explanation: " kept " }), {
-    ok: true,
-    value: {
-      word: "luminance",
-      explanation: " kept ",
-      example: undefined,
-      contextSentence: undefined,
-      articleId: undefined,
-    },
-  });
-  assert.equal(unsaveBatchBody({ words: Array.from({ length: 201 }, () => "word") }).ok, false);
+  assert.equal(WordListBody.safeParse({ words: Array.from({ length: 201 }, () => "word") }).success, false);
 });
 
 test("evaluation helpers report invalid datasets and collect failed properties", () => {

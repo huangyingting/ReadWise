@@ -23,6 +23,8 @@
  * Renders nothing.
  */
 
+import { endpoints } from "@readwise/contracts";
+import { api } from "@/lib/api-v1/web-client";
 import { useEffect, useRef } from "react";
 import { clampActiveTime } from "@/lib/engagement/reading-speed";
 
@@ -47,13 +49,8 @@ function isDocumentVisible(): boolean {
 }
 
 function sendReadingTime(articleId: string, activeMs: number, keepalive: boolean): void {
-  // keepalive beacon: must use raw fetch with keepalive:true to survive navigation
-  void fetch(`/api/reader/${articleId}/reading-time`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ activeMs }),
-    keepalive,
-  }).catch(() => {
+  // keepalive lets the final flush survive navigation.
+  void api.call(endpoints.recordReadingTime, { params: { id: articleId }, body: { activeMs } }, { keepalive }).catch(() => {
     // Best-effort; a missed flush is non-critical (progress > time tracking).
   });
 }

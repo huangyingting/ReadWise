@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { type RouteHandler } from "./support/route";
 import { fullAuthExports } from "./support/auth-mock";
 
-type ProfileRouteModule = typeof import("@/app/api/profile/route");
+type ProfileRouteModule = typeof import("@/app/api/v1/me/profile/route");
 
 // Capture the last upsert call's arguments so tests can inspect them.
 let lastUpsertArgs: { create?: Record<string, unknown>; update?: Record<string, unknown> } | null =
@@ -64,7 +64,7 @@ function putReq(body: unknown): Request {
 }
 
 async function loadPut(): Promise<RouteHandler> {
-  const { PUT } = (await import("@/app/api/profile/route")) as ProfileRouteModule;
+  const { PUT } = (await import("@/app/api/v1/me/profile/route")) as ProfileRouteModule;
   return PUT as RouteHandler;
 }
 

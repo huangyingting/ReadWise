@@ -1,8 +1,9 @@
 "use client";
 
+import { endpoints } from "@readwise/contracts";
+import { api } from "@/lib/api-v1/web-client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { patchJson, deleteJson } from "@/lib/client-fetch";
 import { useMutation } from "@/hooks/useMutation";
 import ConfirmAction from "@/components/ConfirmAction";
 import AdminSeriesArticleManager from "@/components/admin/series/AdminSeriesArticleManager";
@@ -62,17 +63,19 @@ export default function AdminSeriesRowActions({ series }: { series: SeriesRowDat
     e.preventDefault();
     const result = await run(
       async () => {
-        const body: Record<string, unknown> = {
-          slug: form.slug.trim(),
-          title: form.title.trim(),
-          public: form.public,
-          status: form.status,
-          description: form.description.trim() || null,
-          topic: form.topic.trim() || null,
-          targetLevelMin: form.targetLevelMin.trim() || null,
-          targetLevelMax: form.targetLevelMax.trim() || null,
-        };
-        return patchJson(`/api/admin/series/${series.id}`, body);
+        return api.call(endpoints.adminUpdateSeries, {
+          params: { id: series.id },
+          body: {
+            slug: form.slug.trim(),
+            title: form.title.trim(),
+            public: form.public,
+            status: form.status,
+            description: form.description.trim() || null,
+            topic: form.topic.trim() || null,
+            targetLevelMin: form.targetLevelMin.trim() || null,
+            targetLevelMax: form.targetLevelMax.trim() || null,
+          },
+        });
       },
       { fallbackMessage: "Failed to update series" },
     );
@@ -83,7 +86,7 @@ export default function AdminSeriesRowActions({ series }: { series: SeriesRowDat
 
   async function handleActivate() {
     const result = await run(
-      () => patchJson(`/api/admin/series/${series.id}`, { status: "active" }),
+      () => api.call(endpoints.adminUpdateSeries, { params: { id: series.id }, body: { status: "active" } }),
       { fallbackMessage: "Failed to activate series" },
     );
     await afterMutation(result, () => setActivePanel(null));
@@ -91,7 +94,7 @@ export default function AdminSeriesRowActions({ series }: { series: SeriesRowDat
 
   async function handleArchive() {
     const result = await run(
-      () => patchJson(`/api/admin/series/${series.id}`, { status: "archived" }),
+      () => api.call(endpoints.adminUpdateSeries, { params: { id: series.id }, body: { status: "archived" } }),
       { fallbackMessage: "Failed to archive series" },
     );
     await afterMutation(result, () => setActivePanel(null));
@@ -99,7 +102,7 @@ export default function AdminSeriesRowActions({ series }: { series: SeriesRowDat
 
   async function handleDelete() {
     const result = await run(
-      () => deleteJson(`/api/admin/series/${series.id}`),
+      () => api.call(endpoints.adminDeleteSeries, { params: { id: series.id } }),
       { fallbackMessage: "Failed to delete series" },
     );
     await afterMutation(result);

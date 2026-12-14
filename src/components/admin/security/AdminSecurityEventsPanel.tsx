@@ -1,12 +1,13 @@
 "use client";
 
+import { endpoints } from "@readwise/contracts";
+import { api } from "@/lib/api-v1/web-client";
 import { useCallback, useEffect, useState } from "react";
 
 import { Badge, EmptyState, Select } from "@/components/ui";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { AdminTableWrap } from "@/components/admin";
-import { getJson } from "@/lib/client-fetch";
 import { formatDateTime } from "@/lib/display-format";
 import {
   classifyAdminFetchError,
@@ -15,7 +16,7 @@ import {
 import {
   DEFAULT_SECURITY_EVENTS_LIMIT,
   SECURITY_SEVERITIES,
-  securityEventsEndpoint,
+  securityEventsQuery,
   severityBadgeVariant,
   type SecurityEventRow,
   type SecurityEventsFilters,
@@ -36,7 +37,7 @@ function cell(value: string | number | null | undefined) {
 
 /**
  * In-process security-event queue (#1143). Client island that fetches the
- * point-in-time ring buffer from `/api/admin/security/events` with type +
+ * point-in-time ring buffer from `/api/v1/admin/security/events` with type +
  * severity filters (the durable trail lives in the audit-log panel below), and
  * renders every required state: loading Skeleton, empty EmptyState,
  * unauthorized/forbidden, and generic error + retry. Holds its OWN filter state
@@ -56,7 +57,7 @@ export default function AdminSecurityEventsPanel() {
   const load = useCallback(async (f: SecurityEventsFilters) => {
     setData({ status: "loading" });
     try {
-      const res = await getJson<SecurityEventsResponse>(securityEventsEndpoint(f));
+      const res = await api.call(endpoints.adminListSecurityEvents, { query: securityEventsQuery(f) });
       setData({ status: "ready", data: res });
     } catch (err) {
       setData({ status: "error", error: classifyAdminFetchError(err) });

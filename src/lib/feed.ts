@@ -53,7 +53,6 @@ function defaultReason(userLevel: DifficultyLevel | null): string {
 // ---------------------------------------------------------------------------
 
 export const FEED_PAGE_SIZE = 10;
-export const FEED_MAX_LIMIT = 24;
 
 /** Safety cap: maximum articles fetched from DB for in-memory ranking. */
 const MAX_FETCH = 200;

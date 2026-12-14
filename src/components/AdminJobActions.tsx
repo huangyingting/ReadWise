@@ -1,6 +1,7 @@
 "use client";
 
-import { postJson } from "@/lib/client-fetch";
+import { endpoints } from "@readwise/contracts";
+import { api } from "@/lib/api-v1/web-client";
 import ConfirmAction from "@/components/ConfirmAction";
 import { Button } from "@/components/ui/Button";
 import { useAdminAction } from "@/hooks/useAdminAction";
@@ -14,14 +15,14 @@ interface AdminJobActionsProps {
   canArchive: boolean;
 }
 
-function postJobAction(jobId: string, action: JobAction): Promise<void> {
-  return postJson<void>(`/api/admin/jobs/${jobId}`, { action });
+async function postJobAction(jobId: string, action: JobAction): Promise<void> {
+  await api.call(endpoints.adminRunJobAction, { params: { id: jobId }, body: { action } });
 }
 
 /**
  * Inline admin actions for a single job row. Retry is a direct (safe) action;
  * cancel and archive use the shared inline-confirm pattern. Each action POSTs to
- * `/api/admin/jobs/[id]` with `{ action }` then refreshes the dashboard.
+ * `/api/v1/admin/jobs/[id]` with `{ action }` then refreshes the dashboard.
  */
 export default function AdminJobActions({
   jobId,

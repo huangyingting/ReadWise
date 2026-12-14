@@ -13,6 +13,20 @@ let searchResult: { articles: unknown[]; hasMore: boolean } = {
   hasMore: false,
 };
 let progressSummaries: Record<string, { percent: number; completed: boolean }> = {};
+let searchCalls: Array<{ q: string; offset: number; limit: number }> = [];
+
+/** A listing article as the search provider returns it. */
+const listing = (id: string, title = `Title ${id}`) => ({
+  id,
+  title,
+  author: null,
+  source: "Source",
+  category: "science",
+  difficulty: "B1",
+  readingMinutes: 4,
+  publishedAt: null,
+  heroImage: null,
+});
 
 before(() => {
   mock.module("@/lib/api-auth", {
@@ -27,7 +41,10 @@ before(() => {
   });
   mock.module("@/lib/search/providers", {
     namedExports: {
-      searchReadableArticles: async () => searchResult,
+      searchReadableArticles: async (q: string, page: { offset: number; limit: number }) => {
+        searchCalls.push({ q, ...page });
+        return searchResult;
+      },
     },
   });
 
@@ -48,104 +65,71 @@ beforeEach(() => {
   authState = "ok";
   searchResult = { articles: [], hasMore: false };
   progressSummaries = {};
+  searchCalls = [];
 });
 
 // ---- helpers -------------------------------------------------------------
 function searchReq(q: string, extra = "") {
-  return new Request(`http://test/api/search?q=${encodeURIComponent(q)}${extra}`);
+  return new Request(`http://test/api/v1/search?q=${encodeURIComponent(q)}${extra}`);
 }
 
-// ---- blank / empty query -------------------------------------------------
-test("GET search returns empty results for a blank query", async () => {
-  const { GET } = (await import("@/app/api/search/route")) as { GET: RouteHandler };
-  const res = await GET(new Request("http://test/api/search?q="), undefined);
-  assert.equal(res.status, 200);
-  const body = await res.json();
-  assert.deepEqual(body.articles, []);
-  assert.equal(body.hasMore, false);
-  assert.equal(body.offset, 0);
+// ---- results ------------------------------------------------------------------
+type Page = { items: Array<{ id: string; progress: unknown }>; nextCursor: string | null };
+
+async function search(q: string, extra = ""): Promise<{ status: number; body: Page }> {
+  const { GET } = (await import("@/app/api/v1/search/route")) as { GET: RouteHandler };
+  const res = await GET(searchReq(q, extra), undefined);
+  return { status: res.status, body: (await res.json()) as Page };
+}
+
+test("GET search returns an empty page for a blank or absent query", async () => {
+  for (const url of ["", "   "]) {
+    const { status, body } = await search(url);
+    assert.equal(status, 200);
+    assert.deepEqual(body, { items: [], nextCursor: null });
+  }
+  const { GET } = (await import("@/app/api/v1/search/route")) as { GET: RouteHandler };
+  const res = await GET(new Request("http://test/api/v1/search"), undefined);
+  assert.deepEqual(await res.json(), { items: [], nextCursor: null });
 });
 
-test("GET search returns empty results when q is absent", async () => {
-  const { GET } = (await import("@/app/api/search/route")) as { GET: RouteHandler };
-  const res = await GET(new Request("http://test/api/search"), undefined);
-  assert.equal(res.status, 200);
-  const body = await res.json();
-  assert.deepEqual(body.articles, []);
-  assert.equal(body.hasMore, false);
-});
-
-// ---- matching query -------------------------------------------------------
-test("GET search returns articles and progress for a matching query", async () => {
-  searchResult = {
-    articles: [{ id: "a1", title: "Climate Change" }],
-    hasMore: false,
-  };
+test("GET search returns matching articles with the caller's progress", async () => {
+  searchResult = { articles: [listing("a1", "Climate Change")], hasMore: false };
   progressSummaries = { a1: { percent: 40, completed: false } };
-
-  const { GET } = (await import("@/app/api/search/route")) as { GET: RouteHandler };
-  const res = await GET(searchReq("climate"), undefined);
-  assert.equal(res.status, 200);
-
-  const body = await res.json();
-  assert.equal(body.articles.length, 1);
-  assert.equal((body.articles[0] as { id: string }).id, "a1");
-  assert.deepEqual(body.progress, { a1: { percent: 40, completed: false } });
-  assert.equal(body.hasMore, false);
-  assert.equal(body.offset, 1);
+  const { status, body } = await search("climate");
+  assert.equal(status, 200);
+  assert.equal(body.items[0]?.id, "a1");
+  assert.deepEqual(body.items[0]?.progress, { percent: 40, completed: false });
+  assert.equal(body.nextCursor, null);
 });
 
-// ---- hasMore pagination ---------------------------------------------------
-test("GET search reflects hasMore and advances offset", async () => {
-  searchResult = {
-    articles: [{ id: "a1" }, { id: "a2" }],
-    hasMore: true,
-  };
+test("GET search pages by cursor", async () => {
+  searchResult = { articles: [listing("a1"), listing("a2")], hasMore: true };
+  const first = await search("climate");
+  assert.equal(first.body.items.length, 2);
+  assert.ok(first.body.nextCursor, "more pages remain");
 
-  const { GET } = (await import("@/app/api/search/route")) as { GET: RouteHandler };
-  const res = await GET(searchReq("news"), undefined);
-  assert.equal(res.status, 200);
-
-  const body = await res.json();
-  assert.equal(body.hasMore, true);
-  assert.equal(body.articles.length, 2);
-  assert.equal(body.offset, 2); // 0 initial offset + 2 articles returned
+  searchResult = { articles: [listing("a3")], hasMore: false };
+  const second = await search("climate", `&cursor=${first.body.nextCursor}`);
+  assert.equal(second.body.items[0]?.id, "a3");
+  assert.equal(searchCalls.at(-1)?.offset, 2);
 });
 
-test("GET search advances offset when a non-zero offset is provided", async () => {
-  searchResult = { articles: [{ id: "a3" }], hasMore: false };
-
-  const { GET } = (await import("@/app/api/search/route")) as { GET: RouteHandler };
-  const res = await GET(searchReq("news", "&offset=2"), undefined);
-  assert.equal(res.status, 200);
-
-  const body = await res.json();
-  assert.equal(body.offset, 3); // 2 + 1 article
-});
-
-test("GET search never returns an empty page with hasMore true", async () => {
+test("GET search never reports more pages after an empty page", async () => {
   searchResult = { articles: [], hasMore: true };
-
-  const { GET } = (await import("@/app/api/search/route")) as { GET: RouteHandler };
-  const res = await GET(searchReq("news", "&offset=500"), undefined);
-  assert.equal(res.status, 200);
-
-  const body = await res.json();
-  assert.deepEqual(body.articles, []);
-  assert.equal(body.hasMore, false);
-  assert.equal(body.offset, 500);
+  const { body } = await search("climate");
+  assert.deepEqual(body, { items: [], nextCursor: null });
 });
 
-// ---- auth -----------------------------------------------------------------
 test("GET search returns 401 when unauthenticated", async () => {
   authState = "unauth";
-  const { GET } = (await import("@/app/api/search/route")) as { GET: RouteHandler };
+  const { GET } = (await import("@/app/api/v1/search/route")) as { GET: RouteHandler };
   const res = await GET(searchReq("test"), undefined);
   assert.equal(res.status, 401);
 });
 
 test("GET search includes x-request-id response header", async () => {
-  const { GET } = (await import("@/app/api/search/route")) as { GET: RouteHandler };
+  const { GET } = (await import("@/app/api/v1/search/route")) as { GET: RouteHandler };
   const res = await GET(searchReq("hello"), undefined);
   assert.equal(res.status, 200);
   assert.ok(res.headers.get("x-request-id")?.length ?? 0 > 0, "missing x-request-id header");

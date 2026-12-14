@@ -1,9 +1,10 @@
 "use client";
 
+import { endpoints, isOneOf, TAKEDOWN_STATES } from "@readwise/contracts";
+import { api } from "@/lib/api-v1/web-client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useMutation } from "@/hooks/useMutation";
-import { postJson } from "@/lib/client-fetch";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
@@ -47,11 +48,12 @@ export default function AdminArticleTakedown({
   const willUnpublish = willForceDraft(state, currentState);
 
   async function apply() {
+    const nextState = state;
+    if (!isOneOf(TAKEDOWN_STATES, nextState)) return;
     await run(async () => {
-      await postJson(`/api/admin/articles/${articleId}/takedown`, {
-        state,
-        note: optionalTrimmed(note),
-        rightsNote: optionalTrimmed(rightsNote),
+      await api.call(endpoints.adminTakedownArticle, {
+        params: { id: articleId },
+        body: { state: nextState, note: optionalTrimmed(note), rightsNote: optionalTrimmed(rightsNote) },
       });
       setNote("");
       setSavedAt(Date.now());

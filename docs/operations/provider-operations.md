@@ -162,8 +162,8 @@ Sources: `src/lib/runtime-config/ai.ts`, `src/lib/ai/registry.ts`.
 ### Health signals
 
 - **`GET /api/ready`**: `checks.providers.ai` — `configured`, `unconfigured`, or `degraded`.
-- **`GET /api/admin/ai/usage`**: request volume, error rate, latency, and fallback counts derived from the AI invocation ledger (`AiInvocation` table).
-- **`GET /api/admin/slo`**: `ai.availability` SLI — tracks completion success rate.
+- **`GET /api/v1/admin/ai/usage`**: request volume, error rate, latency, and fallback counts derived from the AI invocation ledger (`AiInvocation` table).
+- **`GET /api/v1/admin/slo`**: `ai.availability` SLI — tracks completion success rate.
 - **Structured logs**: `ai.*` log messages; `ai.chat_completion` span in traces.
 
 `isAiConfigured()` (from `src/lib/ai/facade.ts`) is the feature gate used by
@@ -174,7 +174,7 @@ all AI helpers internally. It returns `false` when any required var is absent.
 | Phase | What happens |
 | --- | --- |
 | Configure | Set all four env vars; `/api/ready` → `configured` |
-| Health-check | Poll `GET /api/admin/slo` for `ai.availability`; inspect `GET /api/admin/ai/usage` for error counts |
+| Health-check | Poll `GET /api/v1/admin/slo` for `ai.availability`; inspect `GET /api/v1/admin/ai/usage` for error counts |
 | Degrade/fallback | Credential issues → `degraded`; AI helpers return `null`; features use static fallbacks (no AI result, no quiz, no summary) |
 | Recover | Restore valid credentials; restart not required (config read at request time) |
 
@@ -190,7 +190,7 @@ all AI helpers internally. It returns `false` when any required var is absent.
 
 **Handle outage / API quota exhaustion**
 
-- Check `GET /api/admin/slo` for `ai.availability` breach.
+- Check `GET /api/v1/admin/slo` for `ai.availability` breach.
 - See [incident-response.md §AI](./incident-response.md) for playbook.
 - Set `AI_QUOTA_GLOBAL_DAILY=0` to suspend all AI calls during incident without removing credentials.
   - Note: kill-switch env vars are being standardized in issue #723.
@@ -199,7 +199,7 @@ all AI helpers internally. It returns `false` when any required var is absent.
 
 ```bash
 curl -s http://localhost:3000/api/ready | jq .checks.providers.ai
-curl -s http://localhost:3000/api/admin/ai/usage | jq .summary
+curl -s http://localhost:3000/api/v1/admin/ai/usage | jq .usage
 ```
 
 **Budget / quota configuration**: see [capacity-planning.md §1](./capacity-planning.md#1-ai-calls-and-budgets).
@@ -224,7 +224,7 @@ Sources: `src/lib/runtime-config/speech.ts`, `src/lib/speech/provider-azure.ts`,
 `src/lib/speech/authorization-token.ts`.
 
 In both modes the browser only ever receives a short-lived (~10 min),
-Speech-scoped STS token from `GET /api/speech/token`. In entra mode server-side
+Speech-scoped STS token from `GET /api/v1/speech/token`. In entra mode server-side
 synthesis uses the same STS token (`SpeechConfig.fromAuthorizationToken`).
 
 ### Entra identity for AI services
@@ -599,7 +599,7 @@ curl -s http://localhost:3000/api/ready | jq .checks
 
 ### Respond to a provider outage
 
-1. Identify the affected provider from `GET /api/ready` or `GET /api/admin/slo`.
+1. Identify the affected provider from `GET /api/ready` or `GET /api/v1/admin/slo`.
 2. Apply the subsystem-specific playbook in
    [incident-response.md](./incident-response.md).
 3. Use provider-level env vars to reduce load or disable the feature during the

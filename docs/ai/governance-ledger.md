@@ -34,7 +34,7 @@ flowchart TD
 | Quotas/budgets | `src/lib/ai/budget.ts` | Fixed-window per-user, per-feature, and global budget counters. |
 | Usage read model | `src/lib/ai/usage-summary.ts` | Aggregates ledger rows for admin analytics and budget status. |
 | Config | `src/lib/runtime-config/ai.ts` | Provider, retry/timeout, cost-rate, ledger, and quota environment parsing. |
-| Admin surface | `src/app/admin/analytics/ai/page.tsx`, `src/app/api/admin/ai/usage/route.ts` | Cost, volume, latency, fallback, and feature usage views. |
+| Admin surface | `src/app/admin/analytics/ai/page.tsx`, `src/app/api/v1/admin/ai/usage/route.ts` | Cost, volume, latency, fallback, and feature usage views. |
 
 ## Ledger contract
 

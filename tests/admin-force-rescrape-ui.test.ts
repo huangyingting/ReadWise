@@ -2,24 +2,25 @@
  * Unit tests for the operator force-rescrape admin UI wiring (issue #1142).
  *
  * The heavyweight force-rescrape backend (#1102/#1103/#1129) exists and is
- * fully tested at `POST /api/admin/articles/{id}/force-rescrape`
+ * fully tested at `POST /api/v1/admin/articles/{id}/force-rescrape`
  * (tests/admin-force-rescrape-routes.test.ts); it was simply
  * unreachable from the admin UI. This surfaces it via the
  * `AdminForceRescrapePanel` client island on the article DETAIL page, gated on
  * `sources.manage` AND the `SCRAPER_FORCE_RESCRAPE` kill-switch. Backend POST
  * behaviour stays covered by tests/admin-force-rescrape-routes.test.ts.
  *
- * Mirrors the source-string + mocked-`client-fetch` conventions of
- * tests/admin-reports-ui.test.ts (no jsdom / real DOM). The behavioral half
- * mocks `postJson` and drives the extracted `submitForceRescrape` helper the
+ * Source-string checks plus a stubbed `fetch` (no jsdom / real DOM): the
+ * behavioral half drives the extracted `submitForceRescrape` helper the
  * island calls.
  */
 process.env.LOG_LEVEL = "error";
 
-import { before, beforeEach, mock, test } from "node:test";
+import { after, before, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve, join } from "node:path";
+
+import { stubFetch } from "./support/fetch-stub";
 
 const WORKTREE = resolve(import.meta.dirname, "..");
 
@@ -27,50 +28,50 @@ function readSrc(relPath: string): string {
   return readFileSync(join(WORKTREE, relPath), "utf8");
 }
 
-type PostCall = { url: string; body: unknown };
-let postCalls: PostCall[] = [];
+let fetchStub: ReturnType<typeof stubFetch>;
+let postCalls: ReturnType<typeof stubFetch>["calls"];
 let postResponse: unknown;
 let forceRescrapeActions: typeof import("@/lib/admin/articles/force-rescrape-actions");
 
 before(async () => {
-  mock.module("@/lib/client-fetch", {
-    namedExports: {
-      postJson: async (url: string, body: unknown) => {
-        postCalls.push({ url, body });
-        return postResponse;
-      },
-    },
-  });
+  fetchStub = stubFetch(() => ({ body: postResponse }));
+  postCalls = fetchStub.calls;
   forceRescrapeActions = await import("@/lib/admin/articles/force-rescrape-actions");
 });
 
+after(() => fetchStub.restore());
+
 beforeEach(() => {
-  postCalls = [];
-  postResponse = { ok: true, dryRun: true, preview: { articleId: "a1", annotationCount: 0, migratorWired: true, wouldActivate: true } };
+  postCalls.length = 0;
+  postResponse = {
+    ok: true,
+    dryRun: true,
+    preview: {
+      articleId: "a1",
+      activeVersion: null,
+      annotationCount: 0,
+      migratorWired: true,
+      annotationGate: { pass: true, reason: "no-annotations" },
+      wouldActivate: true,
+    },
+  };
 });
 
 // ---------------------------------------------------------------------------
 // Helper — submitForceRescrape targets the right route with the right body
 // ---------------------------------------------------------------------------
 
-test("forceRescrapeEndpoint targets the admin force-rescrape route", () => {
-  assert.equal(
-    forceRescrapeActions.forceRescrapeEndpoint("abc123"),
-    "/api/admin/articles/abc123/force-rescrape",
-  );
-});
-
 test("submitForceRescrape POSTs a dry-run with { reason, dryRun:true }", async () => {
   await forceRescrapeActions.submitForceRescrape("art-1", "stale extraction", true);
   assert.equal(postCalls.length, 1);
-  assert.equal(postCalls[0]?.url, "/api/admin/articles/art-1/force-rescrape");
+  assert.equal(postCalls[0]?.url, "/api/v1/admin/articles/art-1/force-rescrape");
   assert.deepEqual(postCalls[0]?.body, { reason: "stale extraction", dryRun: true });
 });
 
 test("submitForceRescrape POSTs a real run with { reason, dryRun:false }", async () => {
   postResponse = { ok: true, dryRun: false, outcome: "activated", articleId: "art-2", versionId: "v9", supersededVersionId: "v8" };
   const res = await forceRescrapeActions.submitForceRescrape("art-2", "operator refresh", false);
-  assert.equal(postCalls[0]?.url, "/api/admin/articles/art-2/force-rescrape");
+  assert.equal(postCalls[0]?.url, "/api/v1/admin/articles/art-2/force-rescrape");
   assert.deepEqual(postCalls[0]?.body, { reason: "operator refresh", dryRun: false });
   assert.deepEqual(res, postResponse);
 });

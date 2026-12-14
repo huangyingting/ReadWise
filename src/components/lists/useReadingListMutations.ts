@@ -7,22 +7,17 @@
  *
  * Built on top of useMutation (REF-014) so busy + error state is managed
  * consistently.  The collections service on the server handles the actual
- * DB work via the /api/lists routes.
+ * DB work via the /api/v1/lists routes.
  */
 
+import { endpoints } from "@readwise/contracts";
+import { api } from "@/lib/api-v1/web-client";
 import { useMutation } from "@/hooks/useMutation";
-import { deleteJson, patchJson, postJson } from "@/lib/client-fetch";
-
-const LISTS_API_PATH = "/api/lists";
 
 export interface CreatedList {
   id: string;
   name: string;
   isDefault: boolean;
-}
-
-function listApiPath(listId: string): string {
-  return `${LISTS_API_PATH}/${encodeURIComponent(listId)}`;
 }
 
 export function useReadingListMutations() {
@@ -31,15 +26,13 @@ export function useReadingListMutations() {
   const deleteMut = useMutation("Couldn't delete — try again");
 
   async function createList(name: string): Promise<CreatedList | undefined> {
-    const data = await createMut.run(() =>
-      postJson<{ list: CreatedList }>(LISTS_API_PATH, { name }),
-    );
+    const data = await createMut.run(() => api.call(endpoints.createReadingList, { body: { name } }));
     return data?.list;
   }
 
   async function renameList(listId: string, name: string): Promise<boolean> {
     const succeeded = await renameMut.run(async () => {
-      await patchJson(listApiPath(listId), { name });
+      await api.call(endpoints.renameReadingList, { params: { id: listId }, body: { name } });
       return true;
     });
     return succeeded ?? false;
@@ -47,7 +40,7 @@ export function useReadingListMutations() {
 
   async function deleteList(listId: string): Promise<boolean> {
     const succeeded = await deleteMut.run(async () => {
-      await deleteJson(listApiPath(listId));
+      await api.call(endpoints.deleteReadingList, { params: { id: listId } });
       return true;
     });
     return succeeded ?? false;

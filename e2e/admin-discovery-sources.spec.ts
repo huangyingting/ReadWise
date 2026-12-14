@@ -164,7 +164,7 @@ test("@high-risk admin discovery-sources: observability + lifecycle controls", a
   await test.step("mutation error (409) is surfaced and leaves the mode unchanged", async () => {
     await page.goto(`/admin/discovery-sources/${active.id}`);
     await page.route(
-      `**/api/admin/discovery-sources/${active.id}/lifecycle`,
+      `**/api/v1/admin/discovery-sources/${active.id}/lifecycle`,
       async (route) => {
         await route.fulfill({
           status: 409,

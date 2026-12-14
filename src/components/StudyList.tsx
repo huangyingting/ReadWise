@@ -2,7 +2,9 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { BookOpen, Volume2 } from "lucide-react";
-import { clientErrorMessage, postJson } from "@/lib/client-fetch";
+import { endpoints } from "@readwise/contracts";
+import { clientErrorMessage } from "@/lib/client-fetch";
+import { api } from "@/lib/api-v1/web-client";
 import { cn } from "@/lib/cn";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui";
@@ -63,7 +65,7 @@ export default function StudyList({
     setPending(word.id);
     setError(null);
     try {
-      await postJson("/api/vocabulary/unsave", { word: word.word });
+      await api.call(endpoints.unsaveWord, { body: { word: word.word } });
       setItems((prev) => prev.filter((it) => it.id !== word.id));
     } catch (err) {
       setError(clientErrorMessage(err, "Could not remove word"));

@@ -9,6 +9,7 @@ import DashboardLevelFilter from "@/components/DashboardLevelFilter";
 import type { FeedPage } from "@/lib/feed";
 import type { ProgressSummary } from "@/lib/engagement";
 import type { DifficultyLevel } from "@/lib/difficulty";
+import { nextCursor } from "@/lib/api-v1/cursor";
 
 interface DashboardForYouSectionProps {
   hasTopics: boolean;
@@ -73,8 +74,7 @@ export function DashboardForYouSection({
           level={maxLevel}
           initialArticles={filteredArticles}
           initialProgress={feedProgress}
-          initialHasMore={filteredHasMore}
-          initialOffset={filteredArticles.length}
+          initialCursor={nextCursor(filteredHasMore, filteredArticles.length)}
           initialSavedIds={initialSavedIds}
           initialReasons={feedPage.reasons}
         />

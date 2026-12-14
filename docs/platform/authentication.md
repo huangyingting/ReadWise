@@ -1,8 +1,8 @@
 ---
 type: "reference"
 status: "current"
-last_updated: "2026-10-10"
-description: "Documents NextAuth provider registry, database and password sessions, explicit social linking, operator admin bootstrap, cookies, and auth guard layering."
+last_updated: "2026-12-13"
+description: "Documents NextAuth provider registry, database and password sessions, device tokens and the browser hand-off for native apps, explicit social linking, operator admin bootstrap, cookies, and auth guard layering."
 ---
 
 # Authentication architecture
@@ -32,7 +32,10 @@ flowchart TD
 | Session core | `src/lib/auth/session-core.ts` | Load session and check capabilities with no redirects/responses. |
 | Session guards | `src/lib/auth/session-guards.ts` | Redirect missing sessions to `/signin` and unauthorized users to `/forbidden`. |
 | Page-level session facade | `src/lib/session.ts` | Re-exports session guards for page/layout-level ownership; keeps page imports short. |
-| API guards | `src/lib/api-auth.ts` | Return `401`/`403` responses for route handlers. |
+| API guards | `src/lib/api-auth.ts` | Return `401`/`403` responses for route handlers; accept a device bearer token or the session cookie. |
+| Device sessions | `src/lib/auth/device-sessions.ts` | Device token issue/resolve/revoke, PKCE hand-off codes, redirect allowlist, and expiry pruning. |
+| Mobile hand-off | `src/lib/auth/mobile-authorize.ts`, `src/app/mobile/authorize/` | Validates the app's authorize request, asks the signed-in user to allow the device, and redirects back with a one-time code. |
+| Token endpoint | `src/app/api/v1/auth/token/route.ts` | Password and authorization-code grants for devices; revocation. |
 | Auth routes | `src/app/api/auth/**` | NextAuth social callbacks plus password registration, login, verification, and recovery. |
 
 ## Provider configuration
@@ -149,6 +152,44 @@ Password endpoints create the same database-backed Session rows and cookie
 posture as NextAuth. The NextAuth Credentials provider is intentionally not
 used because this project retains database sessions.
 
+## Device tokens for native apps
+
+The iOS and Android app cannot use the web session cookie, so it authenticates
+with opaque device tokens (ADR [0011](../architecture/0011-api-first-platform-and-mobile-clients.md)).
+
+| Property | Behavior |
+| --- | --- |
+| Format | `rwd_` + 32 random bytes (base64url), sent as `Authorization: Bearer`. |
+| Storage | Only the SHA-256 hash is stored (`DeviceSession.tokenHash`), with a device name, platform, `lastUsedAt` (refreshed at most hourly), and `expiresAt`. |
+| Lifetime | 90 days. Expired rows are deleted by retention maintenance (`device-auth` area, account-admission retention window). |
+| Revocation | `DELETE /api/v1/auth/token` deletes the calling token. A password reset deletes all of the user's device sessions; deleting the user cascades. |
+| Precedence | If a bearer header is present, it is the only credential checked; an invalid token is a 401 even with a valid cookie. |
+| Capabilities | Resolved from the user's current role on every request, exactly like cookie sessions. |
+
+Issuing a token (`POST /api/v1/auth/token`) supports two grants, both under the
+account-admission rate limits:
+
+- **Password:** the same check as web password sign-in, including the
+  dummy-hash comparison for unknown emails.
+- **Authorization code (browser hand-off):** for any web sign-in method,
+  including social providers.
+  1. The app opens `/mobile/authorize?redirect_uri=…&code_challenge=…&code_challenge_method=S256&state=…`
+     in the system browser. Only `readwise://auth` is accepted as the
+     redirect, plus `exp://…/--/auth` outside production for Expo Go. The
+     challenge must be S256.
+  2. Without a session, the page sends the user through `/signin` and back.
+     With one, it names the account and asks the user to allow the device. Cancel
+     returns `error=access_denied`.
+  3. Allowing (a server action) stores a `DeviceAuthCode` (hash only, bound to
+     the user, challenge, and redirect URI, valid for 2 minutes) and redirects to
+     the app with `code` and `state`.
+  4. The app redeems the code with its verifier. The code is claimed atomically
+     before verification, so it is single-use even when the verifier or
+     redirect is wrong.
+
+Device sessions and codes are authentication secrets: they are excluded from
+personal-data exports and never logged.
+
 ## Guard layering
 
 Do not import framework-heavy auth helpers into client code. Use the narrowest
@@ -186,3 +227,7 @@ are also reported; see
 Relevant tests include `tests/auth-core.test.ts`, `tests/auth-providers.test.ts`,
 `tests/auth-bootstrap.test.ts`, `tests/auth-security-backend.test.ts`,
 `tests/api-handler.test.ts`, `tests/rbac.test.ts`, and admin/tenant route tests.
+Device authentication is covered by `tests/device-sessions.test.ts`,
+`tests/api-auth-bearer.test.ts`, `tests/api-v1-foundation.test.ts` (authorize
+request parsing), and the token and `/mobile/authorize` tests in
+`tests/api-v1-routes.test.ts`.

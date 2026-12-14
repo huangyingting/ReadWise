@@ -1,8 +1,10 @@
 "use client";
 
+import { buildUrl, endpoints } from "@readwise/contracts";
+import { api } from "@/lib/api-v1/web-client";
 import { useState } from "react";
 import { signOut } from "next-auth/react";
-import { clientErrorMessage, deleteJson } from "@/lib/client-fetch";
+import { clientErrorMessage } from "@/lib/client-fetch";
 import ConfirmAction from "@/components/ConfirmAction";
 import { buttonVariants } from "@/components/ui/Button";
 import {
@@ -21,7 +23,7 @@ export default function AccountDangerZone() {
     setDeleteError(null);
     let accountDeleted = false;
     try {
-      await deleteJson("/api/account");
+      await api.call(endpoints.deleteAccount, {});
       accountDeleted = true;
       // The server deletion is irreversible. Always end the invalid session,
       // while hiding any local data immediately if physical cleanup fails.
@@ -56,7 +58,7 @@ export default function AccountDangerZone() {
         </p>
         <div>
           <a
-            href="/api/account/export"
+            href={buildUrl(endpoints.exportAccount, {})}
             download
             className={buttonVariants({ variant: "outline", size: "sm" })}
           >

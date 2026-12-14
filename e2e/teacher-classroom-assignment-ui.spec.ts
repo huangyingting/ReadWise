@@ -89,7 +89,7 @@ test("bulk assignment partial failures stay open and keep failed articles select
   await failedArticle.click();
 
   await page.route(
-    `**/api/classrooms/${classroom.id}/assignments/bulk`,
+    `**/api/v1/classrooms/${classroom.id}/assignments/bulk`,
     async (route) => {
       await route.fulfill({
         status: 201,
@@ -133,7 +133,7 @@ test("assignment submission errors do not mark article search invalid", async ({
     .click();
 
   await page.route(
-    `**/api/classrooms/${classroom.id}/assignments`,
+    `**/api/v1/classrooms/${classroom.id}/assignments`,
     async (route) => {
       await route.fulfill({
         status: 409,
