@@ -29,6 +29,12 @@ updates:
       # and eslint-plugin-jsx-a11y (pulled in by eslint-config-next).
       - dependency-name: "eslint"
         update-types: ["version-update:semver-major"]
+      # React, React DOM, and React Native are pinned to the Expo SDK
+      # (apps/mobile) and shared by the web app through root overrides; they
+      # move together with an Expo SDK upgrade (`npx expo install --fix`).
+      - dependency-name: "react"
+      - dependency-name: "react-dom"
+      - dependency-name: "react-native"
     # Cap open PRs to avoid queue flooding; security PRs are exempt from this limit.
     open-pull-requests-limit: 10
     labels:
