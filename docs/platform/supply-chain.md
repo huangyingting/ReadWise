@@ -138,6 +138,11 @@ If the action fails on a legitimate new dependency that carries a known advisory
   reduce PR noise; security updates are opened immediately regardless of schedule.
 - **GitHub Actions** — weekly; keeps action pins up to date.
 
+React, React DOM, and React Native are excluded: `apps/mobile` pins them to the
+versions its Expo SDK ships, and the root `package.json` `overrides` keep the web
+app on the same React. Upgrade them together with the Expo SDK
+(`npx expo install --fix` in `apps/mobile`), never on their own.
+
 Dependabot PRs go through the same CI gates as any other PR, including
 `dependency-review`.  Merge Dependabot security PRs promptly.
 
