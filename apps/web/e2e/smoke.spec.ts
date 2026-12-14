@@ -112,7 +112,8 @@ test("opens dashboard, browse, reader, and admin with a seeded admin session", a
 
 test("assignment lifecycle round trip updates student and teacher progress", async ({
   browser,
-}) => {
+  playwright,
+}, testInfo) => {
   test.setTimeout(240_000);
   const { teacher, student, classroom } = await seedTeacherClassroom();
   const [teacherSession, studentSession, outsiderSession] = await Promise.all([
@@ -120,6 +121,18 @@ test("assignment lifecycle round trip updates student and teacher progress", asy
     createSessionForUser(student.id),
     createUserWithSession({ role: "Reader" }),
   ]);
+
+  // `next dev` compiles each route on first hit, and a cold compile while
+  // another page is open can trigger a Fast Refresh full reload that aborts the
+  // next navigation. Compile the pages this test visits up front.
+  const prewarm = await playwright.request.newContext({
+    baseURL: testInfo.project.use.baseURL,
+    extraHTTPHeaders: { cookie: `next-auth.session-token=${teacherSession.sessionToken}` },
+  });
+  for (const path of ["/settings", "/assignments", `/teacher/classrooms/${classroom.id}`, `/reader/${TEST_ARTICLE_ID}`, "/forbidden"]) {
+    await prewarm.get(path, { timeout: 120_000 });
+  }
+  await prewarm.dispose();
 
   const teacherActor = await openSessionPage(browser, teacherSession);
   const studentActor = await openSessionPage(browser, studentSession);
@@ -134,10 +147,6 @@ test("assignment lifecycle round trip updates student and teacher progress", asy
 
   try {
     await teacherPage.goto("/settings");
-    await teacherPage
-      .locator("form")
-      .first()
-      .evaluate((form) => form.setAttribute("novalidate", "true"));
     const englishLevelSelect = teacherPage.getByLabel("English level");
     await expect(englishLevelSelect).toBeVisible();
     await selectDropdownOption(
@@ -145,9 +154,16 @@ test("assignment lifecycle round trip updates student and teacher progress", asy
       "English level",
       "Select a level…",
     );
+    // Skip native constraint validation so the form's own level check runs.
+    // Target the profile form once it is hydrated: other forms on the page
+    // can render before it.
+    const saveProfile = teacherPage.getByRole("button", {
+      name: "Save profile & reading preferences",
+    });
     await teacherPage
-      .getByRole("button", { name: "Save profile & reading preferences" })
-      .click();
+      .locator("form", { has: saveProfile })
+      .evaluate((form) => form.setAttribute("novalidate", "true"));
+    await saveProfile.click();
     const levelError = teacherPage.getByText("Please select your English level.");
     await expect(levelError).toBeVisible();
     await expect(englishLevelSelect).toHaveAttribute("aria-invalid", "true");
