@@ -116,7 +116,7 @@ function sentPayload(index = 0): ReminderPayload {
 
 before(() => {
   mock.module("web-push", {
-    defaultExport: {
+    namedExports: {
       setVapidDetails: () => {},
       sendNotification: async (sub: { endpoint: string }, payload: string) => {
         if (sendShouldFail !== false) {

@@ -116,7 +116,7 @@ before(() => {
   });
 
   mock.module("web-push", {
-    defaultExport: {
+    namedExports: {
       setVapidDetails: () => {},
       sendNotification: async (sub: { endpoint: string }, payload: string) => {
         sendCalls.push({ endpoint: sub.endpoint, payload });

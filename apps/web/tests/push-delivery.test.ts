@@ -39,7 +39,7 @@ type MockSubscription = typeof mockSubs[number];
 
 before(() => {
   mock.module("web-push", {
-    defaultExport: {
+    namedExports: {
       setVapidDetails: () => {
         if (setVapidThrows) throw new Error("bad VAPID config");
       },
