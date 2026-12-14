@@ -100,7 +100,7 @@ test("notification tags never echo an untrusted idempotency key", async () => {
 
 before(() => {
   mock.module("web-push", {
-    defaultExport: {
+    namedExports: {
       setVapidDetails: () => {},
       sendNotification: async (sub: { endpoint: string }, payload: string) => {
         if (sendShouldFail !== false) {
