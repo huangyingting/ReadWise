@@ -2,7 +2,7 @@ import { useState } from "react";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import type { Highlight, SavedWord } from "@readwise/contracts";
-import { useDeleteHighlight, useHighlights } from "@/api/collections";
+import { useAddHighlightToFlashcards, useDeleteHighlight, useHighlights } from "@/api/collections";
 import { useUnsaveWord, useWords } from "@/api/queries";
 import { PagedList } from "@/ui/PagedList";
 import { AppText, Button, Card, Stack, TextField } from "@/ui/primitives";
@@ -27,7 +27,23 @@ function WordRow({ word, onRemove, removing }: { word: SavedWord; onRemove: () =
   );
 }
 
-function HighlightRow({ highlight, onRemove, removing }: { highlight: Highlight; onRemove: () => void; removing: boolean }) {
+type CardState = "created" | "existing";
+
+function HighlightRow({
+  highlight,
+  onRemove,
+  removing,
+  card,
+  onAddCard,
+  addingCard,
+}: {
+  highlight: Highlight;
+  onRemove: () => void;
+  removing: boolean;
+  card: CardState | undefined;
+  onAddCard: () => void;
+  addingCard: boolean;
+}) {
   return (
     <Card
       onPress={() => router.push({ pathname: "/article/[id]", params: { id: highlight.article.id } })}
@@ -38,6 +54,13 @@ function HighlightRow({ highlight, onRemove, removing }: { highlight: Highlight;
       <AppText variant="caption" tone="primary">
         {highlight.article.title}
       </AppText>
+      {card ? (
+        <AppText variant="caption" tone="success">
+          {card === "created" ? "Added to your flashcards" : "Already in your flashcards"}
+        </AppText>
+      ) : (
+        <Button label="Add to flashcards" variant="ghost" loading={addingCard} onPress={onAddCard} />
+      )}
       <Button label="Delete" variant="ghost" loading={removing} onPress={onRemove} accessibilityLabel="Delete highlight" />
     </Card>
   );
@@ -52,6 +75,8 @@ export default function WordsScreen() {
   const unsave = useUnsaveWord();
   const highlights = useHighlights();
   const deleteHighlight = useDeleteHighlight();
+  const addCard = useAddHighlightToFlashcards();
+  const [cards, setCards] = useState<Record<string, CardState>>({});
   const total = collection === "words" ? words.data?.pages[0]?.total : highlights.data?.pages[0]?.total;
 
   const header = (
@@ -86,6 +111,7 @@ export default function WordsScreen() {
       ) : null}
       {unsave.isError ? <AppText tone="danger">Could not remove that word. Try again.</AppText> : null}
       {deleteHighlight.isError ? <AppText tone="danger">Could not delete that highlight. Try again.</AppText> : null}
+      {addCard.isError ? <AppText tone="danger">Could not add that highlight to your flashcards. Try again.</AppText> : null}
     </Stack>
   );
 
@@ -100,10 +126,17 @@ export default function WordsScreen() {
               highlight={highlight}
               removing={deleteHighlight.isPending && deleteHighlight.variables === highlight.id}
               onRemove={() => deleteHighlight.mutate(highlight.id)}
+              card={cards[highlight.id]}
+              addingCard={addCard.isPending && addCard.variables === highlight.id}
+              onAddCard={() =>
+                addCard.mutate(highlight.id, {
+                  onSuccess: ({ created }) => setCards((prev) => ({ ...prev, [highlight.id]: created ? "created" : "existing" })),
+                })
+              }
             />
           )}
           emptyTitle="No highlights yet"
-          emptyDescription="Highlights you make while reading on the web appear here."
+          emptyDescription="Select text while reading and tap Highlight to save a passage."
           errorFallback="Could not load your highlights."
         />
       </SafeAreaView>

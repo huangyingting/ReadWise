@@ -41,6 +41,7 @@ function RootNavigator() {
         <Stack.Screen name="article/[id]/vocabulary" options={withHeader} />
         <Stack.Screen name="import" options={withHeader} />
         <Stack.Screen name="article/[id]/lists" options={{ ...withHeader, presentation: "modal" }} />
+        <Stack.Screen name="article/[id]/report" options={{ ...withHeader, presentation: "modal" }} />
         <Stack.Screen name="lists/[id]" options={withHeader} />
         <Stack.Screen name="assignments" options={withHeader} />
         <Stack.Screen name="placement" options={withHeader} />

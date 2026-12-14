@@ -1,7 +1,7 @@
 ---
 type: "design"
 status: "current"
-last_updated: "2026-07-31"
+last_updated: "2026-12-14"
 description: "Documents browser runtime error ingestion, aggregation, redaction, and alerting boundaries. Captures current client error route behavior, scrubbed metadata, rate limiting, aggregation, and alert thresholds."
 ---
 
@@ -25,7 +25,7 @@ flowchart TD
 
 | Area | Code | Purpose |
 | --- | --- | --- |
-| API endpoint | `apps/web/src/app/api/v1/client-errors/route.ts` | Validates/scrubs browser error reports and returns `204`. |
+| API endpoint | `apps/web/src/app/api/v1/client-errors/route.ts` | Validates/scrubs browser error reports and answers `{ ok: true }`. |
 | Browser reporter | `apps/web/src/components/shell/ClientErrorReporter.tsx` | Posts runtime errors/unhandled rejections from the client. |
 | Error aggregation | `apps/web/src/lib/observability/errors.ts` | Fingerprinting, redaction, metrics, and alert hook. |
 | Rate limiting | `apps/web/src/lib/security/rate-limit/index.ts` | IP-keyed public limiter for the endpoint. |
@@ -41,7 +41,7 @@ flowchart TD
 | `stack` | Optional string, max 8000 chars, not trimmed. |
 | `url` | Optional string, max 2000 chars. |
 
-The endpoint always returns `204 No Content`, including when rate-limited. This
+The endpoint always answers `200` with `{ ok: true }`, including when rate-limited. This
 keeps client pages from learning or depending on observability internals and
 prevents reporting failures from breaking the user experience.
 
@@ -68,7 +68,7 @@ cookies, authorization headers, or profile data to the client report body.
 ## Rate limiting
 
 The endpoint uses the public rate-limit bucket keyed by trusted client IP. On
-limit failure it still returns `204` and drops the report silently. This makes
+limit failure it still answers `{ ok: true }` and drops the report silently. This makes
 the endpoint safe to call from global error handlers without exposing abuse
 controls to clients.
 

@@ -90,7 +90,7 @@ function zeroMigration(): ReaderDataMigrationSummary {
 // ---------------------------------------------------------------------------
 
 test("AdminNav includes /admin/canonical-conflicts with label 'Conflicts'", () => {
-  const src = readSrc("src/components/admin/AdminNav.tsx");
+  const src = readSrc("src/components/admin/admin-sections.ts");
   assert.ok(src.includes('href: "/admin/canonical-conflicts"'));
   assert.ok(src.includes('label: "Conflicts"'));
 });

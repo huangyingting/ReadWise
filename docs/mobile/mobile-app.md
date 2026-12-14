@@ -18,14 +18,14 @@ talks to the server only through the typed `/api/v1` contract in
 
 | Path | Responsibility |
 | --- | --- |
-| `apps/mobile/src/app/` | Expo Router routes. `_layout.tsx` sets up providers, registers every screen, and guards routes with `Stack.Protected` (`redirectTo` sends signed-out users to `sign-in` and signed-in users to the tabs); `(tabs)/` holds Today, Library, Study, Words, and Account (and redirects new accounts to `onboarding.tsx`); `article/[id]/` holds the reader (`index.tsx`) and its tools (`quiz`, `vocabulary`, `listen`, `translation`, `tutor`, `lists`); `lists/[id].tsx`, `assignments.tsx`, `import.tsx`, `placement.tsx`, and `settings/` are stack screens; `sign-in.tsx` and `auth.tsx` handle sign-in. |
+| `apps/mobile/src/app/` | Expo Router routes. `_layout.tsx` sets up providers, registers every screen, and guards routes with `Stack.Protected` (`redirectTo` sends signed-out users to `sign-in` and signed-in users to the tabs); `(tabs)/` holds Today, Library, Study, Words, and Account (and redirects new accounts to `onboarding.tsx`); `article/[id]/` holds the reader (`index.tsx`) and its tools (`quiz`, `vocabulary`, `listen`, `translation`, `tutor`, `lists`, `report`); `lists/[id].tsx`, `assignments.tsx`, `import.tsx`, `placement.tsx`, and `settings/` are stack screens; `sign-in.tsx` and `auth.tsx` handle sign-in. |
 | `apps/mobile/src/api/client.ts` | Builds the contract client with the device bearer token and sign-out on 401. |
 | `apps/mobile/src/api/queries.ts` | Core hooks (me, Today, stats, feed, search, articles, bookmarks, words, flashcards, import) and every query key; mutations invalidate exactly what they change. |
-| `apps/mobile/src/api/reader-tools.ts`, `collections.ts`, `account.ts` | Hooks for the reading tools; lists, series, and highlights; and profile, placement, reminders, assignments, and account deletion. |
+| `apps/mobile/src/api/reader-tools.ts`, `collections.ts`, `account.ts` | Hooks for the reading tools and reporting a problem; lists, series, highlights, and highlight flashcards; and profile, placement, reminders, assignments, and account deletion. |
 | `apps/mobile/src/auth/` | Token storage (`token-store.ts`), PKCE helpers (`pkce.ts`), the browser hand-off URL and redirect parsing (`browser-sign-in.ts`), framework-free sign-in/out flows (`session.ts`), and `AuthProvider.tsx`. |
-| `apps/mobile/src/reader/` | The reader HTML document builder (interactive reader or static translation), the WebView message parser, the progress throttle, and the link guard that keeps navigation out of web views. |
+| `apps/mobile/src/reader/` | The reader HTML document builder (interactive reader or static translation), the WebView message parser, the progress throttle, the link guard that keeps navigation out of web views, and reader highlights (`highlights.ts` builds the injected calls; `useReaderHighlights.ts` holds the screen's highlight state). |
 | `apps/mobile/src/study/session.ts` | Flashcard review state (pure). |
-| `apps/mobile/src/ui/` | Design tokens (`theme.ts`), shared primitives, and composed pieces (action sheet, choice chips, profile form, article, list, and series cards); screens use these instead of raw colours or sizes. |
+| `apps/mobile/src/ui/` | Design tokens (`theme.ts`), shared primitives, and composed pieces (action sheet, choice chips, profile form, article, list, and series cards, the highlight sheet, selection bar, and Today reflection); screens use these instead of raw colours or sizes. `Screen` and `KeyboardAware` keep focused inputs above the keyboard: Android apps are edge-to-edge, so the window does not resize for it, and both platforms use `KeyboardAvoidingView` padding offset by the navigation header's height. |
 | `apps/mobile/__tests__/` | Jest (jest-expo) unit and component tests. |
 | `apps/mobile/app.json`, `apps/mobile/app.config.ts`, `apps/mobile/eas.json` | App identity and plugins, build-time configuration, and EAS build profiles. |
 
@@ -56,19 +56,20 @@ pinned once at the root to the version this Expo SDK requires.
 | --- | --- |
 | Onboarding | Shown until `GET /api/v1/me` reports an onboarded profile: level, topics, and daily goal, saved with `POST /api/v1/me/onboarding`. "Not sure?" opens Placement. |
 | Placement | `GET /api/v1/placement?seedLevel=B1`, then `POST /api/v1/placement` with the correct count; the recommended level pre-fills onboarding. |
-| Today | `GET /api/v1/today` (with the device timezone) and `GET /api/v1/stats`; open assignments from `GET /api/v1/me/assignments`. A 404 (Today disabled on the server) shows a library prompt. |
+| Today | `GET /api/v1/today` (with the device timezone) and `GET /api/v1/stats`; open assignments from `GET /api/v1/me/assignments`. A 404 (Today disabled on the server) shows a library prompt. Once the reading step is complete, an optional reflection card lists the learner's highlights in today's article (`GET /api/v1/articles/{id}/highlights`) and saves one sentence as the chosen highlight's note with `POST /api/v1/today/reflection`. |
 | Library | For you (`GET /api/v1/feed`), Saved (`GET /api/v1/bookmarks`), Lists (`GET /api/v1/lists`), Series (`GET /api/v1/series`, start or leave with `PUT`/`DELETE …/enrollment`), and debounced search (`GET /api/v1/search`). "Import" opens URL import. |
 | List | `GET /api/v1/lists/{id}` (its articles); non-default lists can be deleted. |
 | Import | `POST /api/v1/imports` with a URL, then opens the new article. |
-| Reader | `GET /api/v1/articles/{id}`; bookmark toggle (`PUT`/`DELETE …/bookmark`); progress (`PUT …/progress`); tap a word for `POST /api/v1/dictionary` and save with `POST /api/v1/words`. The tools button opens the reading tools below. |
+| Reader | `GET /api/v1/articles/{id}`; bookmark toggle (`PUT`/`DELETE …/bookmark`); progress (`PUT …/progress`); tap a word for `POST /api/v1/dictionary` and save with `POST /api/v1/words`. Highlights: the learner's highlights on the original text come from `GET /api/v1/articles/{id}/highlights` and are painted into the web view; selecting text shows a **Highlight** bar that creates one (`POST /api/v1/articles/{id}/highlights`, yellow) and opens the highlight sheet, where the colour and note change with `PATCH /api/v1/highlights/{id}` (sending `baseUpdatedAt` so concurrent note edits merge), the highlight becomes a flashcard with `POST /api/v1/highlights/{id}/review-card`, or it is deleted with `DELETE /api/v1/highlights/{id}`. Tapping a highlight reopens its sheet. The tools button opens the reading tools below. |
 | Check understanding | `POST …/quiz`, answers submitted with `POST …/quiz/attempts`; shows the score, the correct answers, explanations, and the best score from `GET …/quiz/attempts`. |
 | Key words | `POST …/vocabulary`; save any word to the learner's words. |
 | Listen | `POST …/speech` prepares narration; `expo-audio` streams the authenticated `audioUrl` with the device token and offers play / pause, back 10 s, and 0.75×–1.25× speed. When narration is unavailable the plain text is shown. |
-| Translate | `POST …/translation` for one of the shared `TRANSLATION_LANGUAGES`, rendered as a static (script-free) reader document. |
+| Translate | `POST …/translation` for one of the shared `TRANSLATION_LANGUAGES`. The plain-text result is split on blank lines into escaped paragraphs (`plainTextToHtml`) and rendered as a static (script-free) reader document. |
 | Tutor | `GET …/tutor`, `POST …/tutor` to ask, `DELETE …/tutor` to clear. |
 | Add to a list | `GET /api/v1/articles/{id}/lists`, toggled with `PUT`/`DELETE /api/v1/lists/{id}/items/{articleId}`; a new list can be created and the article added in one step. |
+| Report a problem | Pick a reason and add an optional note (up to 500 characters); `POST /api/v1/reports`. A repeat report for the same reason within an hour shows the server's message. |
 | Study | `GET /api/v1/study/flashcards`, then Again / Hard / Good / Easy via `POST /api/v1/study/flashcards/{id}/grade`. Grading advances immediately; a failed sync is reported and the card comes back next session. |
-| Words | Words: `GET /api/v1/words` with All / Due / New filters and search; remove with `POST /api/v1/words/remove`. Highlights: `GET /api/v1/highlights`; delete with `DELETE /api/v1/highlights/{id}`. |
+| Words | Words: `GET /api/v1/words` with All / Due / New filters and search; remove with `POST /api/v1/words/remove`. Highlights: `GET /api/v1/highlights`; add to flashcards with `POST /api/v1/highlights/{id}/review-card`; delete with `DELETE /api/v1/highlights/{id}`. |
 | Assignments | `GET /api/v1/me/assignments`; open the article; mark done or not done with `POST /api/v1/assignments/{id}/completion` (quiz-scored completions are read-only). |
 | Account | `GET /api/v1/me`, streak summary, links to settings and assignments, sign-out, and account deletion (`DELETE /api/v1/account`, after a confirmation). |
 | Reading profile | Level, topics, and daily goal with `PUT /api/v1/me/profile`. |
@@ -81,7 +82,6 @@ These learner features stay web-only; each needs more than a client screen.
 | Feature | What it needs |
 | --- | --- |
 | App notifications | Server support for Expo push tokens: a device-token model, a registration endpoint, and delivery from the reminder job. Reminders reach browsers through Web Push today. |
-| Creating highlights in the reader | Selection offsets in the reader web view that match the server's reader-text coordinates. The app lists and deletes highlights made on the web. |
 | Pronunciation practice | On-device speech recognition with the Azure speech-token flow. |
 | Offline downloads, share-to-import | Encrypted article storage and native share extensions. The app imports by pasting a link. |
 
@@ -99,14 +99,27 @@ wrapped by `buildReaderDocument` into a standalone page:
   mirrors the web `--reading-*` light and dark tokens.
 - Link taps never navigate the web view; `http(s)` links open in the system
   browser.
+- The article body sits in its own `#rw-prose` container (apart from the title
+  and byline), so highlight offsets count the body text only.
 
-The script posts two message types back to the app. `parseReaderMessage`
+Highlights use the web reader's anchors (`apps/web/src/components/reader/wordLookup/highlightMarks.ts`):
+offsets into the body's `textContent`, plus the quote and up to 32 characters
+of context on each side. Both apps render the same sanitized HTML for the
+original text, so a highlight made in one lines up in the other. To paint, the
+app injects `__rwSetHighlights(…)` with the highlights as JSON data (a note
+flag, never the note text); a highlight whose offsets no longer match is
+re-found by its quote and context, and one whose quote is gone is skipped.
+After creating a highlight the app injects `__rwClearSelection()`.
+
+The script posts four message types back to the app. `parseReaderMessage`
 validates every message as untrusted input:
 
 | Message | Validation | Effect |
 | --- | --- | --- |
 | `{ type: "progress", percent }` | Finite number, clamped to 0–100 and rounded. | Forward-only progress, sent at most every 3 seconds and immediately at 100; flushed when the reader closes. |
 | `{ type: "word", word, sentence }` | Letters, marks, apostrophes, and hyphens only, at most 200 characters; sentence trimmed to 2000. | Opens the word sheet and looks the word up. Saving stores the first definition (as `(part of speech) definition`, like the web reader), the example, and the sentence as context. |
+| `{ type: "selection", anchor }` | `null`, or a non-blank quote of at most 10,000 characters whose integer offsets (0–10,000,000) span exactly the quote; prefix and suffix cut to 256 characters. Sent 200 ms after the selection settles, only when it changes. | Shows or hides the **Highlight** bar. |
+| `{ type: "highlight", id }` | Letters, digits, `_`, and `-` only, at most 100 characters. | Opens that highlight's sheet; an unknown id does nothing. |
 
 ## Configuration
 

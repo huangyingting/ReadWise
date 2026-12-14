@@ -8,6 +8,7 @@ import { fetchProductionDiscoveryPage } from "@/lib/scraper/incremental/producti
 import { syncCanaryDiscoverySources } from "@/lib/scraper/incremental/canary-registry";
 import { isAiConfigured } from "@/lib/ai";
 import { isSpeechConfigured } from "@/lib/speech";
+import { isScraperFeatureEnabled } from "@/lib/runtime-config/feature-flags";
 import { isSupportedLanguage } from "@/lib/translation";
 import { runCli, isMain, addUniqueFromCsv, warnUnknown, registerShutdownSignals } from "./lib/cli";
 
@@ -126,6 +127,7 @@ function buildJobWorkerOptions(
   args: Args,
   controller: AbortController,
   logger: ReturnType<typeof createConsoleLogger>,
+  scraperEnabled: boolean,
 ): JobWorkerOptions {
   return {
     pollIntervalMs: args.intervalMs,
@@ -134,8 +136,9 @@ function buildJobWorkerOptions(
     signal: controller.signal,
     logger,
     process: { tts: args.tts, translateLangs: args.translateLangs },
-    discovery: { fetchPage: fetchProductionDiscoveryPage },
-    backfill: true,
+    // FEATURE_SCRAPER_ENABLED=false stops all web crawling: no discovery pass and
+    // no historical backfill (article fetches are already refused by the scraper).
+    ...(scraperEnabled ? { discovery: { fetchPage: fetchProductionDiscoveryPage }, backfill: true } : { backfill: false }),
   };
 }
 
@@ -159,6 +162,10 @@ async function main(): Promise<number> {
   if (args.tts && !isSpeechConfigured()) {
     console.warn("⚠ Azure Speech is not configured — TTS will fall back gracefully.");
   }
+  const scraperEnabled = isScraperFeatureEnabled();
+  if (!scraperEnabled) {
+    console.warn("⚠ FEATURE_SCRAPER_ENABLED is off — discovery and backfill crawling are disabled.");
+  }
 
   const controller = new AbortController();
   const logger = createConsoleLogger();
@@ -167,7 +174,7 @@ async function main(): Promise<number> {
   const registry = await syncCanaryDiscoverySources();
   logger.info("discovery source registry synced", { sources: registry.synced });
 
-  await runJobWorker(buildJobWorkerOptions(args, controller, logger));
+  await runJobWorker(buildJobWorkerOptions(args, controller, logger, scraperEnabled));
   return 0;
 }
 

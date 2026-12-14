@@ -1,6 +1,8 @@
 /** Hooks for reading lists, curated series, and highlights. */
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { endpoints } from "@readwise/contracts";
+import type { HighlightAnchor } from "@/reader/reader-messages";
+import type { HighlightColor } from "@/ui/theme";
 import { useApi } from "@/auth/AuthProvider";
 import { queryKeys } from "./queries";
 
@@ -86,11 +88,62 @@ export function useHighlights() {
   });
 }
 
+/** The caller's highlights on the article's original text. */
+export function useArticleHighlights(articleId: string) {
+  const api = useApi();
+  return useQuery({
+    queryKey: queryKeys.articleHighlights(articleId),
+    queryFn: () => api.call(endpoints.listArticleHighlights, { params: { id: articleId } }),
+  });
+}
+
+export function useCreateHighlight(articleId: string) {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: HighlightAnchor & { color: HighlightColor }) =>
+      api.call(endpoints.createArticleHighlight, { params: { id: articleId }, body: input }),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: queryKeys.highlights }),
+  });
+}
+
+/** Changes a highlight's note or colour; `baseUpdatedAt` lets the server merge concurrent note edits. */
+export function useUpdateHighlight() {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...body }: { id: string; note?: string | null; color?: HighlightColor; baseUpdatedAt?: string }) =>
+      api.call(endpoints.updateHighlight, { params: { id }, body }),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: queryKeys.highlights }),
+  });
+}
+
 export function useDeleteHighlight() {
   const api = useApi();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => api.call(endpoints.deleteHighlight, { params: { id } }),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: queryKeys.highlights }),
+  });
+}
+
+/** Turns a highlight into a flashcard; `created` is false when the passage already had one. */
+export function useAddHighlightToFlashcards() {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.call(endpoints.createHighlightReviewCard, { params: { id } }),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["words"] }),
+  });
+}
+
+/** Saves the optional Today reflection as the note of one of the learner's highlights. */
+export function useSaveReflection() {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ highlightId, sentence }: { highlightId: string; sentence: string }) =>
+      api.call(endpoints.recordTodayReflection, { body: { highlightId, sentence } }),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: queryKeys.highlights }),
   });
 }

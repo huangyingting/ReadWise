@@ -59,3 +59,9 @@ for (const rel of [
     );
   });
 }
+
+test("reduced motion un-rotates the flashcard back face so the answer is not mirrored", () => {
+  const src = readSrc("src/app/styles/study.css");
+  const reduced = src.slice(src.indexOf("@media (prefers-reduced-motion: reduce)"));
+  assert.match(reduced, /\.rw-flip-back\s*\{\s*transform:\s*none !important;/);
+});

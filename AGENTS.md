@@ -30,7 +30,8 @@ directory); the root `package.json` delegates `dev`, `build`, `start`,
 - When schemas change, keep SQLite/PostgreSQL intent, migrations, fixtures, tests, and docs aligned; consider cascades, visibility, and retention.
 - Client-facing API changes start in `packages/contracts`; the server, web, and mobile all consume that contract. Never add a client-facing route outside `/api/v1`.
 - Do not run destructive git commands, commit, or create branches unless asked.
-- If editing docs, follow `docs/platform/documentation-governance.md`: keep them in flat `docs/<subsystem>/` directories with the required frontmatter and `# Title`, cite repository paths that exist, then run `npm run docs:index` (indexes are generated; never hand-edit the generated blocks).
+- If editing docs, follow `docs/platform/documentation-governance.md`: keep them in flat `docs/<subsystem>/` directories with lowercase kebab-case names, the required frontmatter, and a `# Title`, cite repository paths that exist, then run `npm run docs:index` (indexes are generated; never hand-edit the generated blocks).
+- When a user-visible screen changes, update its page in `docs/user-guide/` and regenerate the screenshots with `npm run docs:screenshots`.
 
 ## Verification
 

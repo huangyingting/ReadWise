@@ -7,7 +7,7 @@ import { TRANSLATION_LANGUAGES } from "@readwise/contracts";
 import { useArticle } from "@/api/queries";
 import { useTranslation } from "@/api/reader-tools";
 import { handleReaderNavigation } from "@/reader/navigation";
-import { buildReaderDocument } from "@/reader/reader-document";
+import { buildReaderDocument, plainTextToHtml } from "@/reader/reader-document";
 import { AppText, Button, ErrorState, Inline, LoadingState, Stack, errorMessage } from "@/ui/primitives";
 import { space, useTheme } from "@/ui/theme";
 
@@ -24,7 +24,7 @@ export default function TranslationScreen() {
     return buildReaderDocument({
       title: article.data.title,
       byline: translation.data.languageLabel,
-      html: translation.data.content,
+      html: plainTextToHtml(translation.data.content),
       initialPercent: 0,
       palette: reader,
       nonce,

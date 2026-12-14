@@ -46,7 +46,7 @@ beforeEach(() => {
 // ---------------------------------------------------------------------------
 
 test("AdminNav SECTIONS includes /admin/reports with label 'Reports'", () => {
-  const src = readSrc("src/components/admin/AdminNav.tsx");
+  const src = readSrc("src/components/admin/admin-sections.ts");
   assert.ok(src.includes('href: "/admin/reports"'), "nav must link /admin/reports");
   assert.ok(src.includes('label: "Reports"'), "nav entry must be labelled Reports");
 });

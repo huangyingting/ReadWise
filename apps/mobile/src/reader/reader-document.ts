@@ -3,8 +3,15 @@
  *
  * The article body is the server-sanitized HTML from `GET /api/v1/articles/{id}`.
  * A Content-Security-Policy allows only the reader's own nonce-tagged script,
- * so nothing in the article can execute. The script reports scroll progress
- * and the word under a tap back to the app through `postMessage`.
+ * so nothing in the article can execute. The script reports scroll progress,
+ * the word under a tap, the current text selection (as a highlight anchor),
+ * and taps on a highlight back to the app through `postMessage`, and exposes
+ * `__rwSetHighlights` / `__rwClearSelection` for the app to inject calls to.
+ *
+ * Highlight anchors use the web reader's scheme (`highlightMarks.ts`): offsets
+ * into the article body's `textContent` plus the quote and up to 32 characters
+ * of context on each side. Painting re-finds a quote by its context when the
+ * stored offsets no longer match, so highlights made on either app line up.
  */
 import type { ReaderPalette } from "@/ui/theme";
 
@@ -64,8 +71,142 @@ const READER_SCRIPT = `
     while (end < text.length && !/[.!?]/.test(text.charAt(end))) end++;
     return text.slice(start, Math.min(text.length, end + 1)).trim();
   };
+  var prose = document.getElementById("rw-prose");
+  var CONTEXT_CHARS = 32;
+
+  // ---- highlights: paint marks for the anchors the app injects ----
+  var textNodes = function () {
+    var nodes = [];
+    var walker = document.createTreeWalker(prose, NodeFilter.SHOW_TEXT);
+    var offset = 0;
+    for (var node = walker.nextNode(); node; node = walker.nextNode()) {
+      nodes.push({ node: node, start: offset, end: offset + node.length });
+      offset += node.length;
+    }
+    return nodes;
+  };
+  var contextScore = function (actual, expected) {
+    if (!expected) return 0;
+    if (actual === expected) return 2;
+    return actual.indexOf(expected) >= 0 || expected.indexOf(actual) >= 0 ? 1 : 0;
+  };
+  var findBestAnchor = function (text, quote, prefix, suffix) {
+    var best = -1, bestScore = -1, from = 0;
+    while (quote) {
+      var index = text.indexOf(quote, from);
+      if (index < 0) break;
+      var score =
+        contextScore(text.slice(Math.max(0, index - prefix.length), index), prefix) +
+        contextScore(text.slice(index + quote.length, index + quote.length + suffix.length), suffix);
+      if (score > bestScore) { bestScore = score; best = index; }
+      from = index + 1;
+    }
+    return best;
+  };
+  var unwrapMarks = function () {
+    var marks = prose.querySelectorAll("mark.rw-hl");
+    for (var i = 0; i < marks.length; i++) {
+      var mark = marks[i];
+      while (mark.firstChild) mark.parentNode.insertBefore(mark.firstChild, mark);
+      mark.parentNode.removeChild(mark);
+    }
+    prose.normalize();
+  };
+  window.__rwSetHighlights = function (highlights) {
+    if (!prose) return;
+    unwrapMarks();
+    var text = prose.textContent || "";
+    var resolved = [];
+    for (var i = 0; i < highlights.length; i++) {
+      var h = highlights[i];
+      var start = h.startOffset, end = h.endOffset;
+      if (text.slice(start, end) !== h.quote) {
+        start = findBestAnchor(text, h.quote, h.prefix || "", h.suffix || "");
+        if (start < 0) continue;
+        end = start + h.quote.length;
+      }
+      resolved.push({ h: h, start: start, end: end });
+    }
+    var nodes = textNodes();
+    var segments = [];
+    for (var n = 0; n < nodes.length; n++) {
+      for (var r = 0; r < resolved.length; r++) {
+        var item = resolved[r];
+        if (item.end <= nodes[n].start || item.start >= nodes[n].end) continue;
+        segments.push({
+          n: n,
+          from: Math.max(item.start - nodes[n].start, 0),
+          to: Math.min(item.end - nodes[n].start, nodes[n].end - nodes[n].start),
+          h: item.h,
+        });
+      }
+    }
+    // Wrap from the end so earlier offsets in the same text node stay valid.
+    segments.sort(function (a, b) { return b.n - a.n || b.from - a.from; });
+    for (var s = 0; s < segments.length; s++) {
+      var seg = segments[s];
+      var textNode = nodes[seg.n].node;
+      if (!textNode.parentNode || seg.from >= seg.to || seg.from > textNode.length) continue;
+      var target = textNode.splitText(seg.from);
+      var length = Math.min(seg.to - seg.from, target.length);
+      if (length < target.length) target.splitText(length);
+      var mark = document.createElement("mark");
+      mark.className = "rw-hl";
+      mark.setAttribute("data-hl-id", seg.h.id);
+      mark.setAttribute("data-hl-color", seg.h.color || "yellow");
+      if (seg.h.hasNote) mark.setAttribute("data-hl-has-note", "true");
+      target.parentNode.insertBefore(mark, target);
+      mark.appendChild(target);
+    }
+  };
+
+  // ---- selection: report the selected passage as a highlight anchor ----
+  var selectionAnchor = function () {
+    var selection = window.getSelection();
+    if (!prose || !selection || selection.isCollapsed || selection.rangeCount === 0) return null;
+    var range = selection.getRangeAt(0);
+    if (!prose.contains(range.startContainer) || !prose.contains(range.endContainer)) return null;
+    var raw = range.toString();
+    var quote = raw.replace(/^\\s+|\\s+$/g, "");
+    if (!quote) return null;
+    var before = document.createRange();
+    before.selectNodeContents(prose);
+    before.setEnd(range.startContainer, range.startOffset);
+    var start = before.toString().length + (raw.length - raw.replace(/^\\s+/, "").length);
+    var end = start + quote.length;
+    var text = prose.textContent || "";
+    return {
+      quote: quote,
+      startOffset: start,
+      endOffset: end,
+      prefix: text.slice(Math.max(0, start - CONTEXT_CHARS), start),
+      suffix: text.slice(end, end + CONTEXT_CHARS),
+    };
+  };
+  var selectionTimer = null;
+  var lastSelection = "null";
+  document.addEventListener("selectionchange", function () {
+    clearTimeout(selectionTimer);
+    selectionTimer = setTimeout(function () {
+      var anchor = selectionAnchor();
+      var key = JSON.stringify(anchor);
+      if (key === lastSelection) return;
+      lastSelection = key;
+      post({ type: "selection", anchor: anchor });
+    }, 200);
+  });
+  window.__rwClearSelection = function () {
+    var selection = window.getSelection();
+    if (selection) selection.removeAllRanges();
+  };
+
   document.addEventListener("click", function (event) {
     if (event.target && event.target.closest && event.target.closest("a")) return;
+    var mark = event.target && event.target.closest ? event.target.closest("mark.rw-hl") : null;
+    if (mark) {
+      post({ type: "highlight", id: mark.getAttribute("data-hl-id") });
+      return;
+    }
     if (!document.caretRangeFromPoint) return;
     var range = document.caretRangeFromPoint(event.clientX, event.clientY);
     if (!range || !range.startContainer || range.startContainer.nodeType !== 3) return;
@@ -79,6 +220,19 @@ const READER_SCRIPT = `
   });
 })();
 `;
+
+/**
+ * Plain text (paragraphs separated by blank lines, as article translations are
+ * returned) as escaped `<p>` HTML for the reader document.
+ */
+export function plainTextToHtml(text: string): string {
+  return text
+    .split(/\n{2,}/)
+    .map((paragraph) => paragraph.trim())
+    .filter(Boolean)
+    .map((paragraph) => `<p>${escapeHtml(paragraph)}</p>`)
+    .join("\n");
+}
 
 export function buildReaderDocument(input: ReaderDocumentInput): string {
   const { palette } = input;
@@ -110,13 +264,18 @@ export function buildReaderDocument(input: ReaderDocumentInput): string {
   figcaption { font-size: 14px; color: ${palette.textMuted}; }
   blockquote { margin: 16px 0; padding-left: 16px; border-left: 3px solid ${palette.border}; color: ${palette.textMuted}; }
   pre, code { white-space: pre-wrap; }
+  mark.rw-hl { background: ${palette.highlight.yellow}; color: inherit; border-radius: 3px; padding: 0 1px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+  mark.rw-hl[data-hl-color="green"] { background: ${palette.highlight.green}; }
+  mark.rw-hl[data-hl-color="blue"] { background: ${palette.highlight.blue}; }
+  mark.rw-hl[data-hl-color="pink"] { background: ${palette.highlight.pink}; }
+  mark.rw-hl[data-hl-has-note="true"] { border-bottom: 2px solid ${palette.textMuted}; }
 </style>
 </head>
 <body data-initial-percent="${Math.round(input.initialPercent)}">
 <article>
 <h1>${escapeHtml(input.title)}</h1>
 ${byline}
-${input.html}
+<div id="rw-prose">${input.html}</div>
 </article>
 ${input.interactive === false ? "" : `<script nonce="${nonce}">${READER_SCRIPT}</script>`}
 </body>

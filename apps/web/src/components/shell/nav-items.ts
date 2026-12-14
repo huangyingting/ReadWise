@@ -15,12 +15,7 @@ import {
   CalendarCheck,
   type LucideIcon,
 } from "lucide-react";
-
-/**
- * Shell-visible role gate. Shell visibility is convenience only — real
- * authorization is always enforced server-side.
- */
-export type NavRole = "Admin";
+import { CAPABILITIES, roleHasCapability, type Capability } from "@/lib/access/rbac";
 
 export interface NavItem {
   href: string;
@@ -38,10 +33,11 @@ export interface NavItem {
   /** Whether visiting this route requires an active session. */
   protected: boolean;
   /**
-   * When set, only render this item for users with the specified role.
-   * Shell visibility is convenience — server-side authorization is the real gate.
+   * When set, only render this item for users whose role grants this
+   * capability. Shell visibility is convenience — server-side authorization is
+   * the real gate.
    */
-  requiresRole?: NavRole;
+  requiresCapability?: Capability;
   /**
    * When set, only render this item when the corresponding server-side feature
    * flag is enabled. The flag value is passed from the RSC layout via ShellUser
@@ -68,8 +64,8 @@ function hasGroup(group: NavItem["group"]) {
   return (item: NavItem) => item.group === group;
 }
 
-function requiresAdminRole(item: NavItem): boolean {
-  return item.requiresRole === "Admin";
+function requiresAdminAccess(item: NavItem): boolean {
+  return item.requiresCapability === CAPABILITIES.adminAccess;
 }
 
 /**
@@ -97,8 +93,9 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/tags",        label: "Tags",          icon: Hash,            group: "secondary", mobileTab: false, protected: true },
   { href: "/assignments", label: "Assignments",   icon: GraduationCap,   group: "secondary", mobileTab: false, protected: true },
   { href: "/teacher",     label: "Teaching",      icon: Presentation,    group: "secondary", mobileTab: false, protected: true },
-  // Role-gated: only rendered for Admin users. Utility group — sidebar footer area.
-  { href: "/admin",       label: "Admin",         icon: Shield,          group: "utility",   mobileTab: false, protected: true, requiresRole: "Admin" },
+  // Capability-gated: rendered for every staff role that can open /admin
+  // (Admin, Moderator, ContentEditor, SupportAgent). Utility group — sidebar footer area.
+  { href: "/admin",       label: "Admin",         icon: Shield,          group: "utility",   mobileTab: false, protected: true, requiresCapability: CAPABILITIES.adminAccess },
 ];
 
 /** Primary navigation items (sidebar + main More-sheet entries). */
@@ -117,10 +114,18 @@ export const PRIMARY_TABS: NavItem[] = NAV_ITEMS.filter((item) => item.mobileTab
 export const SECONDARY_NAV: NavItem[] = NAV_ITEMS.filter(hasGroup("secondary"));
 
 /**
- * Role-gated utility items (Admin). Renders in the sidebar utility area and
- * the mobile More sheet for users with the required role.
+ * Capability-gated utility items (Admin). Renders in the sidebar utility area
+ * for users whose role grants `admin.access`.
  */
-export const ADMIN_NAV_ITEMS: NavItem[] = NAV_ITEMS.filter(requiresAdminRole);
+export const ADMIN_NAV_ITEMS: NavItem[] = NAV_ITEMS.filter(requiresAdminAccess);
+
+/**
+ * Whether the shell should offer the Admin entry points (sidebar, user menu,
+ * More sheet, command palette) to a user with this role.
+ */
+export function canOpenAdmin(role: string | null | undefined): boolean {
+  return roleHasCapability(role, CAPABILITIES.adminAccess);
+}
 
 /**
  * Returns the href of every protected nav destination. Useful for tests that

@@ -32,6 +32,7 @@ const DOC_TYPES = [
   "architecture",
   "catalog",
   "design",
+  "guide",
   "index",
   "plan",
   "policy",
@@ -45,6 +46,17 @@ const MAX_DESCRIPTION_LENGTH = 300;
 const FRONTMATTER_KEYS = ["type", "status", "last_updated", "description"] as const;
 /** Non-Markdown artifacts allowed in a subsystem directory (each must be linked from its README). */
 const ARTIFACT_EXTENSIONS = [".json", ".csv"];
+/** Images allowed in a subsystem directory (each must be embedded by a document in that subsystem). */
+const IMAGE_EXTENSIONS = [".png"];
+/**
+ * File and directory names are lowercase kebab-case (dot-separated segments allowed,
+ * e.g. `api-catalog.json`, `labels.template.csv`). Only these conventional names are
+ * kept as they are, because tools look files up by exactly that name.
+ */
+const CONVENTIONAL_NAMES = ["README.md", "AGENTS.md", "CLAUDE.md", "CONTEXT.md", "pull_request_template.md"];
+const KEBAB_CASE_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*(?:\.[a-z0-9]+(?:-[a-z0-9]+)*)*$/;
+/** Vendored third-party content keeps its upstream file names. */
+const NAMING_EXEMPT_PREFIXES = [".agents/"];
 
 const BEGIN_MARKER = "<!-- BEGIN GENERATED: docs-index (npm run docs:index) -->";
 const END_MARKER = "<!-- END GENERATED: docs-index -->";
@@ -263,6 +275,29 @@ function frontmatterProblems(path: string, content: string): string[] {
 }
 
 /**
+ * Names that break the naming convention: every path segment must be lowercase
+ * kebab-case unless it is a conventional entry file (`README.md`, `AGENTS.md`, ...).
+ * Paths under vendored directories are skipped.
+ */
+export function fileNameProblems(paths: readonly string[]): string[] {
+  const problems: string[] = [];
+  for (const path of paths) {
+    if (NAMING_EXEMPT_PREFIXES.some((prefix) => path.startsWith(prefix))) continue;
+    const segments = path.split("/");
+    const name = segments.at(-1) ?? "";
+    if (!CONVENTIONAL_NAMES.includes(name) && !KEBAB_CASE_NAME.test(name)) {
+      problems.push(`${path}: file names must be lowercase kebab-case (or one of ${CONVENTIONAL_NAMES.join(", ")})`);
+    }
+    for (const directory of segments.slice(0, -1)) {
+      if (!directory.startsWith(".") && !KEBAB_CASE_NAME.test(directory)) {
+        problems.push(`${path}: directory "${directory}" must be lowercase kebab-case`);
+      }
+    }
+  }
+  return [...new Set(problems)];
+}
+
+/**
  * Structure problems in the docs tree. `exists` resolves repo-relative paths
  * (link targets may point outside `docs/`, e.g. to `src/` or the root README).
  */
@@ -280,13 +315,14 @@ export function validateDocs(
     if (depth === 2 && path !== `${DOCS_DIR}/README.md`) {
       problems.push(`${path}: only README.md may live at the docs root; move it into a docs/<subsystem>/ directory`);
     }
-    if (depth === 3 && !path.endsWith(".md") && !ARTIFACT_EXTENSIONS.some((ext) => path.endsWith(ext))) {
+    if (depth === 3 && !path.endsWith(".md") && ![...ARTIFACT_EXTENSIONS, ...IMAGE_EXTENSIONS].some((ext) => path.endsWith(ext))) {
       problems.push(`${path}: unexpected file type in docs/`);
     }
   }
   for (const dir of tree.nestedDirs) {
     problems.push(`${dir}: subsystem directories must stay flat (no nested folders)`);
   }
+  problems.push(...fileNameProblems(tree.files));
   for (const subsystem of tree.subsystems) {
     const readme = tree.markdown.get(subsystemReadmePath(subsystem));
     if (readme === undefined) {
@@ -320,7 +356,15 @@ export function validateDocs(
     }
   }
 
-  for (const artifact of tree.files.filter((path) => !path.endsWith(".md"))) {
+  for (const image of tree.files.filter(isImage)) {
+    const directory = posix.dirname(image);
+    const embedded = [...tree.markdown].some(
+      ([path, content]) => posix.dirname(path) === directory && relativeLinks(content).includes(`./${posix.basename(image)}`),
+    );
+    if (!embedded) problems.push(`${image}: images must be embedded by a document in ${directory}/`);
+  }
+
+  for (const artifact of tree.files.filter((path) => !path.endsWith(".md") && !isImage(path))) {
     const subsystem = artifact.split("/")[1] ?? "";
     const readme = tree.markdown.get(subsystemReadmePath(subsystem)) ?? "";
     if (!relativeLinks(readme).includes(`./${posix.basename(artifact)}`)) {
@@ -337,6 +381,10 @@ export function validateDocs(
   }
 
   return problems;
+}
+
+function isImage(path: string): boolean {
+  return IMAGE_EXTENSIONS.some((ext) => path.endsWith(ext));
 }
 
 // ── Filesystem ─────────────────────────────────────────────────────────────
@@ -377,6 +425,8 @@ export function loadDocsTree(root: string = ROOT, fs: FsDeps = defaultFsDeps): D
 }
 
 type MainDeps = {
+  /** Tracked Markdown outside `docs/`, checked against the same naming convention. */
+  repoMarkdown: () => string[];
   endpoints: readonly KnownEndpoint[];
   matchesAny: (pattern: string) => boolean;
   isIgnored: (repoPath: string) => boolean;
@@ -389,6 +439,10 @@ type MainDeps = {
 };
 
 export const defaultMainDeps: MainDeps = {
+  repoMarkdown: () =>
+    spawnSync("git", ["ls-files", "*.md"], { cwd: ROOT, encoding: "utf8" })
+      .stdout.split("\n")
+      .filter((path) => path && !path.startsWith(`${DOCS_DIR}/`)),
   endpoints: endpointList,
   matchesAny: (pattern) => globSync(pattern, { cwd: ROOT }).length > 0,
   // Directory-only rules (`provider-dbs/`) match a missing path only with a trailing slash.
@@ -426,6 +480,7 @@ export function main(argv: string[] = process.argv.slice(2), deps: MainDeps = de
     deps.matchesAny,
     deps.isIgnored,
   );
+  problems.push(...fileNameProblems(deps.repoMarkdown()));
   for (const problem of problems) deps.error(`✗ ${problem}`);
   if (problems.length > 0) return 1;
   deps.log(`✓ docs structure OK (${tree.markdown.size} Markdown files in ${tree.subsystems.length} subsystems)`);

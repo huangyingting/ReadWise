@@ -1,7 +1,7 @@
 ---
 type: "design"
 status: "current"
-last_updated: "2026-11-17"
+last_updated: "2026-12-14"
 description: "Documents organization, membership, classroom, assignment, tenant-cache, and tenant-reporting boundaries. Captures current tenant roles, classroom ownership, assignment access, cache scoping, analytics privacy, and migration behavior."
 ---
 
@@ -34,13 +34,13 @@ flowchart LR
 
 | Model | Purpose |
 | --- | --- |
-| `Organization` | The tenant boundary. `name`, unique `slug`, optional `settings` Json. |
+| `Organization` | The tenant boundary: `name` and unique `slug`. |
 | `Membership` | Joins a `User` to an `Organization` with a tenant `role`. `@@unique([userId, orgId])` — a user MAY belong to multiple orgs. Cascades with both. |
 | `Classroom` | Belongs to an org; has one primary `teacherId`. |
 | `ClassroomMembership` | Joins a `User` to a `Classroom` with a `ClassroomRole`. `@@unique([classroomId, userId])`. |
 | `TextSet` / `TextSetItem` | Teacher-curated reading units owned within one organization (`PRIVATE` or `ORG`-shared with its teachers; never visible across organizations). Cascade with the organization; `ownerId` is `SetNull`. Assigned sets link classroom assignments through `Assignment.textSetId`. See [text sets](../learning/text-sets.md). |
 | `ClassroomJoinCode` | At most one per classroom (`@@unique classroomId`): a unique self-enrollment `code` with optional `expiresAt` / `maxUses`, a `useCount`, and `disabledAt`. Cascades with the classroom; `createdById` is `SetNull` when the issuer is deleted. |
-| `Assignment` | A `Classroom` ↔ `Article` reading assignment with optional `dueDate`/`instructions`. |
+| `Assignment` | A `Classroom` ↔ `Article` reading assignment: optional `title`, `dueDate`, `instructions`, `points`, and `writePrompt`; a `publishState` (`DRAFT`, `SCHEDULED` with `publishAt`, or `PUBLISHED`); whole-class or targeted delivery (`wholeClass`, `AssignmentTarget` rows, sticky `everTargeted`); an optional reading-level lock (`lockedLevelKey`); and an optional `textSetId`. |
 | `AssignmentCompletion` | A student's progress on an assignment (`status`, optional `quizScore`, `completedAt`). `@@unique([assignmentId, studentId])`. |
 
 `AssignmentStatus` values are `ASSIGNED`, `IN_PROGRESS`, and `COMPLETED` (mapped
@@ -50,9 +50,10 @@ from the request body.
 
 ### Roles — two independent axes
 
-- **Global `Role`** (`Admin` | `Reader`) lives on `session.user.role`. A global
-  `Admin` is a ReadWise *system* admin and is treated as a **super-user across
-  every org** (defense-in-depth).
+- **Global `Role`** (`Admin`, `Reader`, or a scoped staff role: `Moderator`,
+  `ContentEditor`, `SupportAgent`; see [RBAC](rbac.md)) lives on
+  `session.user.role`. A global `Admin` is a ReadWise *system* admin and is
+  treated as a **super-user across every org** (defense-in-depth).
 - **Tenant `MembershipRole`** (`OrgAdmin` | `Teacher` | `Member` | `Student`)
   lives on `Membership` rows. It does NOT change the global role: an `OrgAdmin`
   is not a system admin.
@@ -136,8 +137,11 @@ rules.
 
 | Route | Audience | What it shows |
 | --- | --- | --- |
-| `/teacher` | Teachers / org admins | Their classrooms + create-classroom (and create-org bootstrap) forms. |
-| `/teacher/classrooms/[id]` | Teacher / org admin / system admin | Class KPIs, assignments, **role-scoped** student progress, assign-article + add-student forms, join-code card. |
+| `/teacher` | Any signed-in user | Their classrooms and assignments, create-classroom (and create-org bootstrap) forms, archived classrooms, and org member management for org admins. |
+| `/teacher/classrooms/[id]` | Teacher / org admin / system admin | Class KPIs, assignments, **role-scoped** student progress and reading skills, assign-reading sheet, roster, join-code card, CSV/JSON export. |
+| `/teacher/classrooms/[id]/assignments/[assignmentId]/responses` | Classroom managers | Write-prompt responses with rubric review ([write prompts](../learning/write-prompts.md)). |
+| `/teacher/classrooms/[id]/assignments/[assignmentId]/annotations` | Classroom managers | Guided-prompt replies and shared evidence ([classroom annotations](../learning/classroom-annotations.md)). |
+| `/teacher/text-sets`, `/teacher/text-sets/new`, `/teacher/text-sets/[id]` | Teachers / org admins | Text set authoring and assignment ([text sets](../learning/text-sets.md)). |
 | `/assignments` | Students | Their assigned readings with their OWN completion status + "mark complete", plus a "Join a class" entry point. |
 | `/join-class` | Any signed-in user | Class-code entry form; `?code=` prefills it (the teacher's copyable join link). Also embedded in Settings → Classes. |
 
@@ -145,10 +149,14 @@ The student completion API accepts `{ status?, quizScore? }`; when omitted,
 status defaults to `COMPLETED`. Scores are clamped to 0-100 in the route/schema
 layer.
 
-All of them are added to `apps/web/src/proxy.ts` (`PROTECTED_PREFIXES` + `config.matcher`)
-and gate server-side via `requireSession` plus the membership/role checks above.
+All of them are protected prefixes in `apps/web/src/lib/auth/route-policy.ts`
+(enforced by `apps/web/src/proxy.ts`) and gate server-side via `requireSession`
+plus the membership/role checks above.
 
-### API routes (all via `createHandler` + `apps/web/src/lib/api/tenant.ts` guards)
+### API routes (declared in `packages/contracts`, implemented with `defineV1Route` and the `apps/web/src/lib/api/tenant.ts` guards)
+
+The main routes are below; the generated [API catalog](../platform/api-catalog.md)
+lists every classroom, assignment, and text-set operation.
 
 | Method + path | Guard | Body |
 | --- | --- | --- |
@@ -160,7 +168,7 @@ and gate server-side via `requireSession` plus the membership/role checks above.
 | `POST /api/v1/classrooms/[id]/join-code` | manage **active** classroom (409 when archived) | `{ expiresInDays: 1–365 \| null, maxUses: 1–1000 \| null }` → generates or rotates |
 | `DELETE /api/v1/classrooms/[id]/join-code` | manage classroom (archived allowed) | — → disables (idempotent); 404 when the classroom has no code |
 | `POST /api/v1/classrooms/join` | any session, rate limited (see join codes) | `{ code }` → `{ ok, alreadyMember, classroom: { id, name } }`; failures 400/404/409/410 |
-| `POST /api/v1/classrooms/[id]/assignments` | manage classroom | `{ articleId, dueDate?, instructions? }` |
+| `POST /api/v1/classrooms/[id]/assignments` | manage classroom | `{ articleId, title?, dueDate?, instructions?, points?, studentIds?, publishState?, publishAt?, lockedLevelKey? }` |
 | `GET /api/v1/classrooms/[id]/analytics` | teacher / org admin / system admin | — (role-scoped result) |
 | `POST /api/v1/assignments/[id]/completion` | enrolled student | `{ status?, quizScore? }` (studentId from session, never the body) |
 

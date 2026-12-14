@@ -41,19 +41,24 @@ flowchart TD
 | Surface | Route / API | Capability / guard | Purpose |
 | --- | --- | --- | --- |
 | Admin dashboard | `/admin`, `GET /api/v1/admin/stats` | `admin.access` | System overview counts. |
-| Articles | `/admin/articles`, `/admin/articles/[id]`, `/api/v1/admin/articles/**` | `articles.manage`, `content.moderate` for review/takedown | Search, inspect, delete, rebuild AI, review, takedown, ingest. |
+| Articles | `/admin/articles`, `/admin/articles/[id]`, `/api/v1/admin/articles/**` | `articles.manage`, `content.moderate` for review/takedown, `sources.manage` for force re-scrape | Search, inspect, delete, rebuild AI, review, takedown, ingest, adapted levels, force re-scrape. |
+| Series | `/admin/series`, `/api/v1/admin/series/**` | `articles.manage` | Create, edit, reorder, publish, archive, and delete reading series. |
+| Reports | `/admin/reports`, `/api/v1/admin/reports/**` | `content.moderate` | Triage learner content reports (resolve or dismiss). |
 | Sources | `/admin/sources`, `/api/v1/admin/sources/**` | `sources.manage` | Sync provider registry, toggle providers, inspect health/counters. |
-| Incremental governance | `/api/v1/admin/canonical-conflicts/**`, `/api/v1/admin/deleted-articles/**` | `sources.manage` | Resolve canonical-identity conflicts, list/recover deleted-Article candidates (see [incremental scraping design § Phase 3.5](../content/incremental-provider-scraping-design.md)). |
+| Discovery and candidate review | `/admin/discovery-sources`, `/admin/discovery-sources/[id]`, `/admin/candidates`, `/api/v1/admin/discovery-sources/**`, `/api/v1/admin/candidates/**` | `sources.manage` | Manage discovery sources and approve or reject candidates held for review. |
+| Incremental governance | `/admin/canonical-conflicts`, `/admin/deleted-articles`, `/api/v1/admin/canonical-conflicts/**`, `/api/v1/admin/deleted-articles/**` | `sources.manage` | Resolve canonical-identity conflicts, list/recover deleted-Article candidates (see [incremental scraping design § Phase 3.5](../content/incremental-provider-scraping-design.md)). |
 | Tags | `/admin/tags`, `/api/v1/admin/tags/**` | `tags.manage` | Rename/merge/delete global tags. |
 | Members | `/admin/members`, `/admin/members/[id]`, `/api/v1/admin/members/**` | `members.manage`, `support.assist` for support actions | Manage roles, support tooling, session revocation, export/repair helpers. |
+| Invitations | `/admin/invitations`, `/api/v1/admin/invitations/**` | `members.manage` | Create, rotate, and revoke account invitations ([account admission](../access/account-admission.md)). |
+| Organizations | `/admin/organizations`, `/admin/organizations/[id]`, `/api/v1/admin/organizations/**` | `organizations.manage` | Platform-wide oversight of organizations, memberships, and classrooms. |
 | Jobs | `/admin/jobs`, `/api/v1/admin/jobs/**` | `jobs.manage` | Queue dashboard, retry/cancel/archive, enqueue backfills. |
 | Analytics | `/admin/analytics`, `/admin/analytics/ai`, `/api/v1/admin/analytics/**`, `/api/v1/admin/ai/usage` | `analytics.view` | Product analytics, AI ledger, processing health, exports. |
 | Security | `/admin/security`, `/api/v1/admin/security/events`, `/api/v1/admin/audit-logs` | `security.view` | Security events and durable audit log reads. |
 | Metrics/SLO | `/api/v1/admin/metrics`, `/api/v1/admin/slo` | `security.view` | Prometheus-style metrics and SLO evaluation. |
 
 Admin pages are rendered inside `apps/web/src/app/admin/layout.tsx`, which requires admin
-access and shows `AdminNav`: sections grouped as Insights, Content, People, and
-Operations, rendered as a sticky rail beside the content on lg+ screens, wrapping
+access and shows `AdminNav`: the sections the user's role can open, grouped as
+Insights, Content, People, and Operations, rendered as a sticky rail beside the content on lg+ screens, wrapping
 tabs on tablets, and a section picker on phones. Section pages and APIs still
 perform their own capability/admin checks for defense in depth.
 
@@ -560,7 +565,7 @@ Member support actions (`support.assist` capability) include:
 - `admin.member.export` — exports member data.
 - `admin.member.repair` — resets user-owned state (e.g. broken reading
   progress or assignment state).
-- `admin.member.resend_help` — resends welcome/help content.
+- `admin.member.resend_help` — emails the member a password-reset link (metadata: `delivered` only).
 
 ### Process CLI
 

@@ -10,6 +10,7 @@ import KeyboardShortcutsModal from "@/components/shell/KeyboardShortcutsModal";
 import { useKeyboardShortcut } from "@/hooks/useKeyboardShortcut";
 import { prepareOfflineSignOut } from "@/lib/offline/sync-runtime";
 import { clientErrorMessage } from "@/lib/api/client-fetch";
+import { canOpenAdmin } from "./nav-items";
 import type { ShellUser } from "./types";
 
 const FIRST_MENU_ITEM_SELECTOR = '[role="menuitem"]';
@@ -43,7 +44,7 @@ export default function UserMenu({ user }: { user: ShellUser }) {
     { suppressInInput: true, suppressOnModifiers: true },
   );
 
-  const isAdmin = user.role === "Admin";
+  const isAdmin = canOpenAdmin(user.role);
 
   // Focus the first menu item when the menu opens.
   useEffect(() => {

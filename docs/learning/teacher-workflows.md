@@ -1,7 +1,7 @@
 ---
 type: "design"
 status: "current"
-last_updated: "2026-11-19"
+last_updated: "2026-12-14"
 description: "Teacher and student assignment workflows on Access-owned organizations, classrooms, memberships, and assignments: classroom and roster management, assigning readable articles, completion tracking, and classroom analytics boundaries."
 ---
 
@@ -125,15 +125,30 @@ audit/security events are documented in
 
 ## Assignment lifecycle
 
-Assignments link a classroom to an article with optional due date and
-instructions. Current lifecycle:
+Assignments link a classroom to an article with an optional title, due date,
+points, instructions, write prompt, and reading-level lock. Current lifecycle:
 
-1. Teacher selects an accessible article and creates an assignment.
-2. Students in the classroom see the assignment in `/assignments`.
-3. Student reading/progress/quiz activity can update `AssignmentCompletion`.
-4. Teacher analytics read aggregate and per-student status for that classroom.
-5. Teachers can filter classroom analytics by assignment/student, inspect
-   drilldown rows, and export the privacy-scoped view as CSV or JSON.
+1. Teacher selects one or more accessible articles and creates assignments
+   (`POST /api/v1/classrooms/{id}/assignments`, or `…/assignments/bulk` for
+   several articles at once), for the whole class or targeted students.
+2. **Publishing:** `PUBLISHED` assignments are live immediately, `SCHEDULED`
+   ones become live at `publishAt`, and `DRAFT` ones stay hidden.
+   `assignmentLiveWhere` (`apps/web/src/lib/classroom/targeting.ts`) is the
+   single "live" predicate for students, reminders, and analytics.
+3. Students in the audience see live assignments in `/assignments` (soonest
+   due first).
+4. Student reading/progress/quiz activity can update `AssignmentCompletion`;
+   students can also mark an assignment complete themselves.
+5. Teachers can edit (`PATCH /api/v1/assignments/{id}`) or delete an
+   assignment, **Re-open** it (`POST /api/v1/assignments/{id}/reopen`) so
+   students who completed it must do it again, and **Remind**
+   (`POST /api/v1/assignments/{id}/remind`) the students who have not
+   finished. Reminders are push notifications through
+   `apps/web/src/lib/push/assignment-reminders.ts`; students without
+   notifications are skipped.
+6. Teacher analytics read aggregate and per-student status for that classroom.
+   Teachers can filter by assignment/student, inspect drilldown rows, and export
+   the privacy-scoped view as CSV or JSON.
 
 After the route authorizes classroom management, it calls
 `createArticleAssignment` in

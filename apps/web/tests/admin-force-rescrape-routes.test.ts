@@ -93,6 +93,7 @@ beforeEach(() => {
   requestCalls = [];
   statusCalls = [];
   delete process.env.SCRAPER_FORCE_RESCRAPE;
+  delete process.env.FEATURE_SCRAPER_ENABLED;
   rescrapeOutcome = {
     ok: true,
     kind: "activated",
@@ -146,6 +147,17 @@ test("POST requires a reason (400) without running the rescrape", async () => {
 
 test("POST is hard-disabled by SCRAPER_FORCE_RESCRAPE=false (503, no runner call)", async () => {
   process.env.SCRAPER_FORCE_RESCRAPE = "false";
+  const POST = await importPost();
+  const res = await POST(jsonPost(postUrl, { reason: "legal correction" }), params);
+  assert.equal(res.status, 503);
+  const data = await readJson<V1ErrorBody>(res);
+  assert.equal(data.code, "disabled");
+  assert.equal(requestCalls.length, 0);
+  assert.equal(auditCalls.length, 0);
+});
+
+test("POST is hard-disabled by FEATURE_SCRAPER_ENABLED=false (503, no runner call)", async () => {
+  process.env.FEATURE_SCRAPER_ENABLED = "false";
   const POST = await importPost();
   const res = await POST(jsonPost(postUrl, { reason: "legal correction" }), params);
   assert.equal(res.status, 503);

@@ -38,7 +38,7 @@ export default async function AdminLayout({ children }: AdminLayoutProps) {
     <AppShell user={user}>
       <PageShell variant="wide" density="compact">
         <div className="admin-layout">
-          <AdminNav />
+          <AdminNav role={user.role} />
           <div className="min-w-0">{children}</div>
         </div>
       </PageShell>

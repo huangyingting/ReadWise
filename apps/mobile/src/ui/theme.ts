@@ -31,6 +31,10 @@ export type Palette = {
   dangerBg: string;
 };
 
+/** Highlight colours (the server's `yellow | green | blue | pink`). */
+export const HIGHLIGHT_COLORS = ["yellow", "green", "blue", "pink"] as const;
+export type HighlightColor = (typeof HIGHLIGHT_COLORS)[number];
+
 export type ReaderPalette = {
   scheme: "light" | "dark";
   background: string;
@@ -39,6 +43,8 @@ export type ReaderPalette = {
   textMuted: string;
   border: string;
   link: string;
+  /** Highlight fills (web `--hl-*`), readable under reader text. */
+  highlight: Record<HighlightColor, string>;
 };
 
 export const palettes: Record<"light" | "dark", Palette> = {
@@ -99,6 +105,7 @@ export const readerPalettes: Record<"light" | "dark", ReaderPalette> = {
     textMuted: "#475569",
     border: "#e2e8f0",
     link: "#4f46e5",
+    highlight: { yellow: "#fde68a", green: "#bbf7d0", blue: "#bfdbfe", pink: "#fbcfe8" },
   },
   dark: {
     scheme: "dark",
@@ -108,6 +115,7 @@ export const readerPalettes: Record<"light" | "dark", ReaderPalette> = {
     textMuted: "#a3adc2",
     border: "#283449",
     link: "#a5b4fc",
+    highlight: { yellow: "#6b5510", green: "#1f5135", blue: "#1e3a5f", pink: "#5b2740" },
   },
 };
 

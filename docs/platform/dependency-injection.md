@@ -164,7 +164,7 @@ Examples: `sanitizeArticleHtml`, `heuristicDifficulty`, `countWords`,
 | Concept | Suffix | Example |
 |---|---|---|
 | Collection of external callables for one service | `Deps` | `BackfillDeps`, `SeedDeps`, `UrlImportDeps` |
-| Pluggable external-service adapter | `Provider` | `DictionaryProvider`, `StorageProvider` |
+| Pluggable external-service adapter | `Provider` | `DictionaryProvider`, `MediaStorage` |
 | Narrowed Prisma / DB client | `Client` | `GroupClient`, `AuditClient`, `StepClient` |
 | Data-access abstraction across models | `Repository` | (reserved for future use) |
 

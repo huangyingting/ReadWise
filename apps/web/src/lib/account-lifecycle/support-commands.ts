@@ -6,8 +6,8 @@
  *   - {@link exportMemberData}: assemble a JSON export of their own data.
  *   - {@link triggerMemberRepair}: re-enqueue missing enrichment for their
  *     imported articles (reuses {@link runBackfill}).
- *   - {@link resendSignInHelp}: a documented stub until transactional email
- *     is configured (never leaks tokens/secrets).
+ *   - {@link resendSignInHelp}: email the member a single-use password-reset
+ *     link through Account Admission (never returns the link or token).
  *
  * Separated from the member detail read model ({@link ./member-detail}) so
  * mutations can evolve independently of the read model.
@@ -22,6 +22,8 @@ import {
   type AuditRequestInput,
 } from "@/lib/security/audit";
 import { exportUserData } from "./account-commands";
+import { requestPasswordReset } from "@/lib/account-admission/credentials";
+import { AccountAdmissionError } from "@/lib/account-admission/errors";
 import {
   runBackfill,
   BACKFILL_FEATURES,
@@ -142,33 +144,42 @@ export async function triggerMemberRepair(
   return { ok: true, result, articleCount: articleIds.length };
 }
 
+/** Why sign-in help was or was not emailed. */
+export type SignInHelpReason = "password_reset_sent" | "no_password" | "email_not_configured";
+
 /**
- * Resend sign-in help. Transactional email is not configured in this
- * deployment, so this is a documented stub: it records the support intent in
- * the audit log (so the action is traceable) and reports that email delivery is
- * unavailable. It NEVER exposes a magic link, token, or any secret. Wire real
- * delivery here when an email provider is configured.
+ * Resend sign-in help: emails the member a single-use password-reset link,
+ * the same one "Forgot password" sends (one-hour expiry). A member without a
+ * password signs in only with Google or Microsoft, so there is nothing to
+ * reset. When account email cannot be delivered nothing is sent. The support
+ * intent is audited either way; the link and token are never returned.
  */
 export async function resendSignInHelp(
   userId: string,
   audit?: AuditFactory<{ delivered: boolean }>,
-): Promise<DomainResult<{ delivered: boolean; reason: string }>> {
+): Promise<DomainResult<{ delivered: boolean; reason: SignInHelpReason }>> {
   const user = await prisma.user.findUnique({
     where: { id: userId },
-    select: { id: true, email: true },
+    select: { id: true, email: true, passwordCredential: { select: { id: true } } },
   });
   if (!user) return { ok: false, error: "Not found", status: 404 };
   if (!user.email) {
     return { ok: false, error: "Member has no email address on file", status: 400 };
   }
 
-  // No email provider configured — record the intent and report unavailability.
-  if (audit) {
-    await recordAuditFromRequest(audit({ delivered: false }));
+  let reason: SignInHelpReason = "no_password";
+  if (user.passwordCredential) {
+    try {
+      await requestPasswordReset(user.email);
+      reason = "password_reset_sent";
+    } catch (error) {
+      if (!(error instanceof AccountAdmissionError && error.code === "email_unavailable")) throw error;
+      reason = "email_not_configured";
+    }
   }
-  return {
-    ok: true,
-    delivered: false,
-    reason: "email_not_configured",
-  };
+  const delivered = reason === "password_reset_sent";
+  if (audit) {
+    await recordAuditFromRequest(audit({ delivered }));
+  }
+  return { ok: true, delivered, reason };
 }

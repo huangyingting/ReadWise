@@ -16,6 +16,7 @@ import {
   isHighlightColor,
 } from "@/components/ui";
 import InlineNoteEditor from "@/components/reader/InlineNoteEditor";
+import AddToFlashcardsButton from "@/components/reader/AddToFlashcardsButton";
 import ReferrerLink from "@/components/library/ReferrerLink";
 import { cn, focusRing } from "@/lib/ui/cn";
 import { notes } from "@/lib/copy/pages";
@@ -244,6 +245,10 @@ export default async function NotesPage({
                             </span>
                           )}
                         </p>
+
+                        <div className="mt-[var(--space-2)]">
+                          <AddToFlashcardsButton highlightId={h.id} />
+                        </div>
                       </div>
                     </div>
                   </Card>

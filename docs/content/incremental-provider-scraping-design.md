@@ -2432,8 +2432,8 @@ gate.
 
 - `POST /api/v1/admin/articles/{id}/force-rescrape` — request a refresh, or (with
   `dryRun: true`) return a metadata-only preview that creates no version and
-  fetches no body. A `reason` is mandatory; `SCRAPER_FORCE_RESCRAPE=false`
-  hard-disables the endpoint (`503`) before any read/write (a kill-switch
+  fetches no body. A `reason` is mandatory; `SCRAPER_FORCE_RESCRAPE=false` (or
+  `FEATURE_SCRAPER_ENABLED=false`) hard-disables the endpoint (`503`) before any read/write (a kill-switch
   independent of RBAC). Only a real state-CHANGING outcome writes a sanitized
   audit entry: `adminForceRescrapeActivate` (activated) or `adminForceRescrapeFail`
   (controlled failure) — actor, reason, version ids, and failure code only, never

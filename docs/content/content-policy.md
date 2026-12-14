@@ -1,7 +1,7 @@
 ---
 type: "policy"
 status: "current"
-last_updated: "2026-07-19"
+last_updated: "2026-12-14"
 description: "Documents source governance, rights metadata, review, takedown, and provider-health boundaries. Captures current policy workflow, source controls, moderation actions, and privacy-safe metadata handling."
 ---
 
@@ -28,10 +28,13 @@ ReadWise ingests public news/feature articles to use as English-learning reading
 material. Extraction is provider-aware and lives in code under
 `apps/web/src/lib/scraper/`:
 
-- `providers/` — the registry of supported providers (NBC, National Geographic,
-  Time, HuffPost, BBC News, Smithsonian Magazine, Knowable Magazine, Nautilus,
-  MIT Technology Review, Noema Magazine, Undark, BBC Learning
-  English), keyed by hostname, with article-URL patterns,
+- `providers/` — the registry of supported providers (`PROVIDERS` in
+  `apps/web/src/lib/scraper/providers/index.ts`: Atlas Obscura, BBC Features,
+  Hakai Magazine, Harvard Business Review, HuffPost, JSTOR Daily, Knowable
+  Magazine, MIT Technology Review, National Geographic, Nautilus, Noema
+  Magazine, ProPublica, Scientific American, Smithsonian Magazine, The
+  Conversation, The New Yorker, Time, Undark, WIRED, Works in Progress, and Yale
+  Environment 360), keyed by hostname, with article-URL patterns,
   provider-specific discovery hooks and category mapping.
 - `extract.ts` — provider-agnostic extraction (schema.org JSON-LD first, then
   OpenGraph/`<p>` fallback) with SSRF protection and size/time caps. Bodies are

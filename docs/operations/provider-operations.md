@@ -1,7 +1,7 @@
 ---
 type: "runbook"
 status: "current"
-last_updated: "2026-11-15"
+last_updated: "2026-12-14"
 description: "Documents common lifecycle and health model for optional external providers. Captures current provider states, credential rotation, outage response, degradation, drift handling, and operator actions."
 ---
 
@@ -18,7 +18,7 @@ Cross-references:
 [capacity-planning.md](./capacity-planning.md) ·
 [admin-operations.md](./admin-operations.md) ·
 [docs/platform/health-readiness.md](../platform/health-readiness.md) ·
-Issue #723 (kill-switch flags, planned)
+[runtime configuration § feature kill switches](../platform/runtime-config.md)
 
 ## Provider lifecycle
 
@@ -71,7 +71,7 @@ across readiness responses, structured log lines, and this document.
   ┌──────────────────┐
   │    DEGRADED      │  fallback active; feature partially works
   └────────┬─────────┘
-           │ sustained failure or operator kill-switch (#723)
+           │ sustained failure or operator kill switch (FEATURE_*_ENABLED)
            ▼
   ┌──────────────────┐
   │    DISABLED      │  explicit operator action; no fallback attempted
@@ -86,7 +86,7 @@ across readiness responses, structured log lines, and this document.
 | `unconfigured` | Non-blocking warning | Feature silently no-ops; no error surfaced to users |
 | `configured` | Non-blocking (ok) | Feature runs normally |
 | `degraded` | Non-blocking warning | Fallback path active; non-critical errors logged |
-| `disabled` | Non-blocking (see #723) | Feature blocked at kill-switch; graceful fallback or skip |
+| `disabled` | Not reported (readiness shows credential state only) | Feature turned off with its `FEATURE_<NAME>_ENABLED=false` kill switch; degrades exactly like `unconfigured` |
 
 `degraded` and `unconfigured` **never** make `GET /api/ready` return 503; only
 `required` sections (database, auth) block readiness.
@@ -192,8 +192,7 @@ all AI helpers internally. It returns `false` when any required var is absent.
 
 - Check `GET /api/v1/admin/slo` for `ai.availability` breach.
 - See [incident-response.md §AI](./incident-response.md) for playbook.
-- Set `AI_QUOTA_GLOBAL_DAILY=0` to suspend all AI calls during incident without removing credentials.
-  - Note: kill-switch env vars are being standardized in issue #723.
+- Set `FEATURE_AI_ENABLED=false` (or `AI_QUOTA_GLOBAL_DAILY=0`) to suspend all AI calls during an incident without removing credentials; AI features fall back as if unconfigured.
 
 **Verify AI health**
 
@@ -602,8 +601,10 @@ curl -s http://localhost:3000/api/ready | jq .checks
 1. Identify the affected provider from `GET /api/ready` or `GET /api/v1/admin/slo`.
 2. Apply the subsystem-specific playbook in
    [incident-response.md](./incident-response.md).
-3. Use provider-level env vars to reduce load or disable the feature during the
-   outage (explicit kill-switches are being standardized in issue #723).
+3. Reduce load with provider-level env vars, or turn the feature off with its
+   kill switch (`FEATURE_AI_ENABLED`, `FEATURE_TTS_ENABLED`,
+   `FEATURE_PUSH_ENABLED`, `FEATURE_SCRAPER_ENABLED` set to `false`); see
+   [runtime configuration](../platform/runtime-config.md).
 4. Restore credentials or upstream connectivity to recover.
 
 ### Confirm degraded vs. unconfigured
@@ -621,26 +622,20 @@ guidance.
 
 ## 11. Convergence checklist
 
-This checklist identifies where provider health reporting deviates from the
-unified model and tracks planned remediation (issue #723).
+This checklist shows where provider health reporting differs between providers.
 
-| Provider | Boot-time config status | Runtime health signal | Kill-switch (issue #723) | Notes |
+| Provider | Boot-time config status | Runtime health signal | Kill switch | Notes |
 | --- | --- | --- | --- | --- |
-| AI | ✅ `GET /api/ready` | ✅ SLO + admin usage | Planned (`AI_ENABLED`) | Budget env vars can suppress calls at quota level today |
-| Speech | ✅ `GET /api/ready` | ⚠️ Logs only | Planned (`SPEECH_ENABLED`) | No admin health endpoint for synthesis success rate |
-| Push | ✅ `GET /api/ready` | ⚠️ DB subscription counters | Planned (`PUSH_ENABLED`) | No aggregated admin delivery rate view |
-| Storage | ✅ `GET /api/ready` | ⚠️ Logs only | Planned (`STORAGE_ENABLED`) | No runtime probe that confirms blob write/read round-trip |
-| Scraper sources | ⚠️ Tuning section only | ✅ `ContentSource.healthStatus` | ✅ `ContentSource.enabled` per-source | Per-source disable is already available; no global kill-switch |
-| Google OAuth | ✅ `GET /api/ready` | ⚠️ Logs only | Planned | No impact on readiness; sign-in failure observable in auth logs |
-| Azure AD OAuth | ✅ `GET /api/ready` | ⚠️ Logs only | Planned | Same as Google |
+| AI | ✅ `GET /api/ready` | ✅ SLO + admin usage | ✅ `FEATURE_AI_ENABLED` | Budget env vars can also suppress calls at quota level |
+| Speech | ✅ `GET /api/ready` | ⚠️ Logs only | ✅ `FEATURE_TTS_ENABLED` | No admin health endpoint for synthesis success rate |
+| Push | ✅ `GET /api/ready` | ⚠️ DB subscription counters | ✅ `FEATURE_PUSH_ENABLED` | No aggregated admin delivery rate view |
+| Storage | ✅ `GET /api/ready` | ⚠️ Logs only | None | No runtime probe that confirms blob write/read round-trip |
+| Scraper sources | ⚠️ Tuning section only | ✅ `ContentSource.healthStatus` | ✅ `ContentSource.enabled` per-source | `FEATURE_SCRAPER_ENABLED=false` stops all fetching (import, ingest, discovery, backfill, admin trigger and force re-scrape); per-source disable stops one provider |
+| Google OAuth | ✅ `GET /api/ready` | ⚠️ Logs only | None (remove the credentials) | No impact on readiness; sign-in failure observable in auth logs |
+| Azure AD OAuth | ✅ `GET /api/ready` | ⚠️ Logs only | None (remove the credentials) | Same as Google |
 | OTel exporter | ❌ Not in readiness | ⚠️ Spans/logs only | n/a | Non-critical; omitting from readiness is intentional |
 
-**Desired target state** (see issue #723):
-
-- Every optional provider has an explicit `<PROVIDER>_ENABLED` kill-switch env
-  var that operators can set to `false` to disable the provider independently of
-  credential presence.
-- `GET /api/ready` reflects a `disabled` status for kill-switched providers.
-- Observability exporters remain outside the readiness check (non-critical path).
-- All kill-switch flags are documented in `docs/platform/health-readiness.md`.
+Kill-switched features are not reported separately by `GET /api/ready`, which
+reflects credential configuration only; the flags are listed in the
+[runtime configuration reference](../platform/runtime-config.md).
 

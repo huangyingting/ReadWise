@@ -190,6 +190,7 @@ beforeEach(() => {
   securityEvents = [];
   requestedRunCalls = [];
   sourcesRequestedPerProvider = 2;
+  delete process.env.FEATURE_SCRAPER_ENABLED;
 });
 
 // ===========================================================================
@@ -224,6 +225,17 @@ test("POST /api/v1/admin/scrape/trigger returns 400 when neither provider nor al
   assert.equal(res.status, 400);
   const body = await res.json() as { error: string };
   assert.ok(typeof body.error === "string");
+});
+
+test("POST /api/v1/admin/scrape/trigger returns 503 and requests nothing while the scraper is disabled", async () => {
+  process.env.FEATURE_SCRAPER_ENABLED = "false";
+  const POST = await loadScrapeTriggerPost();
+  const res = await POST(scrapeTriggerRequest({ provider: "test-provider" }));
+  assert.equal(res.status, 503);
+  const body = await res.json() as { code?: string };
+  assert.equal(body.code, "disabled");
+  assert.equal(requestedRunCalls.length, 0);
+  assert.equal(auditCalls.length, 0);
 });
 
 test("POST /api/v1/admin/scrape/trigger happy path returns 200 with incremental results summary", async () => {

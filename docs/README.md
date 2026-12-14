@@ -15,6 +15,7 @@ behavior, decisions, and operations around them.
 
 | Document | Why |
 | --- | --- |
+| [`user-guide/README.md`](./user-guide/README.md) | How to use ReadWise, with screenshots, for learners, teachers, and administrators. |
 | [`../README.md`](../README.md) | Project overview, local setup, and the main commands. |
 | [`platform/repository-layout.md`](./platform/repository-layout.md) | Where everything lives in the monorepo and where new code goes. |
 | [`architecture/README.md`](./architecture/README.md) | Architecture decision records, including the [subsystem boundary contract](./architecture/0010-subsystem-boundaries-and-import-contracts.md). |
@@ -29,7 +30,8 @@ docs/
 ├── README.md                 ← this index (subsystem table is generated)
 └── <subsystem>/              ← one flat folder per subsystem, no nesting
     ├── README.md             ← scope, code ownership, generated document table
-    └── <topic>.md            ← one document per durable topic
+    ├── <topic>.md            ← one document per durable topic (lowercase kebab-case)
+    └── <name>.png            ← images, embedded by a document in the same folder
 ```
 
 - **Subsystems** follow the ownership model in ADR-0010. Each subsystem
@@ -63,6 +65,7 @@ docs/
 | [Security](./security/README.md) | Request protections, abuse prevention, and the data classification and retention matrix. | 3 |
 | [Speech](./speech/README.md) | Narration generation (cloud TTS and on-device), word timing, and pronunciation practice. | 3 |
 | [UI](./ui/README.md) | Design-system governance, accessibility baseline, and mobile reader and PWA behavior. | 3 |
+| [User guide](./user-guide/README.md) | How to use ReadWise, with screenshots: getting started, reading and practice tools, vocabulary review, progress, classes, teaching, administration, and the iOS/Android app. | 12 |
 
 <!-- END GENERATED: docs-index -->
 
@@ -96,3 +99,5 @@ for document types, statuses, and the rename/merge/delete decision table.
   `apps/web/prisma/schema.prisma` and `apps/web/prisma/postgresql/schema.prisma`.
 - Generated documents (`platform/api-catalog.*`) are updated by their generator,
   never by hand.
+- When a screen changes, update its [user guide](./user-guide/README.md) page and
+  regenerate the screenshots with `npm run docs:screenshots`.

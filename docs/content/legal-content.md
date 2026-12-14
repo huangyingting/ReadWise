@@ -1,7 +1,7 @@
 ---
 type: "design"
 status: "current"
-last_updated: "2026-07-19"
+last_updated: "2026-12-14"
 description: "Documents legal/static content ownership and release/update boundaries. Captures current responsibilities for terms, privacy, static routes, review cadence, and change control."
 ---
 
@@ -41,8 +41,14 @@ and this document records when a review is required.
 
 | Route | Page file | Metadata key | Last reviewed |
 |-------|-----------|-------------|---------------|
-| `/terms` | `apps/web/src/app/terms/page.tsx` | `copy/pages.terms` | June 2025 |
-| `/privacy` | `apps/web/src/app/privacy/page.tsx` | `copy/pages.privacy` | June 2025 |
+| `/terms` | `apps/web/src/app/terms/page.tsx` | `copy/pages.terms` | December 2026 |
+| `/privacy` | `apps/web/src/app/privacy/page.tsx` | `copy/pages.privacy` | December 2026 |
+
+The December 2026 update describes the current product: email and password plus
+Google and Microsoft sign-in, Web Push reminders, classes and what teachers can
+see, the Azure OpenAI and Azure AI Speech data flows, export and deletion, and
+the iOS/Android app (sign-in token in the device keychain). The copy was written
+by the engineering team and has not been reviewed by counsel.
 
 Both pages use `LegalPageShell` for consistent structure. Metadata is exported
 via `@/lib/copy/pages` and is picked up by Next.js automatically.
@@ -60,9 +66,9 @@ and `@/lib/media/assets`. The landing page (`apps/web/src/app/page.tsx`) uses
 
 ### Offline library page
 
-`apps/web/src/app/(app)/offline/page.tsx` is a `"use client"` component and therefore
-cannot export server-side metadata. It has no static metadata entry; the root
-layout template applies.
+`apps/web/src/app/(app)/offline/page.tsx` is a server page that checks the
+session and renders the client `OfflineLibraryClient`. It exports no metadata,
+so the root layout template applies.
 
 ## Content review checklist
 
@@ -71,14 +77,16 @@ changes land:
 
 ### Privacy Policy
 
-- [ ] A new **OAuth provider** is added or removed (section 3 — Third-party services)
-- [ ] A new **AI provider** (e.g. Azure OpenAI, Azure Speech) is added, changed, or removed (section 3)
+- [ ] A new **OAuth provider** is added or removed (section 4 — Third-party services)
+- [ ] A new **AI provider** (e.g. Azure OpenAI, Azure Speech) is added, changed, or removed (section 4)
 - [ ] A new category of **user data is collected** (section 1 — What we collect)
-- [ ] **Data retention** behavior or the account-deletion flow changes (section 4)
-- [ ] **Push notification** support is added or removed (new data collected)
-- [ ] New **localStorage / sessionStorage / IndexedDB** keys that hold personal data are introduced (section 5)
-- [ ] Third-party tracking or analytics are added (section 5)
-- [ ] The **Settings → Privacy & account** path changes (section 4 link)
+- [ ] **Data retention** behavior or the account-deletion flow changes (section 5)
+- [ ] What **teachers can see** of a student's work changes (section 3)
+- [ ] **Push notification** support is added or removed (sections 1 and 4)
+- [ ] New **localStorage / sessionStorage / IndexedDB** keys that hold personal data are introduced (section 6)
+- [ ] Third-party tracking or analytics are added (section 6)
+- [ ] The **mobile app** stores new data on the device or requests a new permission (section 6)
+- [ ] The **Settings → Privacy & account** path changes (section 5 link)
 
 ### Terms of Service
 

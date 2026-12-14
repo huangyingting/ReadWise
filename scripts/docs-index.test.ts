@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   codeGlobMentions,
   defaultMainDeps,
+  fileNameProblems,
   codePathMentions,
   unknownEndpointMentions,
   documentTitle,
@@ -150,7 +151,7 @@ test("a generated fixture validates cleanly", () => {
 
 test("validateDocs reports layout, frontmatter, title, link, artifact, and freshness problems", () => {
   const tree = fixture();
-  tree.files.push("docs/loose.md", "docs/reader/image.png", "docs/reader/orphan.csv");
+  tree.files.push("docs/loose.md", "docs/reader/image.gif", "docs/reader/orphan.csv", "docs/reader/orphan.png", "docs/reader/Bad_Name.md");
   tree.nestedDirs.push("docs/reader/nested");
   tree.subsystems.push("empty", "badindex");
   tree.markdown.set("docs/badindex/README.md", doc(fm("reference", "Not an index."), `# Bad\n\n${BEGIN}\n\n${END}\n`));
@@ -171,7 +172,9 @@ test("validateDocs reports layout, frontmatter, title, link, artifact, and fresh
   for (const expected of [
     "docs/loose.md: only README.md may live at the docs root",
     "docs/loose.md: missing YAML frontmatter",
-    "docs/reader/image.png: unexpected file type",
+    "docs/reader/image.gif: unexpected file type",
+    "docs/reader/orphan.png: images must be embedded by a document in docs/reader/",
+    "docs/reader/Bad_Name.md: file names must be lowercase kebab-case",
     "docs/reader/nested: subsystem directories must stay flat",
     "docs/empty: missing README.md subsystem index",
     'docs/badindex/README.md: subsystem README must have type "index"',
@@ -193,6 +196,35 @@ test("validateDocs reports layout, frontmatter, title, link, artifact, and fresh
 
   tree.markdown.set("docs/README.md", "# Root without markers\n");
   assert.match(validateDocs(tree, allExist).join("\n"), /docs\/README\.md: missing the generated docs-index markers/);
+});
+
+test("fileNameProblems accepts kebab-case and conventional entry files only", () => {
+  assert.deepEqual(
+    fileNameProblems([
+      "docs/reader/notes.md",
+      "docs/learning/labels.template.csv",
+      "docs/architecture/0012-monorepo-with-npm-workspaces.md",
+      "README.md",
+      "apps/web/AGENTS.md",
+      "apps/mobile/CLAUDE.md",
+      "CONTEXT.md",
+      ".github/pull_request_template.md",
+      ".agents/skills/tdd/SKILL.md",
+      ".agents/skills/prototype/LOGIC.md",
+    ]),
+    [],
+  );
+  assert.deepEqual(fileNameProblems(["docs/User Guide/Getting-Started.md"]), [
+    "docs/User Guide/Getting-Started.md: file names must be lowercase kebab-case (or one of README.md, AGENTS.md, CLAUDE.md, CONTEXT.md, pull_request_template.md)",
+    'docs/User Guide/Getting-Started.md: directory "User Guide" must be lowercase kebab-case',
+  ]);
+});
+
+test("validateDocs accepts images embedded by a document in the same subsystem", () => {
+  const tree = fixture();
+  tree.files.push("docs/reader/reader-tools.png");
+  tree.markdown.set("docs/reader/notes.md", `${tree.markdown.get("docs/reader/notes.md")}\n![Reader tools](./reader-tools.png)\n`);
+  assert.deepEqual(validateDocs(tree, allExist), []);
 });
 
 /** An in-memory filesystem rooted at `/repo` for loadDocsTree / main. */
@@ -235,6 +267,7 @@ function mainDeps(files: Record<string, string>) {
     errors,
     writes,
     deps: {
+      repoMarkdown: () => ["README.md", "apps/web/AGENTS.md"],
       endpoints: [],
       matchesAny: () => true,
       isIgnored: () => false,

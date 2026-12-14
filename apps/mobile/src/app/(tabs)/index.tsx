@@ -5,8 +5,9 @@ import type { Today } from "@readwise/contracts";
 import { useMyAssignments } from "@/api/account";
 import { useStats, useToday } from "@/api/queries";
 import { ArticleCard } from "@/ui/ArticleCard";
-import { AppText, Badge, Button, Card, EmptyState, ErrorState, Inline, LoadingState, Stack, errorMessage } from "@/ui/primitives";
+import { AppText, Badge, Button, Card, EmptyState, ErrorState, Inline, KeyboardAware, LoadingState, Stack, errorMessage } from "@/ui/primitives";
 import { space, useTheme } from "@/ui/theme";
+import { TodayReflection } from "@/ui/TodayReflection";
 import { count } from "@/lib/count";
 
 const STEP_LABELS = { reading: "Read an article", comprehension: "Check your understanding", wordReview: "Review words" } as const;
@@ -45,6 +46,9 @@ function TodayPlan({ today }: { today: Today }) {
       ) : (
         <Button label="Browse the library" variant="secondary" onPress={() => router.navigate("/library")} />
       )}
+      {primary && today.status !== "skipped" && today.steps.reading.state === "complete" ? (
+        <TodayReflection articleId={primary.id} />
+      ) : null}
       {today.steps.wordReview.state === "available" ? (
         <Button label={`Review ${count(today.steps.wordReview.targetCount, "word")}`} variant="secondary" onPress={() => router.navigate("/study")} />
       ) : null}
@@ -88,43 +92,46 @@ export default function TodayScreen() {
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: palette.bg }} edges={["top"]}>
-      <ScrollView
-        contentContainerStyle={{ padding: space[5], gap: space[5] }}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={() => {
-              void today.refetch();
-              void stats.refetch();
-            }}
-          />
-        }
-      >
-        <Stack gap={1}>
-          <AppText variant="title">Today</AppText>
-          {stats.data ? (
-            <AppText muted>
-              {stats.data.currentStreak}-day streak · {stats.data.todayProgress}/{stats.data.dailyGoal} read today
-            </AppText>
-          ) : null}
-        </Stack>
-        <AssignmentsCard />
-        {today.isPending ? (
-          <LoadingState />
-        ) : today.isError ? (
-          errorStatus(today.error) === 404 ? (
-            <EmptyState
-              title="Find something to read"
-              description="Pick an article from the library to get started."
-              action={<Button label="Open library" onPress={() => router.navigate("/library")} />}
+      <KeyboardAware>
+        <ScrollView
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={{ padding: space[5], gap: space[5] }}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={() => {
+                void today.refetch();
+                void stats.refetch();
+              }}
             />
+          }
+        >
+          <Stack gap={1}>
+            <AppText variant="title">Today</AppText>
+            {stats.data ? (
+              <AppText muted>
+                {stats.data.currentStreak}-day streak · {stats.data.todayProgress}/{stats.data.dailyGoal} read today
+              </AppText>
+            ) : null}
+          </Stack>
+          <AssignmentsCard />
+          {today.isPending ? (
+            <LoadingState />
+          ) : today.isError ? (
+            errorStatus(today.error) === 404 ? (
+              <EmptyState
+                title="Find something to read"
+                description="Pick an article from the library to get started."
+                action={<Button label="Open library" onPress={() => router.navigate("/library")} />}
+              />
+            ) : (
+              <ErrorState message={errorMessage(today.error, "Could not load today's plan.")} onRetry={() => void today.refetch()} />
+            )
           ) : (
-            <ErrorState message={errorMessage(today.error, "Could not load today's plan.")} onRetry={() => void today.refetch()} />
-          )
-        ) : (
-          <TodayPlan today={today.data} />
-        )}
-      </ScrollView>
+            <TodayPlan today={today.data} />
+          )}
+        </ScrollView>
+      </KeyboardAware>
     </SafeAreaView>
   );
 }

@@ -1,7 +1,7 @@
 ---
 type: "runbook"
 status: "current"
-last_updated: "2026-07-19"
+last_updated: "2026-12-14"
 description: "Documents release gates, migration workflow, deployment checks, rollback decision tree, and post-release monitoring. Captures current quality tiers, database target handling, build/dev caveats, smoke verification, and rollback process."
 ---
 
@@ -59,7 +59,7 @@ npm test
 
 # Tier 3 – production build
 # Stop the dev server first; build and dev share .next/ (see docs/platform/ci.md §⚠️)
-rm -rf .next
+rm -rf apps/web/.next
 npm run build
 ```
 
@@ -177,7 +177,7 @@ scheduled workers first.
 > creation on PostgreSQL. See
 > [`docs/platform/database-runbooks.md §Migration release steps`](../platform/database-runbooks.md#migration-release-steps).
 
-### 2.1 SQLite target (current default)
+### 2.1 SQLite target (local default)
 
 ```bash
 export DATABASE_URL='file:./<target>.db'
@@ -255,7 +255,7 @@ For a migration-only release (schema change, no app code change), run steps
 
 The Next.js build embeds asset hashes into HTML. After a build and deploy,
 cached service workers may serve stale references until they check in. No
-explicit cache-bust command is needed beyond a clean build (`rm -rf .next &&
+explicit cache-bust command is needed beyond a clean build (`rm -rf apps/web/.next &&
 npm run build`). Clients will refresh automatically as the service worker
 updates.
 
@@ -424,7 +424,7 @@ A release is declared healthy when:
 | Unit tests | `npm test` |
 | Integration tests (PostgreSQL) | `npm run test:db -w @readwise/web` |
 | E2E smoke | `npm run test:e2e:smoke -w @readwise/web` |
-| Production build (clean) | `rm -rf .next && npm run build` |
+| Production build (clean) | `rm -rf apps/web/.next && npm run build` |
 | SQLite migrate + generate | `npm run db:migrate -w @readwise/web` |
 | PostgreSQL migrate | `npm run prisma:migrate:pg -w @readwise/web` |
 | PostgreSQL client generate | `npm run prisma:generate:pg -w @readwise/web` |

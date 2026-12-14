@@ -1,7 +1,7 @@
 ---
 type: "design"
 status: "current"
-last_updated: "2026-07-19"
+last_updated: "2026-12-14"
 description: "Documents extraction-quality signals, classifier/heuristic boundaries, and scraper drift triage. Captures current quality scoring, rejection/flag behavior, provider counters, and review workflow."
 ---
 
@@ -23,65 +23,70 @@ flowchart TD
 
 `apps/web/src/lib/scraper/quality.ts` provides `checkContentQuality(article)`, which scores
 a `ScrapedArticle` against a battery of named signals after extraction (but
-before persistence in `saveDraftArticle`).  The result is logged — never
-stored or exposed to users — and the pipeline acts on the composite grade.
+before persistence in `saveDraftArticle`). The result is logged — never
+stored or exposed to users — and URL intake acts on the composite grade.
 
 | Grade | Meaning | Pipeline action |
 |-------|---------|-----------------|
 | `ok` | All critical and major checks pass | Proceed to `saveDraftArticle` |
 | `warn` | ≥ 1 major signal fired | Log at WARN level; persist (operator review) |
-| `reject` | Critical check failed (empty body, < 50 words) | Skip persistence; return `failed` outcome |
+| `reject` | A critical check failed | URL intake returns a `quality` failure and does not persist, unless the reject is recoverable (below) |
+
+**Recoverable rejects.** `isRecoverableQualityReject` lets a long-enough
+article through when the only failed checks are `reading-time`,
+`missing-author`, or `missing-date` and it has at least
+`RECOVERY_MIN_WORD_COUNT` (760) words.
 
 ---
 
 ## Quality signals
 
+Thresholds are exported constants in `quality.ts`.
+
 ### Critical (grade → `reject`)
 
-| Check | Condition |
-|-------|-----------|
-| `empty-body` | Stripped plain-text length is zero |
-| `word-count` | Extracted word count < `MIN_WORD_COUNT` (50) |
-
-These are hard gates.  `extractArticle` already rejects articles with < 50 words,
-so the quality module catches edge cases like a provider returning a blank response.
+| Check | Condition | Deduction |
+|-------|-----------|-----------|
+| `empty-body` | Stripped plain-text length is zero | 100 |
+| `word-count` | Word count < `MIN_WORD_COUNT` (50); 50–149 words (`SHORT_WORD_COUNT`) only deducts | 50 (10) |
+| `reading-time` | Word count < `MIN_READING_WORD_COUNT` (5 minutes at 200 wpm = 1,000 words) | 40 |
+| `code-content` | Leaked scripts or minified code: at least `CODE_CONTENT_MIN_LEN` characters with many JavaScript tokens and a high code-symbol density | 60 |
+| `digest-listicle` | A newsletter roundup ("the must-reads" or a provider's digest title prefix) with a numbered or bolded list and several outbound source links | 60 |
+| `non-english` | `franc` detects a language other than English (only for ≥ 200 characters of prose) | 60 |
 
 ### Major (grade → `warn`)
 
-| Check | Condition | Threshold |
+| Check | Condition | Deduction |
 |-------|-----------|-----------|
-| `paywall-marker` | Body matches a subscription/gate phrase | Any match |
-| `encoding-garbage` | Ratio of garbage codepoints to total chars > threshold | `MAX_GARBAGE_RATIO` = 2 % |
-| `link-density` | Ratio of link-text to plain-text > threshold | `MAX_LINK_DENSITY` = 50 % |
-| `boilerplate-heavy` | ≥ N boilerplate patterns match (copyright, privacy policy, ToS…) | `BOILERPLATE_HIT_THRESHOLD` = 3 |
+| `paywall-marker` | Body matches a subscription/gate phrase | 30 |
+| `encoding-garbage` | Garbage codepoints > `MAX_GARBAGE_RATIO` (2 %) of characters | 25 |
+| `link-density` | Link text > `MAX_LINK_DENSITY` (50 %) of plain text | 20 |
+| `boilerplate-heavy` | ≥ `BOILERPLATE_HIT_THRESHOLD` (3) copyright/legal/cookie patterns | 20 |
+| `low-stopword-ratio` | English stopwords < `MIN_STOPWORD_RATIO` (20 %) of words | 25 |
+| `ad-copy` | Ad/call-to-action keywords > `MAX_AD_KEYWORD_DENSITY` (3 per 100 words) | 25 |
+| `weak-sentence-structure` | Fewer than 2 sentences or < `MIN_AVG_SENTENCE_WORDS` (5) words per sentence | 20 |
+| `repetitive` | One word trigram repeats ≥ 5 times and is ≥ 8 % of all trigrams | 15 |
+| `ml-ad-classifier` | The local Naive-Bayes classifier labels the text an ad with confidence ≥ `ML_AD_CONFIDENCE` (0.85). Enabled by default (`SCRAPER_QUALITY_CLASSIFIER`) and skipped for text that already looks like a clean long article, so it never rejects on its own | 25 |
 
 ### Advisory (reduce score; do **not** change grade)
 
-| Check | Condition | Score deduction |
-|-------|-----------|-----------------|
-| `missing-author` | `author` is `null` | −5 |
-| `missing-date` | `publishedAt` is `null` | −5 |
+| Check | Condition | Deduction |
+|-------|-----------|-----------|
+| `shouting` | All-caps words > `MAX_UPPERCASE_RATIO` (30 %) or `!!!`-style punctuation | 5 |
+| `missing-author` | `author` is `null` | 5 |
+| `missing-date` | `publishedAt` is `null` | 5 |
 
-Advisory signals lower the composite score (0–100) but do not change a grade of
-`ok` to `warn`.  They are useful for tracking metadata completeness trends.
+The prose heuristics (`non-english`, `low-stopword-ratio`, `repetitive`) are
+skipped below `MIN_PROSE_WORDS` (30) words, and `ad-copy` and
+`weak-sentence-structure` below 20 and 40 words, so short snippets are not
+penalized.
 
 ---
 
 ## Composite score
 
-`score = 100 − Σ(deductions)`, clamped to `[0, 100]`.
-
-| Signal | Deduction |
-|--------|-----------|
-| `empty-body` | 100 |
-| `word-count` (< 50) | 50 |
-| `word-count` (< 150, ≥ 50) | 10 |
-| `paywall-marker` | 30 |
-| `encoding-garbage` | 25 |
-| `link-density` | 20 |
-| `boilerplate-heavy` | 20 |
-| `missing-author` | 5 |
-| `missing-date` | 5 |
+`score = 100 − Σ(deductions)`, clamped to `[0, 100]`, using the deductions in
+the tables above.
 
 ---
 
@@ -91,8 +96,10 @@ Advisory signals lower the composite score (0–100) but do not change a grade o
 text, or any content.  Only the following non-PII metrics are emitted:
 
 ```
-{ grade, score, wordCount, failedChecks: string[], sourceUrl }
+{ grade, score, wordCount, failedChecks: string[], source }
 ```
+
+`source` is the redacted source URL (`redactUrlForLog`).
 
 Logs are emitted at `DEBUG` for `ok` articles and `WARN` for degraded ones,
 using the `scraper.quality` logger.
@@ -149,20 +156,18 @@ text with placeholder words.
 After the fix:
 
 ```sh
-npm test -- --test-name-pattern "quality|scraper"
+cd apps/web
+NODE_ENV=test node --experimental-strip-types --import ./scripts/register-ts.mjs \
+  --experimental-test-module-mocks --test tests/scraper-quality-checks.test.ts
 ```
 
 Confirm the fixture that was failing is now `ok` and no regression tests break.
 
 ### 6. Disable a drifted provider (operator action)
 
-If a provider cannot be fixed quickly, disable it via the admin content-source
-API until the fix lands:
-
-```sh
-# via CLI script
-tsx scripts/scrape.ts --disable-provider <key>
-```
+If a provider cannot be fixed quickly, turn it off on `/admin/sources` (or
+`PATCH /api/v1/admin/sources/{key}`) until the fix lands; the scraper skips
+disabled sources during discovery.
 
 See `docs/content/content-policy.md` for the governance workflow.
 

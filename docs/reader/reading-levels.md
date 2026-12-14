@@ -1,7 +1,7 @@
 ---
 type: "design"
 status: "current"
-last_updated: "2026-11-18"
+last_updated: "2026-12-14"
 description: "Documents multi-level article variants: ArticleLevel data, the reader Reading Level switcher, level-scoped quizzes, highlights, and class prompts, teacher level locks on assignments, admin authoring with optional LEVEL_ADAPT generation, APIs, and fallbacks."
 ---
 
@@ -48,7 +48,8 @@ flowchart TD
   badge, and reading time come from the variant.
 - Narration, dictation, and bilingual translations cover the original text, so
   adapted levels hide Listen and the bilingual strip, and the Dictate tab
-  explains how to switch back. Vocabulary, Ask, and printing use the original.
+  explains how to switch back. Vocabulary and Ask use the original; printing
+  follows the selected level (see the table below).
 
 ## Level-scoped data
 

@@ -80,6 +80,13 @@ test("getPageItems - includes Admin page for Admin role", () => {
   assert.ok(pageLabels("Admin").includes("Admin"), "Admin page should appear for Admin role");
 });
 
+test("getPageItems - includes Admin page for every staff role with admin access", () => {
+  for (const role of ["Moderator", "ContentEditor", "SupportAgent"]) {
+    assert.ok(pageLabels(role).includes("Admin"), `Admin page should appear for ${role}`);
+  }
+  assert.ok(!pageLabels("Reader").includes("Admin"), "Readers have no admin access");
+});
+
 test("getPageItems - includes Settings page for all roles", () => {
   assert.ok(pageLabels(null).includes("Settings"));
 });

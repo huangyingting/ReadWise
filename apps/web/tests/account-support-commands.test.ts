@@ -7,8 +7,9 @@
  * missing-email rejection, export delegation failure).
  *
  * `@/lib/database/prisma`, `@/lib/security/audit`, `@/lib/account-lifecycle/account-commands`,
- * and `@/lib/processing/backfill` are mocked via node:test module mocking. No
- * real DB, queue, or network is touched.
+ * `@/lib/processing/backfill`, and `@/lib/account-admission/credentials` are
+ * mocked via node:test module mocking. No real DB, queue, email, or network is
+ * touched.
  */
 process.env.LOG_LEVEL = "error";
 
@@ -19,7 +20,9 @@ import assert from "node:assert/strict";
 // Mutable mock state
 // ---------------------------------------------------------------------------
 
-let userRow: { id: string; email?: string | null } | null = null;
+let userRow: { id: string; email?: string | null; passwordCredential?: { id: string } | null } | null = null;
+let passwordResetCalls: string[] = [];
+let passwordResetError: Error | null = null;
 let ownedArticles: { id: string }[] = [];
 let exportResult: unknown = { user: { id: "u1" } };
 
@@ -84,6 +87,16 @@ before(() => {
     },
   });
 
+  mock.module("@/lib/account-admission/credentials", {
+    namedExports: {
+      requestPasswordReset: async (email: string) => {
+        passwordResetCalls.push(email);
+        if (passwordResetError) throw passwordResetError;
+        return { token: "never-returned", email, expiresAt: new Date() };
+      },
+    },
+  });
+
   mock.module("@/lib/processing/backfill", {
     namedExports: {
       BACKFILL_FEATURES: ["difficulty", "tags"],
@@ -106,6 +119,8 @@ beforeEach(() => {
   backfillCalls = [];
   exportCalls = [];
   lastUserFindWhere = null;
+  passwordResetCalls = [];
+  passwordResetError = null;
 });
 
 async function loadSupportCommands() {
@@ -279,28 +294,48 @@ test("resendSignInHelp returns 400 when the member has no email on file", async 
   assert.equal(auditCalls.length, 0);
 });
 
-test("resendSignInHelp records intent and reports unavailability without leaking secrets", async () => {
+test("resendSignInHelp emails a password-reset link and audits delivery without returning the link", async () => {
   const { resendSignInHelp } = await loadSupportCommands();
-  userRow = { id: "u1", email: "ada@example.com" };
+  userRow = { id: "u1", email: "ada@example.com", passwordCredential: { id: "pc1" } };
 
   const result = await resendSignInHelp("u1", ({ delivered }) => ({
     action: "admin.member.resend_signin",
     delivered,
   } as never));
 
-  assert.equal(result.ok, true);
-  if (result.ok) {
-    assert.equal(result.delivered, false);
-    assert.equal(result.reason, "email_not_configured");
-  }
-  assert.equal(auditCalls.at(-1)?.action, "admin.member.resend_signin");
+  assert.deepEqual(passwordResetCalls, ["ada@example.com"]);
+  assert.deepEqual(result, { ok: true, delivered: true, reason: "password_reset_sent" });
+  assert.equal(JSON.stringify(result).includes("never-returned"), false);
+  assert.deepEqual(auditCalls.at(-1), { action: "admin.member.resend_signin", delivered: true });
 });
 
-test("resendSignInHelp succeeds without an audit factory", async () => {
+test("resendSignInHelp reports unavailability when account email cannot be delivered", async () => {
   const { resendSignInHelp } = await loadSupportCommands();
-  userRow = { id: "u1", email: "ada@example.com" };
+  const { AccountAdmissionError } = await import("@/lib/account-admission/errors");
+  userRow = { id: "u1", email: "ada@example.com", passwordCredential: { id: "pc1" } };
+  passwordResetError = new AccountAdmissionError(503, "email_unavailable", "Password recovery email delivery is unavailable.");
+
+  const result = await resendSignInHelp("u1", ({ delivered }) => ({
+    action: "admin.member.resend_signin",
+    delivered,
+  } as never));
+
+  assert.deepEqual(result, { ok: true, delivered: false, reason: "email_not_configured" });
+  assert.deepEqual(auditCalls.at(-1), { action: "admin.member.resend_signin", delivered: false });
+});
+
+test("resendSignInHelp rethrows unexpected reset failures", async () => {
+  const { resendSignInHelp } = await loadSupportCommands();
+  userRow = { id: "u1", email: "ada@example.com", passwordCredential: { id: "pc1" } };
+  passwordResetError = new Error("database down");
+  await assert.rejects(resendSignInHelp("u1"), /database down/);
+});
+
+test("resendSignInHelp sends nothing to a member without a password, and works without an audit factory", async () => {
+  const { resendSignInHelp } = await loadSupportCommands();
+  userRow = { id: "u1", email: "ada@example.com", passwordCredential: null };
   const result = await resendSignInHelp("u1");
-  assert.equal(result.ok, true);
-  if (result.ok) assert.equal(result.reason, "email_not_configured");
+  assert.deepEqual(result, { ok: true, delivered: false, reason: "no_password" });
+  assert.equal(passwordResetCalls.length, 0);
   assert.equal(auditCalls.length, 0);
 });

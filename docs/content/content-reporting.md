@@ -1,7 +1,7 @@
 ---
 type: "design"
 status: "current"
-last_updated: "2026-07-19"
+last_updated: "2026-12-14"
 description: "Documents user content-reporting, ContentReport schema, and admin moderation queue boundaries. Captures current report reasons/statuses, reader/admin APIs, deduplication, audit actions, and privacy rules."
 ---
 
@@ -23,7 +23,11 @@ flowchart TD
 
 ReadWise provides a structured workflow for users to flag problematic articles.
 Reports are routed to an admin moderation queue where they can be reviewed,
-resolved, or dismissed. No raw article text, selected text, user notes, or PII
+resolved, or dismissed. Learners file reports with **Report a problem**: at the
+end of the web reader article (`apps/web/src/components/reader/ReportArticleProblem.tsx`)
+and in the mobile app's reading tools (`apps/mobile/src/app/article/[id]/report.tsx`).
+Both offer the seven reasons in learner wording and an optional note of up to
+500 characters. No raw article text, selected text, user notes, or PII
 is stored in report metadata — only article IDs and structured category metadata.
 
 ---
@@ -51,10 +55,13 @@ OPEN → REVIEWING → RESOLVED
 
 | Status      | Meaning                                          |
 |-------------|--------------------------------------------------|
-| `open`      | Newly submitted, awaiting admin attention         |
-| `reviewing` | Admin has started reviewing (future: set via UI)  |
-| `resolved`  | Admin resolved — action taken (e.g. takedown)     |
-| `dismissed` | Admin dismissed — no action needed                |
+| `OPEN`      | Newly submitted, awaiting admin attention         |
+| `REVIEWING` | Being reviewed (no API or UI sets it yet)         |
+| `RESOLVED`  | Admin resolved — action taken (e.g. takedown)     |
+| `DISMISSED` | Admin dismissed — no action needed                |
+
+The database stores the lowercase mapped values (`open`, `reviewing`, …); the
+API uses the enum names above.
 
 ---
 
@@ -97,7 +104,7 @@ Raw article content, selected text, and user highlights are never stored.
 List reports in the moderation queue. Requires `content.moderate`.
 
 **Query params:**
-- `status` — `open` (default), `reviewing`, `resolved`, `dismissed`
+- `status` — `OPEN` (default), `REVIEWING`, `RESOLVED`, `DISMISSED`
 - `page` — page number (default `1`)
 - `pageSize` — items per page (default `25`, max `100`)
 
@@ -107,8 +114,10 @@ Update a report status (resolve or dismiss). Requires `content.moderate`. Audite
 
 **Body:**
 ```json
-{ "status": "resolved" }
+{ "status": "RESOLVED" }
 ```
+
+`status` is `RESOLVED` or `DISMISSED`.
 
 ---
 
@@ -132,7 +141,7 @@ A user cannot submit the same `(reporterUserId, articleId, reason)` combination 
 
 Available at `/admin/reports` (requires `content.moderate`). Shows open reports by default with article title, reason, note, and status filter. Admins can:
 
-1. **Resolve** — mark as actioned (optionally follow up with takedown via `/admin/articles/:id/takedown`)
+1. **Resolve** — mark as actioned (optionally follow up with the takedown control on the article's `/admin/articles/[id]` page)
 2. **Dismiss** — mark as not actionable
 
 All admin actions are recorded in the `AuditLog` under actions:

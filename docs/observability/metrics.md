@@ -1,7 +1,7 @@
 ---
 type: "reference"
 status: "current"
-last_updated: "2026-07-19"
+last_updated: "2026-12-14"
 description: "Documents in-process metrics registry, recorder helpers, route normalization, database query timing, and Prometheus export boundary. Captures current counter/gauge/histogram/cache-stat behavior, labels, route grouping, and admin metrics route output."
 ---
 
@@ -143,7 +143,7 @@ design.
 | `readwise_errors_captured_total` | counter | source, severity, alert | security |
 | `readwise_security_events_total` | counter | type, severity, status_class, alert | security |
 | `readwise_job_queue_events_total` | counter | event, type | jobs |
-| `readwise_job_lock_age_ms` | histogram | type | jobs |
+| `readwise_job_stale_lock_age_ms` | histogram | type | jobs |
 | `readwise_job_queue_depth` | gauge | type, status | jobs |
 | `readwise_db_queries_total` | counter | provider, model, operation, outcome | db |
 | `readwise_db_query_duration_ms` | histogram | provider, model, operation, outcome | db |

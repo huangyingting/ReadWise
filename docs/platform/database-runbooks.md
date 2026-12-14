@@ -7,8 +7,10 @@ description: "Documents database operational runbooks for backup, restore, migra
 
 # Database backup, restore, migration, and rollback runbooks
 
-These runbooks cover the current SQLite deployment and the planned
-PostgreSQL production target from [ADR-0001](../architecture/0001-postgresql-primary-database.md).
+These runbooks cover local SQLite databases and the PostgreSQL production
+database ([ADR-0001](../architecture/0001-postgresql-primary-database.md)); the
+production deployment migrates with `prisma/postgresql/schema.prisma` (see
+[VM deployment](../operations/vm-deployment.md)).
 They are intentionally secret-safe: examples use placeholders only.
 
 ## Database recovery workflow
@@ -26,8 +28,8 @@ flowchart TD
 | Environment | Owner | Backup frequency | Retention | Restore drill |
 | --- | --- | --- | --- | --- |
 | Local/dev SQLite | Developer running the instance | Before risky migrations or imports | Until work is merged or discarded | Optional local smoke restore |
-| Staging | On-call/operator | Daily and before every migration | 7 daily + 4 weekly | Monthly, and before first production launch |
-| Production PostgreSQL target | On-call/operator | Managed snapshots daily + logical dump before migrations | 14 daily + 8 weekly + 12 monthly | Quarterly and after major schema changes |
+| Staging | On-call/operator | Daily and before every migration | 7 daily + 4 weekly | Monthly |
+| Production PostgreSQL | On-call/operator | Managed snapshots daily + logical dump before migrations | 14 daily + 8 weekly + 12 monthly | Quarterly and after major schema changes |
 
 Backups must be encrypted at rest, access-controlled, and stored outside the
 application host. Record each backup or restore drill in the team operations log
@@ -105,7 +107,7 @@ npm run start
 curl --fail 'https://<app-host>/api/ready'
 ```
 
-## PostgreSQL target: backup
+## PostgreSQL: backup
 
 These PostgreSQL steps use the dedicated PostgreSQL Prisma schema at
 `apps/web/prisma/postgresql/schema.prisma`. Keep `DATABASE_URL` pointed at PostgreSQL and
@@ -134,9 +136,9 @@ Use a dedicated backup role with read-only privileges. For multi-tenant or
 private-content work from ADR-0002/ADR-0008, keep production dumps encrypted and
 restore only to environments with equivalent access controls.
 
-## PostgreSQL target: staging restore drill
+## PostgreSQL: staging restore drill
 
-Run this drill monthly and before the first production launch. Use a disposable
+Run this drill monthly. Use a disposable
 staging database name so the current staging database remains available until the
 drill passes.
 
@@ -203,7 +205,7 @@ reaches production.
      curl --fail 'https://<staging-host>/api/ready'
      npm run worker -- --once
      ```
-   - **PostgreSQL target staging:** use this when staging runs PostgreSQL.
+   - **PostgreSQL staging:** use this when staging runs PostgreSQL.
      ```bash
      pg_dump "$STAGING_DATABASE_URL" \
        --format=custom \

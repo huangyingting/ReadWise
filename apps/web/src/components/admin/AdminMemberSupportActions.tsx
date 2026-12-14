@@ -27,6 +27,13 @@ function downloadMemberExport(memberId: string, data: unknown): void {
   URL.revokeObjectURL(url);
 }
 
+/** What "Resend sign-in help" did, by the server's `reason`. */
+const SIGN_IN_HELP_MESSAGES: Record<string, string> = {
+  password_reset_sent: "A password-reset link was emailed to the member (valid for one hour).",
+  no_password: "This member has no password; they sign in with Google or Microsoft, so there is nothing to reset.",
+  email_not_configured: "Email delivery is not configured in this deployment; nothing was sent and the request was logged.",
+};
+
 /**
  * Client controls for the admin member-support actions (RW-053): revoke all
  * sessions, export the member's data, trigger an enrichment repair, and resend
@@ -86,11 +93,7 @@ export default function AdminMemberSupportActions({
   async function resend() {
     const data = await postSupportAction("resend_help", "resend", true);
     if (data?.action === "resend_help") {
-      setMessage(
-        data.delivered
-          ? "Sign-in help sent."
-          : "Email delivery is not configured in this deployment; the request was logged.",
-      );
+      setMessage(SIGN_IN_HELP_MESSAGES[data.reason] ?? SIGN_IN_HELP_MESSAGES.email_not_configured);
     }
   }
 

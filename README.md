@@ -127,7 +127,8 @@ Run from the repository root.
 | `npm run typecheck`, `npm run lint` | Every workspace's checks. |
 | `npm run worker` | Run the background worker (`-- --once` drains the queue once). |
 | `npm run openapi`, `npm run api-catalog` | Regenerate the OpenAPI document and the API catalog after contract or route changes. |
-| `npm run docs:index`, `npm run docs:check` | Regenerate and validate the docs indexes, links, cited paths, and documented endpoints. |
+| `npm run docs:index`, `npm run docs:check` | Regenerate and validate the docs indexes, links, cited paths, file names, and documented endpoints. |
+| `npm run docs:screenshots` | Regenerate the user-guide screenshots from demo data. |
 | `npm run scrape -w @readwise/web -- --list-providers` | List scraper providers (`--provider <key> --limit 5` scrapes one). |
 | `npm run process -w @readwise/web -- --all` | Enrich and publish draft articles (`--enqueue` hands them to the worker). |
 | `npm run test:db -w @readwise/web` | PostgreSQL integration tests. |
@@ -185,6 +186,7 @@ to `main` deploy through the VM workflow after CI passes; see
 
 ## Documentation
 
-Start at [docs/README.md](docs/README.md). Decisions are recorded in
+The [user guide](docs/user-guide/README.md) explains how to use ReadWise, with
+screenshots. Developer documentation starts at [docs/README.md](docs/README.md). Decisions are recorded in
 [docs/architecture](docs/architecture/README.md); CI gates are described in
 [docs/platform/ci.md](docs/platform/ci.md).

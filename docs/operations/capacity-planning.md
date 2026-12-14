@@ -275,21 +275,21 @@ regardless of the above limits.
 
 ### Provider coverage
 
-12 structured providers are registered (`apps/web/src/lib/scraper/providers/`):
-BBC, BBC Learning English, HuffPost, Knowable, NatGeo, Nautilus, NBC, Noema,
-Smithsonian, Technology Review, Time, Undark. Unknown
-providers fall back to generic HTML extraction.
+21 structured providers are registered (`PROVIDERS` in
+`apps/web/src/lib/scraper/providers/index.ts`; the list is in
+[content policy](../content/content-policy.md#source-usage)). Unknown providers
+fall back to generic HTML extraction.
 
 ### Signals to watch
 
 ```
-GET /api/v1/admin/metrics    # content_ingestion_run_total{outcome} counter;
-                          # content_processing_step_total{step, outcome} counter
+GET /api/v1/admin/metrics    # readwise_ingestion_runs_total{provider, outcome, health};
+                             # readwise_content_processing_steps_total{step, status}
 ```
 
 Alert conditions:
 
-- `content_ingestion_run_total{outcome="error"}` rising → provider blocked or
+- `readwise_ingestion_runs_total{outcome="error"}` rising → provider blocked or
   network issue.
 - Repeated `timeout` outcomes → increase `SCRAPER_TIMEOUT_MS` or investigate
   slow providers.
@@ -379,13 +379,12 @@ Source: `apps/web/src/lib/database/db-utils.ts`, `apps/web/src/lib/database/pris
 
 ### Connection pooling
 
-Prisma manages a connection pool. No explicit `connection_limit` or
-`pool_size` is set in the Prisma schema (using Prisma defaults). Prisma's
-default connection pool size is `num_cpus * 2 + 1` for PostgreSQL.
-
-For serverless or edge deployments, configure PgBouncer and append
-`?pgbouncer=true&connection_limit=1` to `DATABASE_URL` to avoid connection
-exhaustion.
+PostgreSQL access goes through Prisma's driver adapter (`@prisma/adapter-pg`),
+which creates a node-postgres pool from `DATABASE_URL` with the pg defaults: up
+to 10 connections per process. Prisma's own `connection_limit` and
+`pool_timeout` URL parameters do not apply to the adapter. Plan for roughly
+10 connections per web or worker process, and put PgBouncer in front of the
+database when that exceeds the server's connection budget.
 
 ### Job-claim strategy by engine
 
@@ -428,7 +427,7 @@ Alert conditions:
 
 | Problem | Lever |
 | --- | --- |
-| Connection pool exhaustion | Set `connection_limit` in `DATABASE_URL`; add PgBouncer |
+| Connection pool exhaustion | Reduce web/worker process count; add PgBouncer |
 | Slow FTS queries | Verify `Article_search_vector_idx` is present and used (`EXPLAIN ANALYZE`) |
 | High write latency (SQLite) | Migrate to PostgreSQL |
 | Large `AiInvocation` table | Run `pruneOldAiInvocations` on a schedule; tune `AI_LEDGER_RETENTION_DAYS` (default 365) |

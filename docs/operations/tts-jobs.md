@@ -87,7 +87,7 @@ A `failed` result causes the job to retry up to the configured `maxAttempts`
 
 ## Rebuild flow
 
-Admin AI rebuild (`adminRebuildArticleAI`, `apps/web/src/lib/article-library/admin.ts`):
+Admin AI rebuild (`rebuildArticleAi`, `apps/web/src/lib/article-library/admin.ts`):
 
 1. Deletes the `ArticleSpeech` row for the article.
 2. Deletes `MediaAsset` rows for the article (`kind = "speech"`).

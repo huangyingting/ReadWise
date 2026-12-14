@@ -2,7 +2,7 @@
 type: "design"
 status: "current"
 last_updated: "2026-12-14"
-description: "Documents ReadingSeries and SeriesEnrollment data model, learner series browser/API, and Today soft-candidate integration. Captures current public-series listing, idempotent enroll/unenroll commands, access-checked article resolution, progress advancement, and remaining gaps."
+description: "Documents ReadingSeries and SeriesEnrollment data model, admin series management, learner series browser/API, and Today soft-candidate integration. Captures public-series listing, idempotent enrollment, access-checked article resolution, progress advancement, and remaining gaps."
 ---
 
 # Curated reading series
@@ -10,9 +10,8 @@ description: "Documents ReadingSeries and SeriesEnrollment data model, learner s
 Curated reading series are ordered article paths that learners can browse,
 enroll in, and progress through over time. The current implementation includes a
 learner-facing `/series` page, public-series listing API, enroll/unenroll API,
-and a Today Session soft-candidate integration. Admin CRUD for creating/editing
-series is still out of scope; rows are currently curated by trusted seeds,
-scripts, or direct operational tooling.
+a Today Session soft-candidate integration, and admin management at
+`/admin/series`.
 
 ## Series journey
 
@@ -31,10 +30,11 @@ flowchart TD
 | Schema | `apps/web/prisma/base.prisma` → generated SQLite/PostgreSQL schemas | `ReadingSeries` and `SeriesEnrollment` models. |
 | Series service | `apps/web/src/lib/engagement/series.ts` | Lists public active series, enrolls/unenrolls, resolves the next access-checked series article, advances progress. |
 | Learner page | `apps/web/src/app/(app)/series/page.tsx`, `SeriesEnrollButton.tsx` | Displays public active series cards and enrollment controls. |
-| API | `GET /api/v1/series`, `POST|DELETE /api/v1/series/[id]/enrollment` | Authenticated public-series list and idempotent enrollment commands. |
+| API | `GET /api/v1/series`, `PUT|DELETE /api/v1/series/[id]/enrollment` | Authenticated public-series list and idempotent enrollment commands. |
+| Admin | `apps/web/src/app/admin/series/page.tsx`, `apps/web/src/components/admin/AdminSeriesCreate.tsx`, `apps/web/src/components/admin/AdminSeriesRowActions.tsx`, `apps/web/src/app/api/v1/admin/series/` | Create, edit, reorder, publish, archive, and delete series (`articles.manage`). |
 | Today generator | `apps/web/src/lib/engagement/today-session/generator.ts` | Resolves the next active series article as an extra Picks candidate. |
 | Today completion | `apps/web/src/lib/engagement/today-session/completion.ts` | Best-effort, idempotent series advancement after Today reading completion. |
-| Account lifecycle | `apps/web/src/lib/account-lifecycle/account-commands.ts` | Does not currently include `SeriesEnrollment` in `exportUserData` (follow-up). |
+| Account lifecycle | `apps/web/src/lib/account-lifecycle/personal-data-policy.ts` | Excludes `SeriesEnrollment` from `exportUserData` (listed with its reason in the export policy). |
 
 ## Data model
 
@@ -46,7 +46,7 @@ flowchart TD
 - optional `targetLevelMin` / `targetLevelMax` CEFR strings;
 - optional topic string;
 - `articleIds` as JSON string ids;
-- controlled `status` string (`active` / `archived` by convention);
+- `status`: `draft`, `active`, or `archived`;
 - `public` boolean visibility flag.
 
 `articleIds` are plain ids, not foreign keys. Deleting an article does not
@@ -69,6 +69,13 @@ The unique key `@@unique([userId, seriesId])` keeps one enrollment per user and
 series. User deletion removes enrollments automatically.
 
 ## Current runtime behavior
+
+### Admin management
+
+`/admin/series` lists every series and creates new ones; each row can be edited
+(slug, title, description, topic, level range, visibility, status), have its
+articles set and reordered (`POST /api/v1/admin/series/{id}/reorder`), or be
+deleted. Learners only ever see series that are both `public` and `active`.
 
 ### Learner series browser
 
@@ -113,8 +120,6 @@ resolved series article, and it never double-advances on replay.
 
 ### Current gaps
 
-- There is no admin CRUD UI/API for creating, editing, ordering, publishing, or
-  archiving series.
 - There is no pause/resume UI even though `SeriesEnrollment.status` allows
   `paused`.
 - `exportUserData` does not currently include `SeriesEnrollment` rows.

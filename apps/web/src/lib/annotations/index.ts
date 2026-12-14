@@ -34,6 +34,7 @@ export type {
 // Server read models
 export {
   listHighlights,
+  listRecentArticleHighlights,
   listAllUserHighlights,
   listAllUserHighlightsPage,
   getHighlightCounts,

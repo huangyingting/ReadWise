@@ -21,6 +21,7 @@
     "openapi": "npm run openapi -w @readwise/contracts --",
     "docs:index": "node --experimental-strip-types --no-warnings scripts/docs-index.ts",
     "docs:check": "node --experimental-strip-types --no-warnings scripts/docs-index.ts --check",
+    "docs:screenshots": "npm run screenshots:user-guide -w @readwise/web --",
     "audit:dependencies": "node --experimental-strip-types --no-warnings scripts/audit-dependencies.ts"
   },
   "engines": {

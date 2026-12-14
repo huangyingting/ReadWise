@@ -14,6 +14,7 @@ import type {
 } from "@/lib/scraper/types";
 import { fetchHtml, fetchText, fetchDiscoveryResponse } from "@/lib/scraper/fetch";
 import { isProviderEnabled } from "@/lib/scraper/sources";
+import { isScraperFeatureEnabled } from "@/lib/runtime-config/feature-flags";
 import { isUrlAllowed } from "@/lib/scraper/robots";
 import { createLogger } from "@/lib/observability/logger";
 
@@ -122,7 +123,8 @@ export async function discoverProviderUrlEntries(
   const enabledCheck = deps.isProviderEnabled ?? isProviderEnabled;
   const allowedCheck = deps.isUrlAllowed ?? isUrlAllowed;
 
-  if (!(await enabledCheck(provider.key))) {
+  // FEATURE_SCRAPER_ENABLED=false fetches nothing, like a disabled provider.
+  if (!isScraperFeatureEnabled() || !(await enabledCheck(provider.key))) {
     return [];
   }
 

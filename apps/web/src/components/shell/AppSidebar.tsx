@@ -8,6 +8,7 @@ import { cn, focusRing } from "@/lib/ui/cn";
 import {
   PRIMARY_NAV,
   ADMIN_NAV_ITEMS,
+  canOpenAdmin,
   isActivePath,
   filterNavForUser,
   type NavItem,
@@ -39,7 +40,7 @@ const SIDEBAR_STACK_PADDING =
  */
 export default function AppSidebar({ user }: { user: ShellUser | null }) {
   const pathname = usePathname();
-  const isAdmin = user?.role === "Admin";
+  const isAdmin = canOpenAdmin(user?.role);
   const { collapsed, mounted, toggle } = useSidebarState();
   const pendingCount = user?.pendingAssignmentCount ?? 0;
 
@@ -87,7 +88,7 @@ export default function AppSidebar({ user }: { user: ShellUser | null }) {
         {secondaryNav.map(renderNavItem)}
       </nav>
 
-      {/* Utility area: admin link (role-gated) + collapse toggle. */}
+      {/* Utility area: admin link (capability-gated) + collapse toggle. */}
       <div
         className={cn(
           "flex shrink-0 flex-col",

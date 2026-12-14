@@ -18,6 +18,8 @@ export const queryKeys = {
   words: (filter: "all" | "due" | "new", q: string) => ["words", filter, q] as const,
   flashcards: ["flashcards"] as const,
   highlights: ["highlights"] as const,
+  /** Under `highlights`, so invalidating that key refreshes the reader too. */
+  articleHighlights: (articleId: string) => ["highlights", "article", articleId] as const,
   lists: ["lists"] as const,
   list: (id: string) => ["lists", id] as const,
   articleLists: (articleId: string) => ["article", articleId, "lists"] as const,

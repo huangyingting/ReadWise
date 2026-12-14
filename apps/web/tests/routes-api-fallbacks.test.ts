@@ -364,6 +364,7 @@ before(() => {
   mock.module("@/lib/runtime-config/feature-flags", {
     namedExports: {
       isTodaySessionFeatureEnabled: () => todayFeatureEnabled,
+      isScraperFeatureEnabled: () => true,
       isFeatureEnabled: (feature: string) =>
         feature === "todaySession" ? todayFeatureEnabled : true,
       defineFeatureGate: <C, D>(gate: { feature: string; whenDisabled: (ctx: C) => D }) => gate,

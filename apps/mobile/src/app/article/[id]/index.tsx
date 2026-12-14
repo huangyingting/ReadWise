@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, View } from "react-native";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
 import { Ionicons } from "@expo/vector-icons";
@@ -9,7 +9,10 @@ import { handleReaderNavigation } from "@/reader/navigation";
 import { createProgressReporter } from "@/reader/progress";
 import { buildReaderDocument } from "@/reader/reader-document";
 import { parseReaderMessage } from "@/reader/reader-messages";
+import { useReaderHighlights } from "@/reader/useReaderHighlights";
 import { ActionSheet } from "@/ui/ActionSheet";
+import { HighlightSheet } from "@/ui/HighlightSheet";
+import { SelectionBar } from "@/ui/SelectionBar";
 import { ErrorState, LoadingState, Screen, errorMessage } from "@/ui/primitives";
 import { space, useTheme } from "@/ui/theme";
 import { WordSheet, definitionSummary } from "@/ui/WordSheet";
@@ -26,6 +29,9 @@ export default function ArticleScreen() {
   const [savedWords, setSavedWords] = useState<Set<string>>(() => new Set());
   const [toolsOpen, setToolsOpen] = useState(false);
   const nonce = useMemo(() => Crypto.randomUUID().replace(/-/g, ""), []);
+  const webView = useRef<{ injectJavaScript: (script: string) => void } | null>(null);
+  const inject = useCallback((script: string) => webView.current?.injectJavaScript(script), []);
+  const highlights = useReaderHighlights(id, inject);
 
   const mutateProgress = saveProgress.mutate;
   const reporter = useRef<ReturnType<typeof createProgressReporter> | null>(null);
@@ -60,6 +66,14 @@ export default function ArticleScreen() {
     if (!message) return;
     if (message.type === "progress") {
       reporter.current?.report(message.percent);
+      return;
+    }
+    if (message.type === "selection") {
+      highlights.onSelection(message.anchor);
+      return;
+    }
+    if (message.type === "highlight") {
+      highlights.openHighlight(message.id);
       return;
     }
     setWord({ word: message.word, sentence: message.sentence });
@@ -115,8 +129,12 @@ export default function ArticleScreen() {
     <>
       {header}
       <WebView
+        ref={(view) => {
+          webView.current = view;
+        }}
         source={{ html }}
         onMessage={onMessage}
+        onLoadEnd={highlights.onLoaded}
         onShouldStartLoadWithRequest={handleReaderNavigation}
         style={{ backgroundColor: reader.background }}
         allowsInlineMediaPlayback
@@ -133,7 +151,22 @@ export default function ArticleScreen() {
           { key: "translate", label: "Translate", icon: "language-outline", onPress: () => router.push({ pathname: "/article/[id]/translation", params: { id } }) },
           { key: "tutor", label: "Ask the tutor", icon: "chatbubbles-outline", onPress: () => router.push({ pathname: "/article/[id]/tutor", params: { id } }) },
           { key: "lists", label: "Add to a list", icon: "list-outline", onPress: () => router.push({ pathname: "/article/[id]/lists", params: { id } }) },
+          { key: "report", label: "Report a problem", icon: "flag-outline", onPress: () => router.push({ pathname: "/article/[id]/report", params: { id } }) },
         ]}
+      />
+      {highlights.selection && !highlights.open ? (
+        <SelectionBar saving={highlights.creating} error={highlights.createError} onHighlight={highlights.highlightSelection} />
+      ) : null}
+      <HighlightSheet
+        highlight={highlights.open}
+        busy={highlights.busy}
+        error={highlights.sheetError}
+        card={highlights.card}
+        onColor={highlights.setColor}
+        onSaveNote={highlights.saveNote}
+        onAddCard={highlights.addCard}
+        onDelete={highlights.deleteOpen}
+        onClose={highlights.close}
       />
       <WordSheet
         word={word?.word ?? null}

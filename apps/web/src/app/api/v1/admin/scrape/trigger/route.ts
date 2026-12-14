@@ -3,6 +3,7 @@ export const runtime = "nodejs";
 import { endpoints } from "@readwise/contracts";
 import { ApiError } from "@/lib/api/handler";
 import { defineV1Route } from "@/lib/api/define-route";
+import { isScraperFeatureEnabled } from "@/lib/runtime-config/feature-flags";
 import {
   AdminScrapeTriggerInputError,
   AdminScrapeTriggerModeError,
@@ -14,9 +15,13 @@ import {
  * their claimable discovery sources due; the worker does the bounded,
  * ledger-based discovery. Never fetches synchronously, so a known article is
  * never re-ingested from here. `backfill` and `force-rescrape` modes are
- * rejected (they have dedicated endpoints).
+ * rejected (they have dedicated endpoints). `FEATURE_SCRAPER_ENABLED=false`
+ * disables it (503).
  */
 export const POST = defineV1Route(endpoints.adminTriggerScrape, async ({ req, body, session, requestId, log }) => {
+  if (!isScraperFeatureEnabled()) {
+    throw new ApiError(503, "Scraping is disabled", { code: "disabled" });
+  }
   try {
     const { mode, results, totalSourcesRequested } = await runAdminScrapeTrigger(body, { req, session, requestId, log });
     return {

@@ -489,3 +489,18 @@ test("worker main covers help, translation validation, provider warnings, and wo
   assert.equal(opts.backfill, true);
   assert.equal(discoverySyncCalls, 1);
 });
+
+test("worker main skips discovery and backfill crawling when the scraper kill switch is off", async () => {
+  resetState();
+  process.env.FEATURE_SCRAPER_ENABLED = "false";
+  try {
+    const run = await runMain(workerPath, workerScript.main, ["--once"]);
+    assert.equal(run.result, 0);
+    assert.match(run.warns.join("\n"), /FEATURE_SCRAPER_ENABLED is off/);
+    const opts = workerCalls[0] as WorkerOptions;
+    assert.equal(opts.discovery, undefined);
+    assert.equal(opts.backfill, false);
+  } finally {
+    delete process.env.FEATURE_SCRAPER_ENABLED;
+  }
+});

@@ -166,7 +166,7 @@ test("organization detail page renders the add-member form", () => {
 });
 
 test("the admin nav exposes an Organizations section", () => {
-  const src = readSrc("src/components/admin/AdminNav.tsx");
+  const src = readSrc("src/components/admin/admin-sections.ts");
   assert.ok(src.includes('href: "/admin/organizations"'), "adds the /admin/organizations link");
   assert.ok(src.includes('label: "Organizations"'), "labels it Organizations");
 });

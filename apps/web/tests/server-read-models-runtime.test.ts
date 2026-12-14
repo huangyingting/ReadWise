@@ -436,10 +436,15 @@ test("annotation queries trim capped pages and build per-article count maps", as
     listAllUserHighlights,
     listAllUserHighlightsPage,
     listHighlights,
+    listRecentArticleHighlights,
+    ARTICLE_HIGHLIGHTS_RECENT_LIMIT,
   } = await import("@/lib/annotations/queries");
 
   highlightFindManyRows = [{ id: "h1" }, { id: "h2" }];
   assert.deepEqual(await listHighlights("u1", "a1"), highlightFindManyRows);
+  assert.deepEqual(await listRecentArticleHighlights("u1", "a1"), highlightFindManyRows);
+  highlightFindManyRows = Array.from({ length: ARTICLE_HIGHLIGHTS_RECENT_LIMIT + 5 }, (_, index) => ({ id: `r${index}` }));
+  assert.equal((await listRecentArticleHighlights("u1", "a1")).length, ARTICLE_HIGHLIGHTS_RECENT_LIMIT);
 
   highlightFindManyRows = Array.from(
     { length: HIGHLIGHTS_ALL_HARD_CAP + 1 },

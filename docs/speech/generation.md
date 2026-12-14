@@ -1,7 +1,7 @@
 ---
 type: "reference"
 status: "current"
-last_updated: "2026-11-14"
+last_updated: "2026-12-14"
 description: "Documents real-time and Batch narration, timing enrichment, voice/format fallback, and ArticleSpeech generation. Captures current Azure Speech synthesis flow, cache/storage behavior, timing migration, readiness, and graceful fallback rules."
 ---
 
@@ -154,7 +154,8 @@ synthesis request overwrites it.
 ## Azure Batch Synthesis CLI
 
 Use `npm run speech:batch -w @readwise/web` for backend/offline narration jobs that should cover
-full article text instead of the live-listening `MAX_TTS_CHARS = 5000` cap.
+full article text instead of the 5,000-character live-listening cap
+(`REALTIME_NARRATION_TEXT_BASIS` in `apps/web/src/lib/speech/text-basis.ts`).
 `apps/web/scripts/batch-synthesis.ts` parses and validates CLI arguments and controls
 single-pass or loop execution. It delegates each pass to
 `runAzureBatchSynthesis` in `apps/web/src/lib/speech/azure-batch-synthesis.ts`, which owns

@@ -2,7 +2,7 @@
 type: "policy"
 status: "current"
 last_updated: "2026-12-14"
-description: "The documentation contract for docs/: flat subsystem directories with generated README indexes, required frontmatter, document types and statuses, rename/merge/delete decisions, freshness rules, and the docs:check enforcement."
+description: "The documentation contract for docs/: flat subsystem directories with generated README indexes, file naming, required frontmatter, document types and statuses, images, rename/merge/delete decisions, freshness rules, and the docs:check enforcement."
 ---
 
 # Documentation governance and metadata
@@ -21,7 +21,8 @@ docs/
 └── <subsystem>/         one flat folder per subsystem (no nested folders)
     ├── README.md        scope, "Code ownership", generated document table
     ├── <topic>.md       durable documents
-    └── *.json | *.csv   generated or template artifacts, linked from README.md
+    ├── *.json | *.csv   generated or template artifacts, linked from README.md
+    └── *.png            images, embedded by a document in the same directory
 ```
 
 - Subsystems mirror the ownership model in
@@ -34,6 +35,33 @@ docs/
 - Text between `<!-- BEGIN GENERATED: docs-index … -->` and
   `<!-- END GENERATED: docs-index -->` is written by `npm run docs:index` from
   each document's `# Title` and frontmatter. Never edit it by hand.
+- [`user-guide/`](../user-guide/README.md) is the end-user documentation
+  (`type: "guide"`): task-oriented pages with screenshots, written for learners,
+  teachers, and administrators rather than developers.
+
+## File naming
+
+File and directory names are lowercase kebab-case: words joined by hyphens,
+with dots only to separate a suffix (`api-catalog.json`,
+`provider-difficulty-labels.template.csv`, `0012-monorepo-with-npm-workspaces.md`).
+The only exceptions are names that tools look up exactly: `README.md`,
+`AGENTS.md`, `CLAUDE.md`, `CONTEXT.md`, and GitHub's
+`pull_request_template.md`. The rule covers every file under `docs/` and every
+tracked Markdown file in the repository, except vendored third-party content
+under `.agents/`, which keeps its upstream names.
+
+## Images
+
+Images are PNG files kept flat in the subsystem directory next to the documents
+that use them, named after what they show (`reader-word-lookup.png`). Each image
+must be embedded by at least one document in the same directory
+(`![Looking up a word](./reader-word-lookup.png)`); unused images fail the
+check. Give every image alt text that says what it shows.
+
+The user-guide screenshots are generated: `npm run docs:screenshots` seeds demo
+data on an isolated server and recaptures them (see the
+[user guide index](../user-guide/README.md#screenshots)). Regenerate them
+instead of editing images by hand.
 
 ## Enforcement
 
@@ -48,8 +76,9 @@ the tree:
 `scripts/docs-index.test.ts` runs the same validation in the repository test
 suite, and the CI fast checks run `npm run docs:check`, so CI fails when a
 document has invalid frontmatter, a missing `# Title`, a broken relative link,
-a cited code path that does not exist, an unlinked artifact, a nested folder, a
-stray root file, or a stale index.
+a cited code path that does not exist, an unlinked artifact or unused image, a
+name that breaks the naming convention, a nested folder, a stray root file, or
+a stale index.
 
 ### Cited code paths
 
@@ -84,7 +113,7 @@ Every Markdown document under `docs/` must start with YAML frontmatter:
 
 | Field | Required | Meaning |
 | --- | --- | --- |
-| `type` | yes | Document type, not subsystem. Current values are `architecture`, `catalog`, `design`, `index`, `plan`, `policy`, `reference`, `runbook`, `template`, and `testing`. |
+| `type` | yes | Document type, not subsystem. Current values are `architecture`, `catalog`, `design`, `guide`, `index`, `plan`, `policy`, `reference`, `runbook`, `template`, and `testing`. `guide` is end-user documentation in `user-guide/`. |
 | `status` | yes | Document state. Current values are `current`, `accepted`, `generated`, `proposed`, and `template`. |
 | `last_updated` | yes | Last documentation update date in `YYYY-MM-DD`. |
 | `description` | yes | One or two short sentences (max 300 characters) describing what the document covers. It is shown in the generated indexes, so keep history and phase lists in the body. |
@@ -142,7 +171,8 @@ When code changes, update docs in the same change set if any of these are true:
 4. A generated artifact changes (`api-catalog`, schemas, migrations, fixtures,
    eval datasets).
 5. A feature gains user-visible UI, operator workflow, offline behavior, or new
-   failure modes.
+   failure modes. Update the matching [user guide](../user-guide/README.md) page
+   and regenerate its screenshots too.
 6. A document says "future", "not implemented", "schema-only", or "no API" for
    behavior that now exists in the code.
 7. Code moves or is deleted (`npm run docs:check` reports cited paths that no

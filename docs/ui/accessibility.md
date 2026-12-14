@@ -1,7 +1,7 @@
 ---
 type: "testing"
 status: "current"
-last_updated: "2026-07-19"
+last_updated: "2026-12-14"
 description: "Documents UI accessibility baseline, automated checks, manual verification gaps, and component responsibilities. Captures current axe/Playwright checks, keyboard/focus expectations, semantic patterns, and outstanding manual checks."
 ---
 
@@ -38,14 +38,21 @@ Automated checks use [`@axe-core/playwright`](https://github.com/dequelabs/axe-c
 (Deque axe-core integrated with Playwright).  Axe is a rule-based accessibility
 engine that runs in-browser and reports WCAG violations.
 
-### Spec file
+### Spec files
 
-`apps/web/e2e/accessibility.spec.ts`
+- `apps/web/e2e/accessibility.spec.ts` — serious/critical axe scans of the
+  sign-in, dashboard, reader, admin, and teacher surfaces, plus targeted
+  keyboard and live-region tests.
+- `apps/web/e2e/accessibility-expanded.spec.ts` — moderate-or-higher axe scans
+  of `/dashboard`, `/today`, `/settings`, the reader, and `/admin` at desktop
+  (1440×900) and mobile (390×844) viewports.
 
-Run with the E2E suite:
+Neither spec is part of the CI E2E smoke tier or a package script; run them
+directly:
 
 ```sh
-npm run test:e2e:smoke -w @readwise/web
+cd apps/web
+npx playwright test --config=playwright.config.ts e2e/accessibility.spec.ts e2e/accessibility-expanded.spec.ts
 ```
 
 ### Surfaces covered
@@ -213,5 +220,5 @@ The following areas are not yet covered by automated accessibility checks:
 - Colour contrast manual audit for custom colour tokens.
 - Full screen-reader announcement verification in VoiceOver/NVDA for the word
   lookup popover and admin tables.
-- Reader selection toolbar focus trap and Escape-return assertion.
+- The accessibility specs do not run in CI; run them before UI-heavy releases.
 

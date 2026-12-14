@@ -1,7 +1,7 @@
 ---
 type: "runbook"
 status: "current"
-last_updated: "2026-12-13"
+last_updated: "2026-12-14"
 description: "Documents incident response, SLO breach triage, mitigation, and post-incident review boundaries. Captures current detection signals, metric queries, subsystem runbooks, escalation, and recovery workflow."
 ---
 
@@ -192,7 +192,7 @@ Treat a sustained breach (≥ 2 consecutive poll cycles) as a confirmed incident
    restart with `npm run worker` if absent.
 2. **Check for dead-lettered jobs**: open `/admin/jobs` → dead-letter view;
    inspect `errorHistory` on a sample; address root cause before bulk-retrying.
-3. **Verify provider config** (for AI/scraper SLIs): ensure `OPENAI_API_KEY` /
+3. **Verify provider config** (for AI/scraper SLIs): ensure the
    `AZURE_OPENAI_*` env vars are set and valid; the AI path degrades gracefully
    when `outcome: "unconfigured"` (those are excluded from the SLI denominator).
 4. **Scale or restart the application** if memory or file-descriptor exhaustion
@@ -236,7 +236,7 @@ readwise_ai_retries_total{...}
 - **Provider outage:** No immediate fix. AI features degrade gracefully (they
   return a fallback or empty response); users can still read articles.
   Communicate that AI-powered features are degraded.
-- **Misconfigured (unconfigured):** Restore `OPENAI_API_KEY` /
+- **Misconfigured (unconfigured):** Restore `AZURE_OPENAI_API_KEY` /
   `AZURE_OPENAI_ENDPOINT` / `AZURE_OPENAI_DEPLOYMENT` env vars and redeploy.
 - **Dead-lettered AI_REBUILD jobs:** After provider recovers, open `/admin/jobs`
   and bulk-retry `DEAD_LETTER` jobs of type `AI_REBUILD`. Monitor
@@ -268,8 +268,12 @@ readwise_ai_retries_total{...}
 
 **Mitigation**
 
-- **Connection exhausted:** Reduce connection pool size (`DATABASE_POOL_MAX`);
-  restart the application process to release leaked connections.
+- **Connection exhausted:** The PostgreSQL adapter (`@prisma/adapter-pg`)
+  builds a node-postgres pool from the connection string with its defaults (up
+  to 10 connections per process); Prisma's `connection_limit` and
+  `pool_timeout` URL parameters are not used by it. Reduce concurrent processes
+  (extra workers or app replicas) and restart the application process to
+  release leaked connections.
 - **DB host unreachable:** Restore network path or fail over to a replica per
   your infrastructure runbook.
 - **Disk full / storage issue:** Free disk space; checkpoint WAL; alert DB team.

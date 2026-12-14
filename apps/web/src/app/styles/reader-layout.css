@@ -147,6 +147,7 @@
 .reader-column > .reader-controls,
 .reader-column > article,
 .reader-column > .reader-difficulty-feedback,
+.reader-column > .reader-report-problem,
 .reader-column > .article-study {
   max-width: var(--measure);
   margin-inline: auto;
@@ -550,6 +551,11 @@
   margin-top: var(--space-7);
   padding-top: var(--space-5);
   border-top: 1px solid var(--reading-border, var(--border));
+}
+
+/* "Report a problem" control under the difficulty widget */
+.reader-report-problem {
+  margin-top: var(--space-4);
 }
 
 /* #110 — Completion banner inside the Keep reading section */

@@ -29,7 +29,9 @@ import {
   SECONDARY_NAV,
   ADMIN_NAV_ITEMS,
   READER_ROUTE_PREFIX,
+  canOpenAdmin,
 } from "@/components/shell/nav-items";
+import { CAPABILITIES } from "@/lib/access/rbac";
 
 // ---------------------------------------------------------------------------
 // isActivePath — active link matching
@@ -64,17 +66,25 @@ test("isActivePath - empty pathname returns false for non-root href", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Admin visibility — role-gated nav items
+// Admin visibility — capability-gated nav items
 // ---------------------------------------------------------------------------
 
 test("ADMIN_NAV_ITEMS has exactly one item (admin panel)", () => {
   assert.equal(ADMIN_NAV_ITEMS.length, 1);
 });
 
-test("admin nav item has correct href and requiresRole", () => {
+test("admin nav item has correct href and requires admin access", () => {
   const [admin] = ADMIN_NAV_ITEMS;
   assert.equal(admin.href, "/admin");
-  assert.equal(admin.requiresRole, "Admin");
+  assert.equal(admin.requiresCapability, CAPABILITIES.adminAccess);
+});
+
+test("canOpenAdmin - every staff role sees the Admin entry, readers do not", () => {
+  for (const role of ["Admin", "Moderator", "ContentEditor", "SupportAgent"]) {
+    assert.equal(canOpenAdmin(role), true, role);
+  }
+  assert.equal(canOpenAdmin("Reader"), false);
+  assert.equal(canOpenAdmin(undefined), false);
 });
 
 test("admin nav item has group 'utility' and mobileTab false", () => {
@@ -88,11 +98,9 @@ test("admin nav item is not in PRIMARY_NAV (utility group excluded)", () => {
   assert.equal(inPrimary, false);
 });
 
-test("no non-admin item has requiresRole set", () => {
-  const gated = NAV_ITEMS.filter(
-    (item) => item.requiresRole && item.requiresRole !== "Admin",
-  );
-  assert.equal(gated.length, 0);
+test("only the admin item is capability-gated", () => {
+  const gated = NAV_ITEMS.filter((item) => item.requiresCapability);
+  assert.deepEqual(gated, ADMIN_NAV_ITEMS);
 });
 
 // ---------------------------------------------------------------------------

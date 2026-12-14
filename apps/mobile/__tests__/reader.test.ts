@@ -1,5 +1,6 @@
+import { CLEAR_SELECTION_SCRIPT, highlightPaintScript } from "@/reader/highlights";
 import { createProgressReporter } from "@/reader/progress";
-import { buildReaderDocument, escapeHtml } from "@/reader/reader-document";
+import { buildReaderDocument, escapeHtml, plainTextToHtml } from "@/reader/reader-document";
 import { parseReaderMessage } from "@/reader/reader-messages";
 import { readerPalettes } from "@/ui/theme";
 
@@ -21,6 +22,37 @@ describe("parseReaderMessage", () => {
       word: "don’t",
       sentence: null,
     });
+  });
+
+  const anchor = { quote: "Coral reefs", startOffset: 4, endOffset: 15, prefix: "The ", suffix: " grow." };
+
+  test("accepts a selection anchor whose offsets span the quote, or a cleared selection", () => {
+    expect(parseReaderMessage(JSON.stringify({ type: "selection", anchor }))).toEqual({ type: "selection", anchor });
+    expect(parseReaderMessage(JSON.stringify({ type: "selection", anchor: null }))).toEqual({ type: "selection", anchor: null });
+    const long = parseReaderMessage(JSON.stringify({ type: "selection", anchor: { ...anchor, prefix: "p".repeat(300), suffix: "s".repeat(300) } }));
+    expect(long).toEqual({ type: "selection", anchor: { ...anchor, prefix: "p".repeat(256), suffix: "s".repeat(256) } });
+  });
+
+  test("rejects inconsistent or oversized selection anchors", () => {
+    const bad = [
+      { ...anchor, endOffset: 16 },
+      { ...anchor, startOffset: -1, endOffset: 10 },
+      { ...anchor, startOffset: 1.5 },
+      { ...anchor, quote: "   ", endOffset: 7 },
+      { ...anchor, quote: "x".repeat(10_001), endOffset: 10_005 },
+      { ...anchor, prefix: 3 },
+      "Coral reefs",
+    ];
+    for (const value of bad) {
+      expect(parseReaderMessage(JSON.stringify({ type: "selection", anchor: value }))).toBeNull();
+    }
+    expect(parseReaderMessage(JSON.stringify({ type: "selection" }))).toBeNull();
+  });
+
+  test("accepts a tap on a highlight only with a well-formed id", () => {
+    expect(parseReaderMessage(JSON.stringify({ type: "highlight", id: "cm1abc_9-x" }))).toEqual({ type: "highlight", id: "cm1abc_9-x" });
+    expect(parseReaderMessage(JSON.stringify({ type: "highlight", id: "a b" }))).toBeNull();
+    expect(parseReaderMessage(JSON.stringify({ type: "highlight", id: 7 }))).toBeNull();
   });
 
   test("rejects malformed or hostile payloads", () => {
@@ -64,6 +96,12 @@ describe("buildReaderDocument", () => {
     expect(doc).not.toContain("<script");
   });
 
+  test("puts the body in its own container and styles highlight colours from the palette", () => {
+    const doc = buildReaderDocument(input);
+    expect(doc).toContain('<div id="rw-prose"><p>Coral reefs.</p></div>');
+    expect(doc).toContain(readerPalettes.dark.highlight.pink);
+  });
+
   test("escapeHtml covers attribute-breaking characters", () => {
     expect(escapeHtml(`<a href='x'>"&"</a>`)).toBe("&lt;a href=&#39;x&#39;&gt;&quot;&amp;&quot;&lt;/a&gt;");
   });
@@ -100,5 +138,38 @@ describe("createProgressReporter", () => {
     reporter.flush();
     reporter.flush();
     expect(sent).toEqual([10, 25]);
+  });
+});
+
+describe("plainTextToHtml", () => {
+  test("wraps blank-line separated paragraphs and escapes markup", () => {
+    expect(plainTextToHtml("First <b>one</b>.\n\n\nSecond & last.\n\n  ")).toBe(
+      "<p>First &lt;b&gt;one&lt;/b&gt;.</p>\n<p>Second &amp; last.</p>",
+    );
+  });
+});
+
+describe("highlight scripts", () => {
+  test("serialize highlights as JSON data with a note flag, never the note text", () => {
+    const script = highlightPaintScript([
+      {
+        id: "h1",
+        quote: 'She said "</script>"',
+        startOffset: 0,
+        endOffset: 20,
+        prefix: "",
+        suffix: "",
+        note: "private thought",
+        color: "green",
+        levelKey: "original",
+        createdAt: "2026-12-01T00:00:00.000Z",
+        updatedAt: "2026-12-01T00:00:00.000Z",
+      },
+    ]);
+    expect(script.startsWith("window.__rwSetHighlights && window.__rwSetHighlights([")).toBe(true);
+    expect(script.endsWith("true;")).toBe(true);
+    expect(script).toContain('"hasNote":true');
+    expect(script).not.toContain("private thought");
+    expect(CLEAR_SELECTION_SCRIPT).toContain("__rwClearSelection");
   });
 });

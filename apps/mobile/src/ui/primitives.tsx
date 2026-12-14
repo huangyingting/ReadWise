@@ -2,9 +2,10 @@
  * Shared mobile UI primitives. Screens compose these instead of styling
  * buttons, fields, and loading/empty/error states by hand.
  */
-import type { ReactNode } from "react";
+import { use, type ReactNode } from "react";
 import {
   ActivityIndicator,
+  KeyboardAvoidingView,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -15,6 +16,7 @@ import {
   type ViewStyle,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { HeaderHeightContext } from "expo-router/react-navigation";
 import { radius, space, type, useTheme } from "./theme";
 
 type TextVariant = "title" | "heading" | "body" | "caption" | "label";
@@ -73,6 +75,21 @@ export function Inline({ gap = 2, children }: { gap?: keyof typeof space; childr
 }
 
 /** Screen container: safe-area aware, themed background, optional scrolling. */
+/**
+ * Keeps focused inputs above the keyboard. Android apps are edge-to-edge, so
+ * the window no longer resizes for the keyboard; `padding` is needed on both
+ * platforms. The view measures itself relative to its parent, so the offset
+ * is the navigation header's height (0 outside a header).
+ */
+export function KeyboardAware({ children }: { children: ReactNode }) {
+  const headerHeight = use(HeaderHeightContext) ?? 0;
+  return (
+    <KeyboardAvoidingView behavior="padding" keyboardVerticalOffset={headerHeight} style={{ flex: 1 }}>
+      {children}
+    </KeyboardAvoidingView>
+  );
+}
+
 export function Screen({
   children,
   scroll = true,
@@ -90,7 +107,11 @@ export function Screen({
   ) : (
     <View style={[styles.screenContent, { flex: 1 }]}>{children}</View>
   );
-  return <SafeAreaView style={{ flex: 1, backgroundColor: palette.bg }} edges={edges}>{content}</SafeAreaView>;
+  return (
+    <SafeAreaView style={{ flex: 1, backgroundColor: palette.bg }} edges={edges}>
+      <KeyboardAware>{content}</KeyboardAware>
+    </SafeAreaView>
+  );
 }
 
 type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";

@@ -1,7 +1,7 @@
 ---
 type: "design"
 status: "current"
-last_updated: "2026-12-13"
+last_updated: "2026-12-14"
 description: "Documents account ownership, support/admin action boundaries, export/delete cascades, and access-related data lifecycle contracts. Captures current account APIs, admin support workflows, guardrails, privacy constraints, and deletion/export behavior."
 ---
 
@@ -39,14 +39,17 @@ flowchart TD
 ## Export contract
 
 `exportUserData(userId, audit?)` returns a JSON bundle of data owned by that
-user: profile, saved words, progress, daily activity, reading lists, highlights,
-tutor messages, quiz attempts, pronunciation attempts, reminder preferences
-(711-A), level history, word mastery, article mastery, skill mastery, difficulty
-feedback (711-C), org memberships, classroom memberships, and assignment
-completions (711-E), and weekly `studyPlanSnapshots` metadata (1013) ordered by
-`weekStart` ascending with controlled fields:
-`weekStart`, `weekEnd`, `generatedAt`, `summary`, `isStarter`, `weakAreas`,
-`items`, `sourceVersion`, `createdAt`.
+user: the account record and linked provider names, profile, saved words,
+reading progress, daily activity, reading lists, highlights, tutor messages,
+quiz attempts, write submissions, classroom annotation responses, poll votes,
+check-for-understanding answers, pronunciation attempts, reminder preferences,
+level history, word, article, and skill mastery, coach memory, difficulty
+feedback, Today comprehension feedback, placement result, org and classroom
+memberships, assignment completions and targets, and weekly
+`studyPlanSnapshots` metadata ordered by `weekStart` ascending with controlled
+fields: `weekStart`, `weekEnd`, `generatedAt`, `summary`, `isStarter`,
+`weakAreas`, `items`, `sourceVersion`, `createdAt`. `USER_EXPORT_SELECT` in the
+personal-data policy is the exact list.
 
 Non-negotiable boundaries:
 
@@ -125,7 +128,7 @@ Support commands are explicit and audited:
 | `revokeMemberSessions` | Deletes all `Session` rows for the user, signing them out everywhere. | Does not return session tokens. |
 | `exportMemberData` | Reuses `exportUserData` for a support/data-subject export. | Same token exclusions as self-service export. |
 | `triggerMemberRepair` | Re-enqueues missing enrichment for the member's imported articles via `runBackfill(..., mode: "missing")`. | Does not clear study/progress data. |
-| `resendSignInHelp` | Audited stub until transactional email is configured. | Never exposes magic links or tokens. |
+| `resendSignInHelp` | Emails a member who has a password the same single-use, one-hour reset link as **Forgot password** (`requestPasswordReset`, through the account-mail outbox). A member without a password (Google or Microsoft only) gets nothing (`no_password`); when account email cannot be delivered nothing is sent (`email_not_configured`). The intent is audited with `delivered` only. | Never returns or logs the link or token. |
 
 Support tooling is for operator assistance, not for bypassing user data rules.
 Every route must still enforce `support.assist` / `members.manage` capability and

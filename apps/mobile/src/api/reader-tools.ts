@@ -1,13 +1,16 @@
 /**
  * Hooks for the reader's tools: comprehension quiz, translation, the AI tutor,
  * and narration. AI-backed responses carry `fallback` when the deterministic
- * fallback answered instead of the model.
+ * fallback answered instead of the model. Also reporting a problem with the
+ * article.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { endpoints } from "@readwise/contracts";
+import { endpoints, type REPORT_REASONS } from "@readwise/contracts";
 import { useApi } from "@/auth/AuthProvider";
 import { deviceTimezone, localDate } from "@/lib/local-date";
 import { queryKeys } from "./queries";
+
+export type ReportReason = (typeof REPORT_REASONS)[number];
 
 export function useArticleQuiz(articleId: string) {
   const api = useApi();
@@ -95,5 +98,16 @@ export function useNarration(articleId: string, enabled: boolean) {
     enabled,
     queryFn: () => api.call(endpoints.prepareNarration, { params: { id: articleId } }),
     staleTime: Infinity,
+  });
+}
+
+/** Reports a problem with the article to the admin Reports queue. */
+export function useReportArticle(articleId: string) {
+  const api = useApi();
+  return useMutation({
+    mutationFn: ({ reason, note }: { reason: ReportReason; note: string }) =>
+      api.call(endpoints.reportContent, {
+        body: { articleId, reason, ...(note.trim() ? { note: note.trim() } : {}) },
+      }),
   });
 }

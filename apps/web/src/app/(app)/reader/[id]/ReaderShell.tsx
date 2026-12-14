@@ -41,6 +41,7 @@ import { ReaderClassAnnotationsProvider } from "@/components/reader/ReaderClassA
 import ReaderMiniPlayer from "@/components/reader/ReaderMiniPlayer";
 import ArticleStudySection from "@/components/reader/ArticleStudySection";
 import ArticleDifficultyFeedback from "@/components/reader/ArticleDifficultyFeedback";
+import ReportArticleProblem from "@/components/reader/ReportArticleProblem";
 import ReaderReadingBlockTracker from "@/components/reader/ReaderReadingBlockTracker";
 import ReaderTimeTracker from "@/components/reader/ReaderTimeTracker";
 import ClassPromptsNotice from "@/components/reader/ClassPromptsNotice";
@@ -203,6 +204,7 @@ function ReaderArticleColumn({ data, setTodayEnabled }: ReaderArticleColumnProps
         initialVote={userDifficultyVote}
         difficulty={difficultyLevel}
       />
+      <ReportArticleProblem articleId={article.id} />
 
       {/* Read-after practice & study tools — in-flow SSR anchor/CTA
           that opens the responsive Tools surface (#153). */}

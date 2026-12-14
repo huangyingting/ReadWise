@@ -78,6 +78,25 @@ export async function listHighlights(
   });
 }
 
+/** How many of an article's highlights the Today reflection prompt offers. */
+export const ARTICLE_HIGHLIGHTS_RECENT_LIMIT = 20;
+
+/**
+ * The user's most recent highlights on one article across every reading
+ * level, newest first (used to pick a highlight for the Today reflection).
+ */
+export async function listRecentArticleHighlights(
+  userId: string,
+  articleId: string,
+): Promise<HighlightRow[]> {
+  return prisma.highlight.findMany({
+    where: { userId, articleId },
+    select: highlightSelect,
+    orderBy: { createdAt: "desc" },
+    take: ARTICLE_HIGHLIGHTS_RECENT_LIMIT,
+  });
+}
+
 export type HighlightPage = {
   highlights: HighlightWithArticle[];
   total: number;

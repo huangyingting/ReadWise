@@ -7,7 +7,7 @@ import { signOut } from "next-auth/react";
 import { Settings, Shield, Keyboard, LogOut } from "lucide-react";
 import { cn, focusRing } from "@/lib/ui/cn";
 import { Badge, Button, Sheet } from "@/components/ui";
-import { SECONDARY_NAV, isActivePath, filterNavForUser } from "./nav-items";
+import { SECONDARY_NAV, canOpenAdmin, isActivePath, filterNavForUser } from "./nav-items";
 import ThemeToggle from "./ThemeToggle";
 import KeyboardShortcutsModal from "@/components/shell/KeyboardShortcutsModal";
 import { prepareOfflineSignOut } from "@/lib/offline/sync-runtime";
@@ -52,7 +52,7 @@ export default function MoreSheet({
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [signOutBusy, setSignOutBusy] = useState(false);
   const [signOutError, setSignOutError] = useState<string | null>(null);
-  const isAdmin = user.role === "Admin";
+  const isAdmin = canOpenAdmin(user.role);
 
   async function handleSignOut() {
     setSignOutBusy(true);

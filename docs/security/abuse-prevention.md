@@ -1,7 +1,7 @@
 ---
 type: "policy"
 status: "current"
-last_updated: "2026-07-19"
+last_updated: "2026-12-14"
 description: "Documents abuse-prevention signals, rate limits, mitigation hooks, and implemented/proposed control boundaries. Captures current thresholds, route scopes, provider-fallback behavior, monitoring signals, and future design targets."
 ---
 
@@ -35,7 +35,7 @@ flowchart TD
 | SSRF guard | `apps/web/src/lib/scraper/ssrf.ts` | Validates and pins DNS for outbound fetches; blocks private/metadata IPs. |
 | Robots.txt check | `apps/web/src/lib/scraper/robots.ts` | Fail-open crawl-policy cache used by scraper providers. |
 | Scraper runtime limits | `apps/web/src/lib/runtime-config/scraper.ts` | Max response bytes, timeout, and redirect caps for scraper fetches. |
-| TTS character cap | `apps/web/src/lib/speech/index.ts` | Caps synthesis input at `MAX_TTS_CHARS = 5000`. |
+| TTS character cap | `apps/web/src/lib/speech/text-basis.ts` | Caps real-time synthesis input at 5,000 characters (`REALTIME_NARRATION_TEXT_BASIS`). |
 | Security events | `apps/web/src/lib/security/events.ts` | In-memory ring buffer for structured security events and spike detection. |
 | Trusted client IP resolution | `apps/web/src/lib/security/client-ip.ts` | Trusted-proxy-aware client IP extraction. |
 | Audit log | `apps/web/src/lib/security/audit.ts` | Durable DB log for admin/security-sensitive actions. |
@@ -84,7 +84,7 @@ Speech generation and token endpoints are constrained by:
 
 - readable-article access checks before synthesis;
 - cached `ArticleSpeech` rows to avoid repeat synthesis;
-- `MAX_TTS_CHARS = 5000` per synthesis request;
+- 5,000 characters per real-time synthesis request (`REALTIME_NARRATION_TEXT_BASIS`);
 - lookup-scope rate limiting for speech token issuance.
 
 Generated narration text and word-boundary payloads are content-derived and must
@@ -110,7 +110,7 @@ Push endpoint URLs and crypto keys are sensitive and must never be logged.
 
 ## Client-error reporting
 
-`POST /api/v1/client-errors` is public-IP rate limited and always returns `204` so
+`POST /api/v1/client-errors` is public-IP rate limited and always answers `{ ok: true }` so
 clients cannot infer whether an event was accepted or dropped. Reported message,
 stack, and URL fields are bounded by validation and scrubbed before logging;
 query strings and hashes are stripped from URLs.

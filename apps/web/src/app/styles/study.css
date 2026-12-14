@@ -90,6 +90,11 @@
     transform: none !important;
   }
 
+  /* Without the parent rotation the pre-rotated back face would read mirrored. */
+  .rw-flip-back {
+    transform: none !important;
+  }
+
   /* Reveal both faces; opacity crossfade is controlled by the component's
      opacity classes (opacity-0 / opacity-100 toggled via data-flipped). */
   .rw-flip-face {

@@ -3,6 +3,7 @@ import { ApiError } from "@/lib/api/handler";
 import { defineV1Route } from "@/lib/api/define-route";
 import { AUDIT_ACTIONS, recordAuditFromRequest } from "@/lib/security/audit";
 import { scraperForceRescrapeEnabled } from "@/lib/runtime-config/scraper";
+import { isScraperFeatureEnabled } from "@/lib/runtime-config/feature-flags";
 import { articleHtmlToReaderText } from "@/lib/content-pipeline";
 import { requestForceRescrape } from "@/lib/scraper/incremental/force-rescrape-runner";
 import { createAnnotationMigrator } from "@/lib/scraper/incremental/annotation-migrator";
@@ -31,10 +32,11 @@ const INELIGIBLE_MESSAGE: Record<string, string> = {
  * mandatory; `dryRun` returns a metadata-only preview. A real request fetches
  * and validates a replacement into a pending version and activates it only
  * after every gate passes; otherwise it records a controlled failure and keeps
- * the current version. `SCRAPER_FORCE_RESCRAPE=false` disables it (503).
+ * the current version. `SCRAPER_FORCE_RESCRAPE=false` or
+ * `FEATURE_SCRAPER_ENABLED=false` disables it (503).
  */
 export const POST = defineV1Route(endpoints.adminForceRescrape, async ({ req, params, body, session, requestId }) => {
-  if (!scraperForceRescrapeEnabled()) {
+  if (!scraperForceRescrapeEnabled() || !isScraperFeatureEnabled()) {
     throw new ApiError(503, "Force-rescrape is disabled", { code: "disabled" });
   }
   const outcome = await requestForceRescrape(

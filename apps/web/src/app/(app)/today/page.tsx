@@ -3,6 +3,7 @@ import { CalendarCheck, Compass } from "lucide-react";
 import { requireOnboardedSession } from "@/lib/auth/session";
 import { isTodaySessionFeatureEnabled } from "@/lib/runtime-config/feature-flags";
 import { loadTodayViewModel } from "@/lib/engagement/today-session";
+import { HIGHLIGHT_NOTE_MAX, listRecentArticleHighlights } from "@/lib/annotations";
 import ArticleCardView from "@/components/library/ArticleCardView";
 import ListingProgressSync from "@/components/library/ListingProgressSync";
 import ListingBookmarkSync from "@/components/library/ListingBookmarkSync";
@@ -19,6 +20,7 @@ import {
 import { today as todayMeta } from "@/lib/copy/pages";
 import TodayWorkflow from "./_components/TodayWorkflow";
 import TodayComprehensionCheck from "./_components/TodayComprehensionCheck";
+import TodayReflection from "./_components/TodayReflection";
 
 export const metadata = todayMeta;
 
@@ -53,6 +55,16 @@ export default async function TodayPage() {
   const isCompleted = vm.completedAt != null;
   const showsCompletionCard = Boolean(vm.completedAt);
   const hasBackups = vm.backups.length > 0;
+  // The optional reflection is offered once reading is done; it attaches to one
+  // of the learner's highlights in today's article.
+  const reflectionHighlights =
+    vm.reflectionBonus.available && vm.primaryArticle && !isSkipped
+      ? (await listRecentArticleHighlights(session.user.id, vm.primaryArticle.id)).map(({ id, quote, note }) => ({
+          id,
+          quote,
+          note,
+        }))
+      : null;
   const primaryArticleTitle =
     vm.source === "resume"
       ? "Pick up where you left off"
@@ -161,6 +173,15 @@ export default async function TodayPage() {
             localDate={vm.localDate}
             timezone={vm.timezone}
           />
+
+          {reflectionHighlights && primaryHref ? (
+            <TodayReflection
+              prompt={vm.reflectionBonus.label}
+              articleHref={primaryHref}
+              highlights={reflectionHighlights}
+              maxLength={HIGHLIGHT_NOTE_MAX}
+            />
+          ) : null}
         </Stack>
       )}
     </PageShell>

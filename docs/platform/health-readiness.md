@@ -1,7 +1,7 @@
 ---
 type: "reference"
 status: "current"
-last_updated: "2026-10-10"
+last_updated: "2026-12-14"
 description: "Documents /api/health, /api/ready, runtime configuration validation, migration checks, and optional-provider degradation. Captures current readiness JSON, provider check semantics, database/migration validation, and non-secret reporting."
 ---
 
@@ -123,6 +123,8 @@ Optional providers are evaluated independently:
 | Email | `ACCOUNT_MAIL_WORKFLOW_ENABLED=true` + `ACCOUNT_MAIL_WORKER_SECRET` | Invitation queueing and password recovery degrade; public registration cannot be completed without queueing. Partial or disabled workflow configuration reports degraded. |
 | Account Admission | `ACCOUNT_ADMISSION_MODE`; account-mail queueing is also checked in public mode | Invalid modes fail closed and block auth readiness; public mode without the configured workflow reports degraded. |
 | Storage | `MEDIA_STORAGE` plus backend-specific values | Local default works without cloud credentials; Azure degrades when credentials are missing. |
+| Retention maintenance | `RETENTION_WORKER_SECRET` | Without it, `POST /api/maintenance/retention` cannot be called by the scheduled workflow; a secret shorter than the minimum length reports degraded. |
+| Scraper | `SCRAPER_MAX_BYTES`, `SCRAPER_TIMEOUT_MS`, `SCRAPER_HTML_NORMALIZE` | All optional tuning; unset values use built-in defaults. |
 
 Optional providers report:
 

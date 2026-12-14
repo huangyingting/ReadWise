@@ -1,7 +1,7 @@
 ---
 type: "design"
 status: "current"
-last_updated: "2026-07-19"
+last_updated: "2026-12-14"
 description: "Documents AI provider abstraction, context construction, chunking, cache keys, and fallback boundaries. Captures current long-context handling, cache/version behavior, prompt/privacy limits, and graceful degradation rules."
 ---
 
@@ -62,9 +62,13 @@ features keep their behavior, while translation gains full coverage:
 | `quiz` | `sample` | 2000 tok | Questions are drawn from a bounded representative sample. |
 | `tags` | `sample` | 1500 tok | Topic tags only need a representative sample. |
 | `tutor` | `sample` | 1750 tok | The article is context for an interactive chat; a bounded slice keeps each turn cheap. |
+| `level-adapt` | `sample` | 2500 tok | Reading-level adaptation rewrites the article lead at a target CEFR level ([reading levels](../reader/reading-levels.md)). |
+| `lesson-scaffold` | `sample` | 2000 tok | Teacher lesson ideas (hook, discussion questions, key terms) ([educator tools](../learning/educator-tools.md)). |
 
-Article difficulty does not use AI context: CEFR and Lexile-like estimates are
-computed deterministically from local text metrics.
+Unlisted features use the default budget (1500 tok, `sample`). Article
+difficulty does not use AI context: CEFR and Lexile-like estimates are computed
+deterministically from local text metrics, and the `difficulty` entry in
+`FEATURE_CONTEXT` is unused.
 
 **Translation full-coverage guarantee:** `getOrCreateTranslation`
 (`apps/web/src/lib/translation/index.ts`) calls `chunkForFeature(text, "translation")`,

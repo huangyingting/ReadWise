@@ -77,3 +77,27 @@ test("seed discovery stops a seed when the page fetch fails", async () => {
     [],
   );
 });
+
+test("discovery fetches nothing while the scraper kill switch is off", async () => {
+  const { discoverProviderUrls } = await import("@/lib/scraper/discovery");
+  let extractorCalls = 0;
+  const provider = {
+    key: "kill-switch",
+    name: "Kill Switch",
+    hostnames: ["demo.example"],
+    seeds: ["https://demo.example/"],
+    articleUrlPattern: /^https:\/\/demo\.example\/article\/[a-z]+$/i,
+    defaultCategory: "science",
+    urlExtractor: async () => {
+      extractorCalls++;
+      return ["https://demo.example/article/one"];
+    },
+  };
+  process.env.FEATURE_SCRAPER_ENABLED = "off";
+  try {
+    assert.deepEqual(await discoverProviderUrls(provider, 2), []);
+    assert.equal(extractorCalls, 0);
+  } finally {
+    delete process.env.FEATURE_SCRAPER_ENABLED;
+  }
+});

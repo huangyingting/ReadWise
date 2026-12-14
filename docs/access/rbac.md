@@ -1,7 +1,7 @@
 ---
 type: "policy"
 status: "current"
-last_updated: "2026-10-10"
+last_updated: "2026-12-14"
 description: "Documents global, tenant, and classroom capability resolution boundaries. Captures current role-to-capability mappings, guard usage, denial behavior, and authorization testing expectations."
 ---
 
@@ -25,11 +25,11 @@ flowchart TD
 ```
 ## Role axes
 
-ReadWise now has two separate authorization axes:
+ReadWise has three separate role axes:
 
 | Axis | Storage | Purpose |
 | --- | --- | --- |
-| Global system role | `User.role` (`Admin`, `Reader`) | System-wide privileges and normal reader access. |
+| Global system role | `User.role` (`Admin`, `Reader`, `Moderator`, `ContentEditor`, `SupportAgent`) | System-wide privileges and normal reader access. |
 | Organization membership role | `Membership.role` (`OrgAdmin`, `Teacher`, `Member`, `Student`) | Tenant capabilities inside one organization. |
 | Classroom membership role | `ClassroomMembership.role` (`Teacher`, `Student`) | Roster/assignment relationship inside one classroom. |
 
@@ -43,16 +43,18 @@ Capabilities are string literals exported by `CAPABILITIES`.
 
 | Capability | Meaning | Granted by default to |
 | --- | --- | --- |
-| `admin.access` | Enter the `/admin` back-office. | `Admin` |
-| `articles.manage` | Manage articles and AI rebuild/delete flows. | `Admin`, planned `Moderator`, planned `ContentEditor` |
-| `tags.manage` | Manage global tag taxonomy. | `Admin`, planned `ContentEditor` |
-| `members.manage` | Manage global users and roles. | `Admin` |
+| `admin.access` | Enter the `/admin` back-office. | `Admin`, `Moderator`, `ContentEditor`, `SupportAgent` |
+| `platform.superuser` | Act as an unrestricted super-user across articles and tenants. | `Admin` |
+| `articles.manage` | Manage articles, series, and AI rebuild/delete flows. | `Admin`, `Moderator`, `ContentEditor` |
+| `tags.manage` | Manage global tag taxonomy. | `Admin`, `ContentEditor` |
+| `members.manage` | Manage global users, roles, and account invitations. | `Admin` |
+| `organizations.manage` | Oversee every organization from `/admin` (the global counterpart of the tenant `org.manage`). | `Admin` |
 | `jobs.manage` | Operate background queue and backfills. | `Admin` |
-| `analytics.view` | View product/AI/admin analytics. | `Admin`, planned `SupportAgent` |
+| `analytics.view` | View product/AI/admin analytics. | `Admin`, `SupportAgent` |
 | `security.view` | View security and audit-log surfaces. | `Admin` |
-| `content.moderate` | Review/takedown user-visible content. | `Admin`, planned `Moderator` |
-| `sources.manage` | Sync/toggle content sources and inspect provider health. | `Admin` |
-| `support.assist` | Use support tooling. | `Admin`, planned `SupportAgent` |
+| `content.moderate` | Review/takedown user-visible content and triage content reports. | `Admin`, `Moderator` |
+| `sources.manage` | Sync/toggle content sources, discovery, candidate review, and incremental-scraping governance. | `Admin` |
+| `support.assist` | Use support tooling on a member. | `Admin`, `SupportAgent` |
 | `articles.read` | Read permitted articles. | `Reader`, `Admin`, membership roles |
 | `profile.manage` | Manage own profile/settings. | `Reader`, `Admin`, membership roles |
 | `study.manage` | Manage own study list/bookmarks/saved words. | `Reader`, `Admin`, membership roles |
@@ -60,8 +62,11 @@ Capabilities are string literals exported by `CAPABILITIES`.
 | `org.manage` | Administer an organization. | `OrgAdmin` membership |
 | `org.members.manage` | Manage organization members. | `OrgAdmin` membership |
 | `classroom.manage` | Create/manage classrooms. | `OrgAdmin`, `Teacher` membership/classroom role |
-| `classroom.assignments.manage` | Create/grade classroom assignments. | `OrgAdmin`, `Teacher`, `ClassroomInstructor` planned role |
-| `classroom.students.manage` | Manage classroom rosters/students. | `OrgAdmin`, `Teacher`, `ClassroomInstructor` planned role |
+| `classroom.assignments.manage` | Create/grade classroom assignments. | `OrgAdmin`, `Teacher` (and the documentation-only `ClassroomInstructor`) |
+| `classroom.students.manage` | Manage classroom rosters/students. | `OrgAdmin`, `Teacher` (and the documentation-only `ClassroomInstructor`) |
+
+`ClassroomInstructor` exists only in the capability map; it is not a Prisma
+`MembershipRole` or `ClassroomRole` value and cannot be assigned.
 
 ## Global roles
 
@@ -179,9 +184,13 @@ redirect to `/forbidden`.
 - `requireOrgCapabilityApi(session, orgId, capability)` — tenant route guard.
 - `requireClassroomManageApi(session, classroomId)` — classroom route guard.
 
-Most app routes should be built with `createHandler`, `createAdminHandler`,
-`createCapabilityHandler`, or `createPublicHandler` from `apps/web/src/lib/api/handler.ts`
-so auth, validation, CSRF, logs, metrics, tracing, and errors stay centralized.
+Client-facing `/api/v1` routes are declared in `packages/contracts` and
+implemented with `defineV1Route` (`apps/web/src/lib/api/define-route.ts`), which
+applies the endpoint's declared auth and capability on top of the shared
+handlers. Other routes use `createHandler`, `createAdminHandler`,
+`createCapabilityHandler`, or `createPublicHandler` from
+`apps/web/src/lib/api/handler.ts`, so auth, validation, CSRF, logs, metrics,
+tracing, and errors stay centralized.
 
 ## Current admin gating
 
@@ -190,22 +199,32 @@ Admin UI sections use capabilities rather than raw role checks:
 | Section | Capability |
 | --- | --- |
 | `/admin` layout/dashboard | `admin.access` |
-| `/admin/articles` | `articles.manage` |
-| `/admin/sources` | `sources.manage` |
+| `/admin/articles`, `/admin/series` | `articles.manage` |
+| `/admin/articles/[id]` | `articles.manage`; review and takedown also need `content.moderate`, force re-scrape needs `sources.manage` |
+| `/admin/sources`, `/admin/discovery-sources`, `/admin/candidates`, `/admin/canonical-conflicts`, `/admin/deleted-articles` | `sources.manage` |
 | `/admin/tags` | `tags.manage` |
-| `/admin/members` | `members.manage` |
-| `/admin/invitations` | `members.manage` |
+| `/admin/members`, `/admin/invitations` | `members.manage` |
+| `/admin/members/[id]` | `support.assist` |
+| `/admin/organizations` | `organizations.manage` |
+| `/admin/reports` | `content.moderate` |
 | `/admin/jobs` | `jobs.manage` |
 | `/admin/analytics` and `/admin/analytics/ai` | `analytics.view` |
 | `/admin/security` | `security.view` |
 
+The shell (sidebar, user menu, mobile More sheet, and command palette) offers
+the **Admin** entry to every role with `admin.access` (`canOpenAdmin` in
+`apps/web/src/components/shell/nav-items.ts`). The admin navigation lists only
+the sections whose capability the role grants (`adminSectionGroupsFor` in
+`apps/web/src/components/admin/admin-sections.ts`); each page still enforces its
+own capability.
+
 Destructive/admin mutations are also audited and surfaced as security events by
 the shared API handler.
 
-## Migration path for future global roles
+## Adding a global role
 
-The planned `Moderator`, `ContentEditor`, and `SupportAgent` roles were activated
-in #1155 by following this process. When a future system role becomes assignable:
+`Moderator`, `ContentEditor`, and `SupportAgent` were added this way. When a new
+system role becomes assignable:
 
 1. Add it to `enum Role` in all Prisma schemas.
 2. Add it to `ACTIVE_ROLES` in `apps/web/src/lib/access/rbac.ts`.

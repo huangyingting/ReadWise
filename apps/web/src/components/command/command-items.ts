@@ -6,7 +6,7 @@ import {
   Target,
   type LucideIcon,
 } from "lucide-react";
-import { PRIMARY_NAV, filterNavForUser } from "@/components/shell/nav-items";
+import { PRIMARY_NAV, canOpenAdmin, filterNavForUser } from "@/components/shell/nav-items";
 import { toggleTheme } from "@/lib/ui/theme";
 import type { ListingArticle } from "@/lib/article-library";
 
@@ -72,7 +72,7 @@ export function getPageItems(role?: string | null, showTodayNav = false): PageIt
     }),
   );
   const pages: PageItem[] = [...nav, SETTINGS_PAGE];
-  if (role === "Admin") pages.push(ADMIN_PAGE);
+  if (canOpenAdmin(role)) pages.push(ADMIN_PAGE);
   return pages;
 }
 

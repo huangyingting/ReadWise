@@ -48,7 +48,7 @@ function readSrc(relPath: string): string {
 // ---------------------------------------------------------------------------
 
 test("AdminNav includes /admin/discovery-sources with label 'Discovery'", () => {
-  const src = readSrc("src/components/admin/AdminNav.tsx");
+  const src = readSrc("src/components/admin/admin-sections.ts");
   assert.ok(src.includes('href: "/admin/discovery-sources"'));
   assert.ok(src.includes('label: "Discovery"'));
 });

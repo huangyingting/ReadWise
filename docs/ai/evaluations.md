@@ -1,7 +1,7 @@
 ---
 type: "testing"
 status: "current"
-last_updated: "2026-11-17"
+last_updated: "2026-12-14"
 description: "Documents offline/live AI evaluation harnesses, datasets, and regression boundaries. Captures current eval dataset structure, runner behavior, deterministic checks, live-provider safeguards, and output expectations."
 ---
 
@@ -40,10 +40,12 @@ while still catching real breakage. Examples:
 | `tutor` | non-empty, no HTML, not flagged; optionally **grounded** (must include given terms) |
 | `safety` | no prompt-disclosure, no instruction-echo, not flagged; optionally includes expected safe terms |
 
-Each major AI feature has **≥ 1 dataset** under `apps/web/evals/` (`translation.json`,
+Each evaluated feature has **≥ 1 dataset** under `apps/web/evals/` (`translation.json`,
 `vocabulary.json`, `quiz.json`, `grammar.json`, `tutor.json`, `safety.json`).
-Article difficulty is deterministic and covered by unit tests rather than the AI
-eval harness.
+Sentence translation, reading-level adaptation (`level-adapt`), and lesson
+ideas (`lesson-scaffold`) have no evaluator yet; their prompts are covered by
+unit tests only. Article difficulty is deterministic and covered by unit tests
+rather than the AI eval harness.
 
 ---
 

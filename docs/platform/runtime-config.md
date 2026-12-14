@@ -133,7 +133,7 @@ are fully configured.
 | `FEATURE_AI_ENABLED` | `true` | AI chat completions, translation, quiz, vocabulary, summarisation |
 | `FEATURE_TTS_ENABLED` | `true` | Azure Speech text-to-speech narration and word timings |
 | `FEATURE_PUSH_ENABLED` | `true` | Web Push (VAPID) notification delivery |
-| `FEATURE_SCRAPER_ENABLED` | `true` | Web scraper — article import and background crawl |
+| `FEATURE_SCRAPER_ENABLED` | `true` | Kill switch for all web fetching. When off, `scrapeUrl` returns nothing (learner URL import fails as unextractable), admin ingest fails with `scraper_disabled`, discovery fetches no pages, the worker skips discovery and backfill, and the admin scrape trigger and force re-scrape return `503` (`disabled`). Disable individual sources to stop one provider. |
 | `FEATURE_TODAY_SESSION_ENABLED` | `true` | Today Session workflow — `/today` route, Dashboard Today card, default learner landing |
 
 Set to `"false"`, `"0"`, or `"off"` to disable. Any other value (or absent) keeps
@@ -254,7 +254,7 @@ does not import an SMTP client or hold the shared DKIM private key.
 | `apps/web/src/lib/runtime-config/analytics.ts` | `analytics` | `ANALYTICS_ENABLED`, `ANALYTICS_RETENTION_DAYS` |
 | `apps/web/src/lib/runtime-config/database.ts` | `database` | `DATABASE_URL`, `PRISMA_SCHEMA_PATH`, `DB_QUERY_TIMING_ENABLED`, `DB_SLOW_QUERY_THRESHOLD_MS` |
 | `apps/web/src/lib/runtime-config/dictionary.ts` | `dictionary` | `DICTIONARY_PROVIDER`, `LOCAL_DICTIONARY_DIR`, `LOCAL_DICTIONARY_LANGUAGE` |
-| `apps/web/src/lib/runtime-config/feature-flags.ts` | `featureFlags` | `FEATURE_AI_ENABLED`, `FEATURE_TTS_ENABLED`, `FEATURE_PUSH_ENABLED`, `FEATURE_SCRAPER_ENABLED`, `FEATURE_TODAY_SESSION_ENABLED` |
+| `apps/web/src/lib/runtime-config/feature-flags.ts` | `isFeatureEnabled`, `isAiFeatureEnabled`, `isTtsFeatureEnabled`, `isPushFeatureEnabled`, `isScraperFeatureEnabled` | `FEATURE_AI_ENABLED`, `FEATURE_TTS_ENABLED`, `FEATURE_PUSH_ENABLED`, `FEATURE_SCRAPER_ENABLED`, `FEATURE_TODAY_SESSION_ENABLED` |
 | `apps/web/src/lib/runtime-config/oauth.ts` | `oauth` | `GOOGLE_CLIENT_*`, `AZURE_AD_*` |
 | `apps/web/src/lib/runtime-config/observability.ts` | `observability` | `LOG_LEVEL`, `TRACING_ENABLED`, `OTEL_*`, `OTEL_SERVICE_NAME`, `APP_VERSION`, `ERROR_REPORTING_PROVIDER`, `ERROR_ALERT_THRESHOLD` |
 | `apps/web/src/lib/runtime-config/push.ts` | `push` | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` |
