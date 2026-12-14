@@ -685,7 +685,7 @@ jobs:
     name: Mobile app (iOS Simulator build)
     if: github.event_name != 'pull_request'
     needs: mobile
-    # Expo SDK 58 native modules need Swift 6.2, which ships with Xcode 26.
+    # Expo SDK 59 native modules need Swift 6.2, which ships with Xcode 26.
     runs-on: macos-26
     timeout-minutes: 60
 

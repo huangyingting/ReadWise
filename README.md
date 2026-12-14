@@ -53,7 +53,7 @@ ReadWise is an npm-workspaces monorepo ([repository layout](docs/platform/reposi
 | --- | --- |
 | Web | Next.js 16 App Router, React 19, TypeScript, Tailwind CSS 4 with design tokens |
 | API | Versioned `/api/v1` defined once in `packages/contracts` (zod), with a typed client and a generated OpenAPI document |
-| Mobile | Expo SDK 58, React Native 0.88, Expo Router, TanStack Query |
+| Mobile | Expo SDK 59, React Native 0.89, Expo Router, TanStack Query |
 | Database | Prisma 7 — SQLite locally, PostgreSQL for shared and production environments, with generated parity schemas |
 | Auth | NextAuth v4 database sessions on the web; hashed device tokens for native apps |
 | AI and speech | Azure OpenAI and Azure Speech, both optional |
