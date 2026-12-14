@@ -38,6 +38,7 @@
 # Tests and test artifacts (not needed to build or run the images)
 apps/web/tests
 apps/web/e2e
+apps/web/playwright.user-guide.config.ts
 **/coverage
 **/test-results
 **/playwright-report
