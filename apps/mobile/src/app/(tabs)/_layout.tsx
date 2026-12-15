@@ -3,6 +3,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { Redirect } from "expo-router";
 import { Tabs } from "expo-router/tabs";
 import { useMe } from "@/api/queries";
+import { useLocalReminders } from "@/reminders/useLocalReminders";
 import { useTheme } from "@/ui/theme";
 
 type IconName = keyof typeof Ionicons.glyphMap;
@@ -17,6 +18,7 @@ function icon(name: IconName) {
 export default function TabsLayout() {
   const { palette } = useTheme();
   const me = useMe();
+  useLocalReminders();
   // New learners pick a level and topics before their first feed.
   if (me.data && !me.data.profile?.onboarded) return <Redirect href="/onboarding" />;
   return (

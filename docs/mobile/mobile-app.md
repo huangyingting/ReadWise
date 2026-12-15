@@ -73,7 +73,7 @@ pinned once at the root to the version this Expo SDK requires.
 | Assignments | `GET /api/v1/me/assignments`; open the article; mark done or not done with `POST /api/v1/assignments/{id}/completion` (quiz-scored completions are read-only). |
 | Account | `GET /api/v1/me`, streak summary, links to settings and assignments, sign-out, and account deletion (`DELETE /api/v1/account`, after a confirmation). |
 | Reading profile | Level, topics, and daily goal with `PUT /api/v1/me/profile`. |
-| Reminders | `GET`/`PUT /api/v1/push/preferences`: the daily reminder switch and time. Reminders are delivered as browser notifications; app notifications are [not in the app yet](#not-yet-in-the-app). |
+| Reminders | `GET`/`PUT /api/v1/push/preferences`: the daily reminder switch and time. Turning reminders on asks for notification permission; a refusal shows a link to the system settings. The app schedules the reminders itself as local notifications (`apps/mobile/src/reminders/`, `expo-notifications`): one a day for the next week at the preferred hour (19:00 when none is set), none inside quiet hours, and none today once the learner has read today (`GET /api/v1/stats`). The plan is refreshed when the preference changes, after reading, and when the app returns to the foreground on a new day; tapping a reminder opens Today. Browsers with web reminders on still get them from the server. |
 
 ## Not yet in the app
 
@@ -81,7 +81,7 @@ These learner features stay web-only; each needs more than a client screen.
 
 | Feature | What it needs |
 | --- | --- |
-| App notifications | Server support for Expo push tokens: a device-token model, a registration endpoint, and delivery from the reminder job. Reminders reach browsers through Web Push today. |
+| Server-sent app notifications | Expo push tokens (a device-token model, a registration endpoint, delivery from the reminder and assignment jobs) and FCM/APNs credentials. Daily reading reminders already appear on the phone as local notifications. |
 | Pronunciation practice | On-device speech recognition with the Azure speech-token flow. |
 | Offline downloads, share-to-import | Encrypted article storage and native share extensions. The app imports by pasting a link. |
 
@@ -127,7 +127,7 @@ validates every message as untrusted input:
 | --- | --- | --- |
 | Server origin | `EXPO_PUBLIC_API_URL` (inlined at build time) | Defaults to `http://localhost:3000` for local development. `eas.json` sets it per build profile (`development` is an internal APK pointed at an emulator's host, `preview` and `production` use placeholder hosts to replace before building). An Android emulator reaches the host machine at `http://10.0.2.2:3000`. |
 | App identity | `apps/mobile/app.json` | Name `ReadWise`, scheme `readwise`, bundle ID / package `com.readwise.mobile`. |
-| Native modules | `apps/mobile/app.json` plugins | `expo-router`, `expo-secure-store`, `expo-web-browser`, `expo-font`, `expo-status-bar`, `expo-asset`, and `expo-audio` (playback only: no microphone permission, no Android record-audio permission, no background playback service). Add libraries with `npx expo install`. |
+| Native modules | `apps/mobile/app.json` plugins | `expo-router`, `expo-secure-store`, `expo-web-browser`, `expo-font`, `expo-status-bar`, `expo-asset`, `expo-audio` (playback only: no microphone permission, no Android record-audio permission, no background playback service), and `expo-notifications` (local notifications only: `enableRemoteNotifications` is off, so no iOS push entitlement; monochrome Android icon). Add libraries with `npx expo install`. |
 | Cleartext HTTP | `apps/mobile/app.config.ts` | Adds `expo-build-properties` with `android.usesCleartextTraffic` set only when `EXPO_PUBLIC_API_URL` is `http://` (local builds). Preview and production builds use HTTPS and keep cleartext off. |
 
 ## Development and checks

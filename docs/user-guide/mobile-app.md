@@ -48,6 +48,9 @@ of your level? Tap **Not sure?** to take a short placement check.
   **Study**.
 - **Account:** your level, goal, and streak, links to **Reading profile**,
   **Reminders**, and **Assignments**, plus **Sign out** and **Delete account**.
+  Turn on the daily reminder in **Reminders** and allow notifications, and
+  the app reminds you at your chosen time, except on days you have already
+  read.
 
 | Study | Account |
 | --- | --- |
@@ -117,6 +120,4 @@ on the website too, and highlights you made on the website appear in the app.
 ## What is on the website only
 
 Some features are not in the app yet: sharing a highlight with your teacher,
-pronunciation practice, offline
-downloads, and notifications on your phone. Reminders you turn on in the app
-arrive as browser notifications.
+pronunciation practice, and offline downloads.
