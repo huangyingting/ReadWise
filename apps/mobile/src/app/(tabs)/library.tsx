@@ -1,30 +1,22 @@
-import { useEffect, useState, type ReactElement } from "react";
+import { useState, type ReactElement } from "react";
 import { router } from "expo-router";
 import { FlatList, RefreshControl, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useArticleSearch, useBookmarks, useFeed, useInProgress } from "@/api/queries";
-import { useRefreshOnFocus } from "@/lib/use-refresh-on-focus";
+import { queryKeys, useArticleSearch, useBookmarks, useFeed, useInProgress } from "@/api/queries";
+import { useRefreshOnReturn } from "@/api/refresh";
+import { useDebounced } from "@/lib/use-debounced";
 import { useReadingLists, useSeries, useSetEnrollment } from "@/api/collections";
 import { ArticleCard } from "@/ui/ArticleCard";
-import { PagedList } from "@/ui/PagedList";
+import { ListSeparator, PagedList } from "@/ui/PagedList";
 import { AppText, Button, EmptyState, ErrorState, Inline, LoadingState, Stack, TextField, errorMessage } from "@/ui/primitives";
 import { ReadingListRow } from "@/ui/ReadingListRows";
 import { SegmentedControl } from "@/ui/SegmentedControl";
 import { SeriesCard } from "@/ui/SeriesCard";
-import { space, useTheme } from "@/ui/theme";
+import { space } from "@/ui/theme";
 
 export { ErrorBoundary } from "@/ui/RecoveryScreen";
 
 type Section = "forYou" | "reading" | "saved" | "lists" | "series";
-
-function useDebounced(value: string, ms = 350): string {
-  const [debounced, setDebounced] = useState(value);
-  useEffect(() => {
-    const id = setTimeout(() => setDebounced(value), ms);
-    return () => clearTimeout(id);
-  }, [value, ms]);
-  return debounced;
-}
 
 /** A pull-to-refresh list for small, unpaged collections. */
 function CollectionList<T extends { id: string }>({
@@ -58,28 +50,31 @@ function CollectionList<T extends { id: string }>({
       renderItem={({ item }) => renderItem(item)}
       ListHeaderComponent={header}
       ListEmptyComponent={empty}
-      ItemSeparatorComponent={() => <View style={{ height: space[3] }} />}
+      ItemSeparatorComponent={ListSeparator}
       contentContainerStyle={{ padding: space[5], gap: space[4] }}
       refreshControl={<RefreshControl refreshing={query.isRefetching} onRefresh={() => void query.refetch()} />}
     />
   );
 }
 
+const LIBRARY_KEYS = [["feed"], queryKeys.bookmarks, queryKeys.inProgress, queryKeys.lists, queryKeys.series];
+
 export default function LibraryScreen() {
-  const { palette } = useTheme();
   const [section, setSection] = useState<Section>("forYou");
   const [search, setSearch] = useState("");
   const q = useDebounced(search.trim());
 
-  const feed = useFeed(null);
-  const saved = useBookmarks();
+  // Only the section on screen is loaded; the others load when they are opened.
+  const shown: Section | "search" = q ? "search" : section;
+  const feed = useFeed(null, shown === "forYou");
+  const saved = useBookmarks(shown === "saved");
   const results = useArticleSearch(q);
-  const lists = useReadingLists();
-  const series = useSeries();
+  const lists = useReadingLists(shown === "lists");
+  const series = useSeries(shown === "series");
   const enrollment = useSetEnrollment();
-  const reading = useInProgress();
-  // Progress changes while reading; refresh the list whenever the tab is shown again.
-  useRefreshOnFocus(reading.refetch);
+  const reading = useInProgress(shown === "reading");
+  // Coming back from the reader: refresh the section on screen if reading changed it.
+  useRefreshOnReturn(LIBRARY_KEYS);
 
   const header = (
     <Stack gap={4}>
@@ -174,7 +169,7 @@ export default function LibraryScreen() {
   }
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: palette.bg }} edges={["top"]}>
+    <SafeAreaView style={{ flex: 1 }} edges={["top"]}>
       {content}
     </SafeAreaView>
   );

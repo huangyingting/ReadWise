@@ -2,7 +2,8 @@ import { useState } from "react";
 import { Alert } from "react-native";
 import { router } from "expo-router";
 import { useDeleteAccount } from "@/api/account";
-import { useMe, useStats } from "@/api/queries";
+import { queryKeys, useMe, useStats } from "@/api/queries";
+import { useRefreshOnReturn } from "@/api/refresh";
 import { useAuth } from "@/auth/AuthProvider";
 import { API_BASE_URL } from "@/config";
 import { AppText, Badge, Button, Card, ErrorState, Inline, LoadingState, Screen, Stack, errorMessage } from "@/ui/primitives";
@@ -10,10 +11,13 @@ import { count } from "@/lib/count";
 
 export { ErrorBoundary } from "@/ui/RecoveryScreen";
 
+const ACCOUNT_KEYS = [queryKeys.me, queryKeys.stats];
+
 export default function AccountScreen() {
   const { signOut } = useAuth();
   const me = useMe();
   const stats = useStats();
+  useRefreshOnReturn(ACCOUNT_KEYS);
   const deleteAccount = useDeleteAccount();
   const [signingOut, setSigningOut] = useState(false);
 

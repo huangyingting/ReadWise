@@ -3,11 +3,12 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import type { Highlight, SavedWord } from "@readwise/contracts";
 import { useAddHighlightToFlashcards, useDeleteHighlight, useHighlights } from "@/api/collections";
-import { useUnsaveWord, useWords } from "@/api/queries";
+import { queryKeys, useUnsaveWord, useWords } from "@/api/queries";
+import { useRefreshOnReturn } from "@/api/refresh";
 import { PagedList } from "@/ui/PagedList";
 import { AppText, Button, Card, Stack, TextField } from "@/ui/primitives";
 import { SegmentedControl } from "@/ui/SegmentedControl";
-import { useTheme } from "@/ui/theme";
+import { useDebounced } from "@/lib/use-debounced";
 
 export { ErrorBoundary } from "@/ui/RecoveryScreen";
 
@@ -68,14 +69,19 @@ function HighlightRow({
   );
 }
 
+const WORDS_KEYS = [["words"], queryKeys.highlights];
+
 export default function WordsScreen() {
-  const { palette } = useTheme();
   const [collection, setCollection] = useState<Collection>("words");
   const [filter, setFilter] = useState<Filter>("all");
   const [search, setSearch] = useState("");
-  const words = useWords(filter, search.trim());
+  // Searches per pause in typing, and loads only the collection on screen.
+  const q = useDebounced(search.trim());
+  const words = useWords(filter, q, collection === "words");
   const unsave = useUnsaveWord();
-  const highlights = useHighlights();
+  const highlights = useHighlights(collection === "highlights");
+  // Words and highlights saved while reading appear when the tab is next shown.
+  useRefreshOnReturn(WORDS_KEYS);
   const deleteHighlight = useDeleteHighlight();
   const addCard = useAddHighlightToFlashcards();
   const [cards, setCards] = useState<Record<string, CardState>>({});
@@ -119,7 +125,7 @@ export default function WordsScreen() {
 
   if (collection === "highlights") {
     return (
-      <SafeAreaView style={{ flex: 1, backgroundColor: palette.bg }} edges={["top"]}>
+      <SafeAreaView style={{ flex: 1 }} edges={["top"]}>
         <PagedList
           query={highlights}
           header={header}
@@ -146,7 +152,7 @@ export default function WordsScreen() {
   }
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: palette.bg }} edges={["top"]}>
+    <SafeAreaView style={{ flex: 1 }} edges={["top"]}>
       <PagedList
         query={words}
         header={header}

@@ -3,13 +3,13 @@ import { Stack as RouterStack, router, useLocalSearchParams } from "expo-router"
 import { useDeleteList, useReadingList } from "@/api/collections";
 import { ArticleCard } from "@/ui/ArticleCard";
 import { Button, EmptyState, ErrorState, LoadingState, Screen, errorMessage } from "@/ui/primitives";
-import { space, useTheme } from "@/ui/theme";
+import { space } from "@/ui/theme";
+import { ListSeparator } from "@/ui/PagedList";
 
 export { ErrorBoundary } from "@/ui/RecoveryScreen";
 
 export default function ReadingListScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { palette } = useTheme();
   const list = useReadingList(id);
   const remove = useDeleteList();
   const title = list.data?.list.name ?? "List";
@@ -24,13 +24,13 @@ export default function ReadingListScreen() {
     );
   }
   return (
-    <View style={{ flex: 1, backgroundColor: palette.bg }}>
+    <View style={{ flex: 1 }}>
       <RouterStack.Screen options={{ title }} />
       <FlatList
         data={list.data.articles}
         keyExtractor={(article) => article.id}
         renderItem={({ item }) => <ArticleCard article={item} />}
-        ItemSeparatorComponent={() => <View style={{ height: space[3] }} />}
+        ItemSeparatorComponent={ListSeparator}
         contentContainerStyle={{ padding: space[5], gap: space[4] }}
         ListEmptyComponent={<EmptyState title="This list is empty" description="Add articles from the reader's tools." />}
         ListFooterComponent={

@@ -21,6 +21,7 @@ talks to the server only through the typed `/api/v1` contract in
 | `apps/mobile/src/app/` | Expo Router routes. `_layout.tsx` sets up providers, registers every screen, and guards routes with `Stack.Protected` (`redirectTo` sends signed-out users to `sign-in` and signed-in users to the tabs); `(tabs)/` holds Today, Library, Study, Words, and Account (and redirects new accounts to `onboarding.tsx`); `article/[id]/` holds the reader (`index.tsx`) and its tools (`quiz`, `vocabulary`, `listen`, `translation`, `tutor`, `lists`, `report`); `lists/[id].tsx`, `assignments.tsx`, `import.tsx`, `placement.tsx`, and `settings/` are stack screens; `sign-in.tsx` and `auth.tsx` handle sign-in. |
 | `apps/mobile/src/api/client.ts` | Builds the contract client with the device bearer token and sign-out on 401. |
 | `apps/mobile/src/api/queries.ts` | Core hooks (me, Today, stats, feed, search, articles, bookmarks, words, flashcards, import) and every query key; mutations invalidate exactly what they change. |
+| `apps/mobile/src/api/refresh.ts` | When tabs refresh data that other screens changed (see [Battery use](#battery-use)). |
 | `apps/mobile/src/api/reader-tools.ts`, `collections.ts`, `account.ts` | Hooks for the reading tools and reporting a problem; lists, series, highlights, and highlight flashcards; and profile, placement, reminders, assignments, and account deletion. |
 | `apps/mobile/src/auth/` | Token storage (`token-store.ts`), PKCE helpers (`pkce.ts`), the browser hand-off URL and redirect parsing (`browser-sign-in.ts`), framework-free sign-in/out flows (`session.ts`), and `AuthProvider.tsx`. |
 | `apps/mobile/src/reader/` | The reader HTML document builder (interactive reader or static translation), the WebView message parser, the progress throttle, the link guard that keeps navigation out of web views, and reader highlights (`highlights.ts` builds the injected calls; `useReaderHighlights.ts` holds the screen's highlight state). |
@@ -56,8 +57,8 @@ pinned once at the root to the version this Expo SDK requires.
 | --- | --- |
 | Onboarding | Shown until `GET /api/v1/me` reports an onboarded profile: level, topics, and daily goal, saved with `POST /api/v1/me/onboarding`. "Not sure?" opens Placement. |
 | Placement | `GET /api/v1/placement?seedLevel=B1`, then `POST /api/v1/placement` with the correct count; the recommended level pre-fills onboarding. |
-| Today | `GET /api/v1/today` (with the device timezone) and `GET /api/v1/stats`; open assignments from `GET /api/v1/me/assignments`. A 404 (Today disabled on the server) shows a library prompt. Below today's article, **Continue reading** lists up to three other articles in progress (`GET /api/v1/progress/in-progress`). The tab refreshes when it is shown again (`apps/mobile/src/lib/use-refresh-on-focus.ts`). Once the reading step is complete, an optional reflection card lists the learner's highlights in today's article (`GET /api/v1/articles/{id}/highlights`) and saves one sentence as the chosen highlight's note with `POST /api/v1/today/reflection`. |
-| Library | For you (`GET /api/v1/feed`), Reading (articles started but not finished, `GET /api/v1/progress/in-progress`, refreshed when the tab is shown again), Saved (`GET /api/v1/bookmarks`), Lists (`GET /api/v1/lists`), Series (`GET /api/v1/series`, start or leave with `PUT`/`DELETE …/enrollment`), and debounced search (`GET /api/v1/search`). "Import" opens URL import. |
+| Today | `GET /api/v1/today` (with the device timezone) and `GET /api/v1/stats`; open assignments from `GET /api/v1/me/assignments`. A 404 (Today disabled on the server) shows a library prompt. Below today's article, **Continue reading** lists up to three other articles in progress (`GET /api/v1/progress/in-progress`). The tab refreshes what reading or a review changed when it is shown again. Once the reading step is complete, an optional reflection card lists the learner's highlights in today's article (`GET /api/v1/articles/{id}/highlights`) and saves one sentence as the chosen highlight's note with `POST /api/v1/today/reflection`. |
+| Library | For you (`GET /api/v1/feed`), Reading (articles started but not finished, `GET /api/v1/progress/in-progress`), Saved (`GET /api/v1/bookmarks`), Lists (`GET /api/v1/lists`), Series (`GET /api/v1/series`, start or leave with `PUT`/`DELETE …/enrollment`), and debounced search (`GET /api/v1/search`). "Import" opens URL import. |
 | List | `GET /api/v1/lists/{id}` (its articles); non-default lists can be deleted. |
 | Import | `POST /api/v1/imports` with a URL, then opens the new article. |
 | Reader | `GET /api/v1/articles/{id}` (with `?level=` once the learner picks a reading level in the level bar, shown only for leveled articles; an assignment lock shows the teacher's level instead); bookmark toggle (`PUT`/`DELETE …/bookmark`); progress (`PUT …/progress`); tap a word for `POST /api/v1/dictionary` (the word sheet plays the entry's `audioUrl` pronunciation with `expo-audio` when there is one) and save with `POST /api/v1/words`. Highlights: the learner's highlights at the shown level come from `GET /api/v1/articles/{id}/highlights?level=` and are painted into the web view; selecting text shows a **Highlight** bar that creates one (`POST /api/v1/articles/{id}/highlights`, yellow) and opens the highlight sheet, where the colour and note change with `PATCH /api/v1/highlights/{id}` (sending `baseUpdatedAt` so concurrent note edits merge), the highlight becomes a flashcard with `POST /api/v1/highlights/{id}/review-card`, or it is deleted with `DELETE /api/v1/highlights/{id}`. Tapping a highlight reopens its sheet. Scrolling to the end of the article (not the page's load-time report) opens a dismissible end-of-article panel: a difficulty rating (`PUT /api/v1/articles/{id}/difficulty-vote`, which also completes Today's comprehension step), **Check understanding** (the quiz), and **Next:** the first unfinished article from the learner's feed. The text-size button (Small, Default, Large, Largest) scales the article from the phone's system font size (`apps/mobile/src/reader/text-size.ts`); the choice is kept on the device, applies in place without reloading, and also sizes the translation view. The tools button opens the reading tools below. |
@@ -74,6 +75,33 @@ pinned once at the root to the version this Expo SDK requires.
 | Account | `GET /api/v1/me`, streak summary, links to settings and assignments, sign-out, and account deletion (`DELETE /api/v1/account`, after a confirmation). |
 | Reading profile | Level, topics, and daily goal with `PUT /api/v1/me/profile`. |
 | Reminders | `GET`/`PUT /api/v1/push/preferences`: the daily reminder switch and time. Turning reminders on asks for notification permission; a refusal shows a link to the system settings. The app schedules the reminders itself as local notifications (`apps/mobile/src/reminders/`, `expo-notifications`): one a day for the next week at the preferred hour (19:00 when none is set), none inside quiet hours, and none today once the learner has read today (`GET /api/v1/stats`). The plan is refreshed when the preference changes, after reading, and when the app returns to the foreground on a new day; tapping a reminder opens Today. Browsers with web reminders on still get them from the server. |
+
+### Battery use
+
+The app is built to stay idle when the learner is not doing anything and to
+draw each frame once:
+
+- Fetched data stays fresh for five minutes (article text for thirty), so tab
+  switches and returning to the foreground reuse it; pull to refresh always
+  refetches.
+- Each tab loads only the section on screen (Library's sections, Words' words
+  or highlights) and searches once typing pauses.
+- Mutations update the cache in place where they can (a bookmark, an
+  article's progress) and otherwise invalidate what they change.
+- Reading saves progress every few seconds and a review grades card after
+  card, so those only record that learning changed
+  (`apps/mobile/src/api/refresh.ts`). Each tab, when it is shown again,
+  refetches what was fetched before that change plus whatever is stale; data
+  off screen refetches when it is next used. Locking the phone mid-article or
+  finishing a review costs no requests until a tab that shows the result is
+  opened. The first article finished each day refreshes the stats at once,
+  because they decide whether today's reading reminder still fires.
+- The reader reports progress only when the learner reaches further into the
+  article, and narration updates its position once a second.
+- The root stack paints the screen background once; tab scenes and screens
+  stay transparent over it, and the tab bar uses a border instead of an
+  elevation shadow. Article cards are memoised so typing in a search field does
+  not re-render the list.
 
 ## Errors and recovery
 
@@ -221,6 +249,8 @@ default.
 | `browser-sign-in.test.ts` | Authorize URL, redirect parsing, state mismatch, denial, malformed input. |
 | `session.test.ts` | Password and browser sign-in against the real contract client with a fake server; cancellation and forged-state handling; sign-out revokes with the bearer token and always clears it. |
 | `reader.test.ts` | Message validation, document escaping and CSP nonce, static (script-free) documents, progress throttling and flush. |
+| `reader-script.test.ts` | The injected reader script in a DOM: selection anchors, painting highlights, resizing text, and progress posted only for new furthest positions, one per burst of scrolling. |
+| `refresh-on-return.test.ts` | Returning to a tab costs no network unless learning changed or data is stale, refetches only on-screen data, and refreshes once per change. |
 | `study-session.test.ts` | Review state transitions and the saved-definition format. |
 | `sign-in-screen.test.tsx` | Sign-in form enablement, error display, silent browser cancellation. |
 | `root-layout.test.tsx` | The real root layout under `renderRouter`: a signed-out launch lands on sign-in, a signed-in user is sent home, and a screen that throws shows the recovery screen until **Try again**. |

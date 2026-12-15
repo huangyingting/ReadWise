@@ -3,7 +3,8 @@ import { Stack as RouterStack, router } from "expo-router";
 import type { StudentAssignment } from "@readwise/contracts";
 import { useMarkAssignment, useMyAssignments } from "@/api/account";
 import { AppText, Badge, Button, Card, EmptyState, ErrorState, Inline, LoadingState, errorMessage } from "@/ui/primitives";
-import { space, useTheme } from "@/ui/theme";
+import { space } from "@/ui/theme";
+import { ListSeparator } from "@/ui/PagedList";
 
 export { ErrorBoundary } from "@/ui/RecoveryScreen";
 
@@ -70,22 +71,21 @@ function AssignmentCard({
 }
 
 export default function AssignmentsScreen() {
-  const { palette } = useTheme();
   const assignments = useMyAssignments();
   const mark = useMarkAssignment();
   const header = <RouterStack.Screen options={{ title: "Assignments" }} />;
 
-  if (assignments.isPending) return <View style={{ flex: 1, backgroundColor: palette.bg }}>{header}<LoadingState /></View>;
+  if (assignments.isPending) return <View style={{ flex: 1 }}>{header}<LoadingState /></View>;
   if (assignments.isError) {
     return (
-      <View style={{ flex: 1, backgroundColor: palette.bg }}>
+      <View style={{ flex: 1 }}>
         {header}
         <ErrorState message={errorMessage(assignments.error, "Could not load your assignments.")} onRetry={() => void assignments.refetch()} />
       </View>
     );
   }
   return (
-    <View style={{ flex: 1, backgroundColor: palette.bg }}>
+    <View style={{ flex: 1 }}>
       {header}
       <FlatList
         data={assignments.data.assignments}
@@ -97,7 +97,7 @@ export default function AssignmentsScreen() {
             onMark={(status) => mark.mutate({ id: item.assignmentId, status })}
           />
         )}
-        ItemSeparatorComponent={() => <View style={{ height: space[3] }} />}
+        ItemSeparatorComponent={ListSeparator}
         contentContainerStyle={{ padding: space[5], gap: space[4] }}
         ListHeaderComponent={mark.isError ? <AppText tone="danger">{errorMessage(mark.error, "Could not update the assignment.")}</AppText> : undefined}
         ListEmptyComponent={<EmptyState title="No assignments" description="Readings your teachers assign will appear here." />}

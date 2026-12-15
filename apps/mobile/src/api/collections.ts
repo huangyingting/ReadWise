@@ -6,9 +6,9 @@ import type { HighlightColor } from "@/ui/theme";
 import { useApi } from "@/auth/AuthProvider";
 import { queryKeys } from "./queries";
 
-export function useReadingLists() {
+export function useReadingLists(enabled = true) {
   const api = useApi();
-  return useQuery({ queryKey: queryKeys.lists, queryFn: () => api.call(endpoints.listReadingLists, {}) });
+  return useQuery({ enabled, queryKey: queryKeys.lists, queryFn: () => api.call(endpoints.listReadingLists, {}) });
 }
 
 export function useReadingList(id: string) {
@@ -61,9 +61,9 @@ export function useToggleListItem(articleId: string) {
   });
 }
 
-export function useSeries() {
+export function useSeries(enabled = true) {
   const api = useApi();
-  return useQuery({ queryKey: queryKeys.series, queryFn: () => api.call(endpoints.listSeries, {}) });
+  return useQuery({ enabled, queryKey: queryKeys.series, queryFn: () => api.call(endpoints.listSeries, {}) });
 }
 
 export function useSetEnrollment() {
@@ -78,9 +78,10 @@ export function useSetEnrollment() {
   });
 }
 
-export function useHighlights() {
+export function useHighlights(enabled = true) {
   const api = useApi();
   return useInfiniteQuery({
+    enabled,
     queryKey: queryKeys.highlights,
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam }) => api.call(endpoints.listHighlights, { query: { cursor: pageParam } }),

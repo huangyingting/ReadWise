@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { FLASHCARD_GRADES, type FlashcardGrade } from "@readwise/contracts";
-import { useFlashcards, useGradeFlashcard } from "@/api/queries";
+import { queryKeys, useFlashcards, useGradeFlashcard } from "@/api/queries";
+import { useRefreshOnReturn } from "@/api/refresh";
 import { currentCard, grade, isFinished, reveal, startReview, type ReviewState } from "@/study/session";
 import { AppText, Button, Card, EmptyState, ErrorState, Inline, LoadingState, Screen, Stack, errorMessage } from "@/ui/primitives";
 import { count } from "@/lib/count";
@@ -9,8 +10,12 @@ export { ErrorBoundary } from "@/ui/RecoveryScreen";
 
 const GRADE_LABELS: Record<FlashcardGrade, string> = { again: "Again", hard: "Hard", good: "Good", easy: "Easy" };
 
+const STUDY_KEYS = [queryKeys.flashcards];
+
 export default function StudyScreen() {
   const deck = useFlashcards();
+  // Words saved while reading join the deck when the tab is next shown.
+  useRefreshOnReturn(STUDY_KEYS);
   const gradeCard = useGradeFlashcard();
   const [review, setReview] = useState<ReviewState | null>(null);
 

@@ -100,7 +100,6 @@ export function Screen({
   scroll?: boolean;
   edges?: ("top" | "bottom")[];
 }) {
-  const { palette } = useTheme();
   const content = scroll ? (
     <ScrollView contentContainerStyle={styles.screenContent} keyboardShouldPersistTaps="handled">
       {children}
@@ -108,8 +107,9 @@ export function Screen({
   ) : (
     <View style={[styles.screenContent, { flex: 1 }]}>{children}</View>
   );
+  // No background: the root stack paints it, and every extra full-screen fill is drawn again each frame.
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: palette.bg }} edges={edges}>
+    <SafeAreaView style={{ flex: 1 }} edges={edges}>
       <KeyboardAware>{content}</KeyboardAware>
     </SafeAreaView>
   );

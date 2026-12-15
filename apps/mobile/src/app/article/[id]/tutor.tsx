@@ -24,7 +24,7 @@ export default function TutorScreen() {
 
   return (
     <KeyboardAware>
-      <View style={{ flex: 1, backgroundColor: palette.bg }}>
+      <View style={{ flex: 1 }}>
         <RouterStack.Screen options={{ title: "Tutor" }} />
         {conversation.isPending ? (
           <LoadingState label="Loading conversation" />

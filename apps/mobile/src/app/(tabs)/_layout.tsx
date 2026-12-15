@@ -25,9 +25,12 @@ export default function TabsLayout() {
     <Tabs
       screenOptions={{
         headerShown: false,
+        // The root stack already paints the background under every screen.
+        sceneStyle: { backgroundColor: "transparent" },
         tabBarActiveTintColor: palette.primaryText,
         tabBarInactiveTintColor: palette.textSubtle,
-        tabBarStyle: { backgroundColor: palette.surface, borderTopColor: palette.border },
+        // A border, not the default elevation shadow, which is redrawn with every frame.
+        tabBarStyle: { backgroundColor: palette.surface, borderTopColor: palette.border, elevation: 0 },
       }}
     >
       <Tabs.Screen name="index" options={{ title: "Today", tabBarIcon: icon("sunny-outline") }} />

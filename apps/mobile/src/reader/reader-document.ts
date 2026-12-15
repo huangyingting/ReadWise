@@ -60,9 +60,14 @@ const READER_SCRIPT = `
     document.body.style.fontSize = px + "px";
     window.scrollTo(0, maxScroll() * ratio);
   };
+  // Only forward progress matters to the app (saving and the end-of-article
+  // panel ignore going back), so the page posts a new furthest position only:
+  // re-reading or scrolling back up sends nothing across the bridge.
+  var furthest = -1;
   window.addEventListener("load", function () {
     if (initial > 0 && initial < 100) window.scrollTo(0, (maxScroll() * initial) / 100);
-    post({ type: "progress", percent: percent(), initial: true });
+    furthest = percent();
+    post({ type: "progress", percent: furthest, initial: true });
   });
   var queued = false;
   window.addEventListener("scroll", function () {
@@ -70,7 +75,10 @@ const READER_SCRIPT = `
     queued = true;
     setTimeout(function () {
       queued = false;
-      post({ type: "progress", percent: percent() });
+      var current = percent();
+      if (current <= furthest) return;
+      furthest = current;
+      post({ type: "progress", percent: current });
     }, 250);
   }, { passive: true });
 

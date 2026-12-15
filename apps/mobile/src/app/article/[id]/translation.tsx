@@ -16,7 +16,7 @@ export { ErrorBoundary } from "@/ui/RecoveryScreen";
 
 export default function TranslationScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { palette, reader } = useTheme();
+  const { reader } = useTheme();
   const [lang, setLang] = useState<string | null>(null);
   const article = useArticle(id);
   const translation = useTranslation(id, lang);
@@ -39,7 +39,7 @@ export default function TranslationScreen() {
   }, [translation.data, article.data, reader, nonce, initialFontPx]);
 
   return (
-    <View style={{ flex: 1, backgroundColor: palette.bg }}>
+    <View style={{ flex: 1 }}>
       <RouterStack.Screen options={{ title: "Translate" }} />
       <Stack gap={2} style={{ padding: space[4] }}>
         <AppText variant="label" muted>

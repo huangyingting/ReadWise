@@ -1,17 +1,15 @@
-import { useCallback } from "react";
 import { RefreshControl, ScrollView } from "react-native";
-import { useQueryClient } from "@tanstack/react-query";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import type { Today } from "@readwise/contracts";
 import { useMyAssignments } from "@/api/account";
 import { queryKeys, useInProgress, useStats, useToday } from "@/api/queries";
+import { useRefreshOnReturn } from "@/api/refresh";
 import { ArticleCard } from "@/ui/ArticleCard";
 import { AppText, Badge, Button, Card, EmptyState, ErrorState, Inline, KeyboardAware, LoadingState, Stack, errorMessage } from "@/ui/primitives";
-import { space, useTheme } from "@/ui/theme";
+import { space } from "@/ui/theme";
 import { TodayReflection } from "@/ui/TodayReflection";
 import { count } from "@/lib/count";
-import { useRefreshOnFocus } from "@/lib/use-refresh-on-focus";
 
 export { ErrorBoundary } from "@/ui/RecoveryScreen";
 
@@ -104,25 +102,17 @@ function AssignmentsCard() {
   );
 }
 
+const TODAY_KEYS = [queryKeys.today, queryKeys.stats, queryKeys.inProgress, queryKeys.assignments];
+
 export default function TodayScreen() {
-  const { palette } = useTheme();
-  const queryClient = useQueryClient();
   const today = useToday();
   const stats = useStats();
   const refreshing = today.isRefetching || stats.isRefetching;
-  const refetchToday = today.refetch;
-  const refetchStats = stats.refetch;
-  // Coming back from the reader: refresh the plan, streak, and in-progress list.
-  useRefreshOnFocus(
-    useCallback(() => {
-      void refetchToday();
-      void refetchStats();
-      void queryClient.invalidateQueries({ queryKey: queryKeys.inProgress });
-    }, [refetchToday, refetchStats, queryClient]),
-  );
+  // Coming back from the reader or a review: refresh what learning changed.
+  useRefreshOnReturn(TODAY_KEYS);
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: palette.bg }} edges={["top"]}>
+    <SafeAreaView style={{ flex: 1 }} edges={["top"]}>
       <KeyboardAware>
         <ScrollView
           keyboardShouldPersistTaps="handled"

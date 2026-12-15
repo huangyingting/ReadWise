@@ -2,10 +2,18 @@
  * React Query hooks over the `/api/v1` contract. Query keys are centralised
  * here so mutations can invalidate exactly what they change.
  */
-import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { endpoints, type ArticleSummary, type FlashcardGrade, type Level, type ReadingLevelKey } from "@readwise/contracts";
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient, } from "@tanstack/react-query";
+import {
+  endpoints,
+  type ArticleSummary,
+  type EndpointOutput,
+  type FlashcardGrade,
+  type Level,
+  type ReadingLevelKey,
+} from "@readwise/contracts";
 import { useApi } from "@/auth/AuthProvider";
 import { deviceTimezone, localDate } from "@/lib/local-date";
+import { markLearningChanged } from "./refresh";
 
 export const queryKeys = {
   me: ["me"] as const,
@@ -39,6 +47,19 @@ export const queryKeys = {
 };
 
 const nextPage = (page: { nextCursor: string | null }) => page.nextCursor ?? undefined;
+
+/**
+ * How long fetched data counts as fresh (the query client default). Mutations
+ * invalidate or update exactly what they change, so data the learner changes is
+ * never stale for this long; it bounds how late server-side changes (a new
+ * assignment, new feed articles) appear without a pull to refresh.
+ */
+export const DEFAULT_STALE_MS = 5 * 60_000;
+/** Article text rarely changes once published; its progress is kept current locally. */
+export const ARTICLE_STALE_MS = 30 * 60_000;
+
+type ArticleText = EndpointOutput<typeof endpoints.getArticle>;
+type Stats = EndpointOutput<typeof endpoints.getStats>;
 
 export function useMe() {
   const api = useApi();
@@ -98,9 +119,10 @@ export function useImportArticle() {
   });
 }
 
-export function useBookmarks() {
+export function useBookmarks(enabled = true) {
   const api = useApi();
   return useInfiniteQuery({
+    enabled,
     queryKey: queryKeys.bookmarks,
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam }) => api.call(endpoints.listBookmarks, { query: { cursor: pageParam } }),
@@ -110,11 +132,11 @@ export function useBookmarks() {
 
 /**
  * Articles the learner started but has not finished, most recent first.
- * Screens refetch it when they gain focus instead of after every progress save.
+ * Progress saves mark it stale; screens refetch it when they regain focus.
  */
-export function useInProgress() {
+export function useInProgress(enabled = true) {
   const api = useApi();
-  return useQuery({ queryKey: queryKeys.inProgress, queryFn: () => api.call(endpoints.listInProgress, { query: {} }) });
+  return useQuery({ enabled, queryKey: queryKeys.inProgress, queryFn: () => api.call(endpoints.listInProgress, { query: {} }) });
 }
 
 /** The article at a reading level; null asks for the caller's default (an assignment's level, else the original). */
@@ -125,12 +147,16 @@ export function useArticle(id: string, level: ReadingLevelKey | null = null) {
     queryFn: () => api.call(endpoints.getArticle, { params: { id }, query: level ? { level } : {} }),
     // Switching levels keeps the current text on screen until the new level arrives.
     placeholderData: keepPreviousData,
+    // The full HTML is the largest download in the app: reopening an article or
+    // returning to the app reuses it. Saves keep its progress and bookmark current.
+    staleTime: ARTICLE_STALE_MS,
   });
 }
 
-export function useWords(filter: "all" | "due" | "new", q: string) {
+export function useWords(filter: "all" | "due" | "new", q: string, enabled = true) {
   const api = useApi();
   return useInfiniteQuery({
+    enabled,
     queryKey: queryKeys.words(filter, q),
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam }) =>
@@ -154,8 +180,15 @@ export function useSaveProgress(articleId: string) {
         body: { percent, timezone: deviceTimezone(), localDate: localDate() },
       }),
     onSuccess: (progress) => {
-      if (progress.completed) {
-        void queryClient.invalidateQueries({ queryKey: queryKeys.today });
+      // Keep the cached text's position current, so reopening the article starts where the learner left off.
+      queryClient.setQueriesData<ArticleText>({ queryKey: [...queryKeys.article(articleId), "text"] }, (article) =>
+        article ? { ...article, progress } : article,
+      );
+      // Today, the library, and the streak refresh when they are next shown
+      // (see ./refresh.ts), not on every save while the learner keeps reading.
+      markLearningChanged();
+      // Except the first article finished today: it cancels today's reading reminder now.
+      if (progress.completed && queryClient.getQueryData<Stats>(queryKeys.stats)?.todayProgress === 0) {
         void queryClient.invalidateQueries({ queryKey: queryKeys.stats });
       }
     },
@@ -170,8 +203,11 @@ export function useSetBookmark(articleId: string) {
       bookmarked
         ? api.call(endpoints.bookmarkArticle, { params: { id: articleId } })
         : api.call(endpoints.unbookmarkArticle, { params: { id: articleId } }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.article(articleId) });
+    onSuccess: (_result, bookmarked) => {
+      // Only the flag changed: update the cached text instead of downloading it again.
+      queryClient.setQueriesData<ArticleText>({ queryKey: [...queryKeys.article(articleId), "text"] }, (article) =>
+        article ? { ...article, bookmarked } : article,
+      );
       void queryClient.invalidateQueries({ queryKey: queryKeys.bookmarks });
     },
   });
@@ -189,8 +225,9 @@ export function useSaveWord() {
     mutationFn: (input: { word: string; explanation?: string; example?: string; contextSentence?: string; articleId?: string }) =>
       api.call(endpoints.saveWord, { body: input }),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ["words"] });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.flashcards });
+      // Saved from the reader: the word list and flashcards refresh when their tabs are shown.
+      void queryClient.invalidateQueries({ queryKey: ["words"], refetchType: "none" });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.flashcards, refetchType: "none" });
     },
   });
 }
@@ -209,13 +246,10 @@ export function useUnsaveWord() {
 
 export function useGradeFlashcard() {
   const api = useApi();
-  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ id, grade }: { id: string; grade: FlashcardGrade }) =>
       api.call(endpoints.gradeFlashcard, { params: { id }, body: { grade } }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.stats });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.today });
-    },
+    // Today's review step and the streak refresh when they are next shown, not after every card.
+    onSuccess: () => markLearningChanged(),
   });
 }

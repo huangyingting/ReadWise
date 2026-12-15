@@ -21,7 +21,10 @@ const pagedQuery = (items: unknown[]) => ({
   fetchNextPage: jest.fn(),
 });
 
+jest.mock("@/api/refresh", () => ({ useRefreshOnReturn: jest.fn() }));
+
 jest.mock("@/api/queries", () => ({
+  queryKeys: { highlights: ["highlights"] },
   useWords: () => pagedQuery([]),
   useUnsaveWord: () => ({ mutate: jest.fn(), isPending: false, isError: false }),
 }));

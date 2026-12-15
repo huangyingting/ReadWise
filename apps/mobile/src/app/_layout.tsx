@@ -5,6 +5,7 @@ import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { QueryClient, QueryClientProvider, focusManager } from "@tanstack/react-query";
 import { ApiError } from "@readwise/contracts";
+import { DEFAULT_STALE_MS } from "@/api/queries";
 import { AuthProvider, useAuth } from "@/auth/AuthProvider";
 import { installGlobalErrorHandler, installRejectionTracker } from "@/lib/error-reporting";
 import { LoadingState } from "@/ui/primitives";
@@ -71,10 +72,10 @@ function RootNavigator() {
 export default function RootLayout() {
   const { palette } = useTheme();
   const [queryClient] = useState(
-    () => new QueryClient({ defaultOptions: { queries: { retry: shouldRetry, staleTime: 30_000 } } }),
+    () => new QueryClient({ defaultOptions: { queries: { retry: shouldRetry, staleTime: DEFAULT_STALE_MS } } }),
   );
   // Returning to the app counts as focus, so stale data (for example yesterday's
-  // Today plan after tapping a reminder) refetches.
+  // Today plan after tapping a reminder) refetches; fresh data is reused.
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (state) => focusManager.setFocused(state === "active"));
     return () => subscription.remove();

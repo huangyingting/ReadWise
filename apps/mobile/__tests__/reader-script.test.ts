@@ -155,3 +155,46 @@ test("resizes the text in place", () => {
   win.__rwSetFontSize(24);
   expect(document.body.style.fontSize).toBe("24px");
 });
+
+describe("scroll progress", () => {
+  /** Lays the page out as 1000px of viewport over a 3000px document and scrolls to `y`. */
+  function scrollTo(y: number) {
+    Object.defineProperty(win, "scrollY", { configurable: true, value: y });
+    win.dispatchEvent(new win.Event("scroll"));
+    const due = [...timers.values()];
+    timers.clear();
+    for (const callback of due) callback();
+  }
+  const progress = () => posted.map((raw) => parseReaderMessage(raw)).filter((message) => message?.type === "progress");
+
+  beforeEach(() => {
+    Object.defineProperty(document.documentElement, "scrollHeight", { configurable: true, value: 3000 });
+    Object.defineProperty(win, "innerHeight", { configurable: true, value: 1000 });
+  });
+
+  it("posts only new furthest positions, so scrolling back up sends nothing to the app", () => {
+    win.dispatchEvent(new win.Event("load"));
+    scrollTo(500);
+    scrollTo(500);
+    scrollTo(200);
+    scrollTo(400);
+    scrollTo(1000);
+    scrollTo(2000);
+    scrollTo(0);
+    expect(progress()).toEqual([
+      { type: "progress", percent: 0, initial: true },
+      { type: "progress", percent: 25, initial: false },
+      { type: "progress", percent: 50, initial: false },
+      { type: "progress", percent: 100, initial: false },
+    ]);
+  });
+
+  it("coalesces a burst of scroll events into one post", () => {
+    win.dispatchEvent(new win.Event("load"));
+    Object.defineProperty(win, "scrollY", { configurable: true, value: 600 });
+    for (let i = 0; i < 20; i++) win.dispatchEvent(new win.Event("scroll"));
+    expect(timers.size).toBe(1);
+    scrollTo(600);
+    expect(progress()).toHaveLength(2);
+  });
+});

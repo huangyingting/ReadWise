@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { View } from "react-native";
 import { router } from "expo-router";
 import type { ArticleSummary } from "@readwise/contracts";
@@ -8,7 +9,8 @@ function meta(article: ArticleSummary): string {
   return [article.source, article.readingMinutes ? `${article.readingMinutes} min` : null].filter(Boolean).join(" · ");
 }
 
-export function ArticleCard({ article }: { article: ArticleSummary }) {
+/** Memoised: lists re-render on every keystroke in their search field, and the article objects are stable. */
+export const ArticleCard = memo(function ArticleCard({ article }: { article: ArticleSummary }) {
   const progress = article.progress;
   return (
     <Card
@@ -37,4 +39,4 @@ export function ArticleCard({ article }: { article: ArticleSummary }) {
       ) : null}
     </Card>
   );
-}
+});

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import { Stack as RouterStack, useLocalSearchParams } from "expo-router";
 import { useAudioPlayer, useAudioPlayerStatus } from "expo-audio";
 import { useNarration } from "@/api/reader-tools";
@@ -9,6 +9,16 @@ import { AppText, Button, Card, EmptyState, ErrorState, Inline, LoadingState, Sc
 export { ErrorBoundary } from "@/ui/RecoveryScreen";
 
 const RATES = [0.75, 1, 1.25] as const;
+/** The clock shows whole seconds, so one status update a second is enough (the default is two). */
+const STATUS_UPDATE_MS = 1_000;
+
+/**
+ * The narration text, which can be a whole article. Memoised so the player's
+ * once-a-second status updates do not re-render and re-layout it.
+ */
+const NarrationText = memo(function NarrationText({ text }: { text: string }) {
+  return <AppText>{text}</AppText>;
+});
 
 function clock(seconds: number): string {
   const whole = Math.max(0, Math.floor(seconds));
@@ -29,7 +39,7 @@ function useDeviceToken(): string | null | undefined {
 }
 
 function Player({ uri, token, text }: { uri: string; token: string; text: string }) {
-  const player = useAudioPlayer({ uri, headers: { Authorization: `Bearer ${token}` } });
+  const player = useAudioPlayer({ uri, headers: { Authorization: `Bearer ${token}` } }, { updateInterval: STATUS_UPDATE_MS });
   const status = useAudioPlayerStatus(player);
   const [rate, setRate] = useState<(typeof RATES)[number]>(1);
 
@@ -68,7 +78,7 @@ function Player({ uri, token, text }: { uri: string; token: string; text: string
           ))}
         </Inline>
       </Card>
-      <AppText>{text}</AppText>
+      <NarrationText text={text} />
     </Stack>
   );
 }

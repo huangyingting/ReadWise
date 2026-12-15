@@ -38,12 +38,19 @@ export class AndroidDevice {
   /**
    * Waits until an element whose text or description matches `label` is on
    * screen. A freshly booted, busy emulator can raise a "… isn't responding"
-   * dialog over the app; it is dismissed with Wait.
+   * dialog over the app; it is dismissed with Wait. A dump that fails (the UI
+   * never went idle, as while a web view starts) counts as not found yet.
    */
   async find(label: string | RegExp, timeoutMs = 60_000): Promise<UiNode> {
     const matches = (value: string) => (typeof label === "string" ? value === label : label.test(value));
     for (const deadline = Date.now() + timeoutMs; ; await sleep(1_000)) {
-      const nodes = this.nodes();
+      let nodes: UiNode[] = [];
+      try {
+        nodes = this.nodes();
+      } catch (error) {
+        if (Date.now() > deadline) throw error;
+        continue;
+      }
       const node = nodes.find((candidate) => matches(candidate.text) || matches(candidate.desc));
       if (node) return node;
       const wait = nodes.some((candidate) => candidate.text.endsWith("isn't responding")) && nodes.find((candidate) => candidate.text === "Wait");

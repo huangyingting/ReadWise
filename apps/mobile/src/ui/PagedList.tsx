@@ -6,6 +6,15 @@ import { space } from "./theme";
 
 type Page<T> = { items: T[] };
 
+/**
+ * The gap between list rows. A module-level component, so lists keep one
+ * separator type across renders instead of remounting every separator.
+ */
+export function ListSeparator() {
+  return <View style={separatorStyle} />;
+}
+const separatorStyle = { height: space[3] };
+
 /** A FlatList over a cursor-paged infinite query with loading, empty, and error states. */
 export function PagedList<T extends { id: string }>({
   query,
@@ -39,7 +48,7 @@ export function PagedList<T extends { id: string }>({
       ListHeaderComponent={header}
       ListEmptyComponent={empty}
       ListFooterComponent={query.isFetchingNextPage ? <LoadingState label="Loading more" /> : undefined}
-      ItemSeparatorComponent={() => <View style={{ height: space[3] }} />}
+      ItemSeparatorComponent={ListSeparator}
       contentContainerStyle={{ padding: space[5], gap: space[4] }}
       onEndReachedThreshold={0.5}
       onEndReached={() => {
