@@ -1038,11 +1038,17 @@ async function assertRouteBehavior(page: Page, profile: RouteProfile): Promise<v
       await page.getByRole("link", { name: /Get Started/i }).first().click();
       await expect(page).toHaveURL(/\/signin/);
       break;
-    case "signin-anon":
-      await page.getByRole("link", { name: "Back to home" }).click();
-      // The landing page may be compiled on first visit under `next dev`.
-      await expect(page).toHaveURL(/\/$/, { timeout: UI_AUDIT_ASYNC_CONTENT_TIMEOUT_MS });
+    case "signin-anon": {
+      // Under `next dev` a click that lands while the page is still hydrating
+      // is swallowed by the router-driven link, and the landing page may be
+      // compiled on first visit; click again until the navigation happens.
+      const home = page.getByRole("link", { name: "Back to home" });
+      await expect(async () => {
+        if (!/\/$/.test(page.url())) await home.click({ timeout: 5_000 });
+        await expect(page).toHaveURL(/\/$/, { timeout: 5_000 });
+      }).toPass({ timeout: UI_AUDIT_ASYNC_CONTENT_TIMEOUT_MS });
       break;
+    }
     case "signin-error-anon":
       await expect(
         page.getByRole("alert").filter({ hasText: /problem|wrong|unable|try/i }).first(),
