@@ -109,15 +109,22 @@ test("a loop that stops polling goes stale after its interval plus two minutes",
   assert.equal(await heartbeat.beat(), true, "it recovers once the loop polls again");
 });
 
-test("a long job is progress until it outlives its lock lease", async () => {
-  const { createWorkerHeartbeat } = await import("@/lib/worker/heartbeat");
+test("a long job is progress up to the job ceiling, even past its lock lease", async () => {
+  const { createWorkerHeartbeat, MAX_JOB_MS } = await import("@/lib/worker/heartbeat");
   const time = clock();
   const heartbeat = createWorkerHeartbeat({ workerId: "w3", pollIntervalMs: 5_000, lockTtlMs: 600_000, file: null, now: time.now });
   heartbeat.activity.jobStarted();
-  time.advance(600_000);
+  time.advance(600_001);
+  assert.equal(heartbeat.isProgressing(), true, "the lease renews while a long job runs");
+  time.advance(MAX_JOB_MS - 600_001);
   assert.equal(heartbeat.isProgressing(), true);
   time.advance(1);
   assert.equal(heartbeat.isProgressing(), false);
+
+  const longLease = createWorkerHeartbeat({ workerId: "w3b", pollIntervalMs: 5_000, lockTtlMs: 2 * MAX_JOB_MS, file: null, now: time.now });
+  longLease.activity.jobStarted();
+  time.advance(MAX_JOB_MS + 1);
+  assert.equal(longLease.isProgressing(), true, "a lease longer than the ceiling wins");
 });
 
 test("database failures are logged, the file still says the process works", async () => {

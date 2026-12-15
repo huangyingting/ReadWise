@@ -177,6 +177,11 @@ export async function recordAiInvocation(
   input: AiInvocationInput,
   client: LedgerClient = prisma,
 ): Promise<void> {
+  // The request's time spent waiting on AI, so `request.slow` can tell a slow
+  // server from a slow provider (#1343). Kept even when the ledger is off.
+  const context = getRequestContext();
+  const latencyMs = normInt(input.latencyMs);
+  if (context && latencyMs) context.aiMs = (context.aiMs ?? 0) + latencyMs;
   if (!aiLedgerEnabled()) return;
   try {
     await client.aiInvocation.create({

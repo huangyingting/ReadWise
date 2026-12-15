@@ -340,11 +340,13 @@ test("POST /api/v1/client-errors groups app errors by kind and keeps only a bare
   await POST(jsonPost("http://test/api/v1/client-errors", { message: "TypeError", source: "app.render", stack: "at X (index.android.bundle:1:2)" }));
   await POST(jsonPost("http://test/api/v1/client-errors", { message: "Error", source: "app.fatal" }));
   await POST(jsonPost("http://test/api/v1/client-errors", { message: "TypeError: read 'secret words'", source: "app.uncaught" }));
+  await POST(jsonPost("http://test/api/v1/client-errors", { message: "MadeUpFloodError", source: "app.uncaught" }));
   assert.deepEqual(
     capturedErrors.map((captured) => [captured.name, captured.ctx?.machineReason, captured.ctx?.severity]),
     [
       ["TypeError", "app_render_error", "error"],
       ["Error", "app_fatal_error", "fatal"],
+      ["ClientError", "app_uncaught_error", "error"],
       ["ClientError", "app_uncaught_error", "error"],
     ],
   );

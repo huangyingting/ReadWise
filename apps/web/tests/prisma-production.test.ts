@@ -9,7 +9,7 @@ afterEach(() => {
   restorePrismaEnvironment();
 });
 
-test("prisma omits postgres schema options and global caching in production", async () => {
+test("prisma omits postgres schema options and caches one client per process in production", async () => {
   const databaseUrl = "postgresql://localhost:5432/readwise";
   const result = await importPrismaModule({
     databaseUrl,
@@ -18,7 +18,9 @@ test("prisma omits postgres schema options and global caching in production", as
   });
 
   assert.deepEqual(result.pgAdapters, [{ connection: databaseUrl, options: undefined }]);
-  assert.equal((globalThis as { prisma?: unknown }).prisma, undefined);
+  // Cached even in production: Next gives instrumentation.ts and route handlers
+  // separate module copies, which must share one connection pool.
+  assert.equal((globalThis as { prisma?: unknown }).prisma, result.prisma);
 });
 
 test("prisma rejects production database/schema mismatches before connecting", () => {

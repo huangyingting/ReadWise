@@ -61,10 +61,15 @@ function createPrismaClient(): PrismaClient {
   });
 }
 
+/**
+ * One client (and one connection pool) per process. It is cached on
+ * `globalThis` in every environment, not just in development: Next.js gives
+ * `instrumentation.ts` (which starts the durable error store) and route
+ * handlers separate copies of this module, and each copy would otherwise open
+ * its own pool.
+ */
 export const prisma =
   globalForPrisma.prisma ??
   createPrismaClient();
 
-if (process.env.NODE_ENV !== "production") {
-  globalForPrisma.prisma = prisma;
-}
+globalForPrisma.prisma = prisma;

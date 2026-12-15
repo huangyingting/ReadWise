@@ -21,6 +21,7 @@ import { CAPABILITIES, type Capability } from "@/lib/access/rbac";
 import type { Schema } from "@/lib/api/validation";
 import {
   createLogger,
+  getRequestContext,
   runWithRequestContext,
   setRequestContext,
   type StructuredLogger,
@@ -228,8 +229,11 @@ function build<B, P, Q, S extends Session | null>(
               status: response.status,
               durationMs,
             });
+            // Time spent waiting on AI providers is expected to be long and is
+            // tracked by the AI ledger; a request is slow when the rest is.
             const slowMs = slowRequestMs();
-            if (slowMs > 0 && durationMs >= slowMs) {
+            const aiMs = getRequestContext()?.aiMs ?? 0;
+            if (slowMs > 0 && durationMs - aiMs >= slowMs) {
               log.warn("request.slow", { routeGroup, status: response.status, durationMs, thresholdMs: slowMs });
             }
             return withRequestId(response, requestId);

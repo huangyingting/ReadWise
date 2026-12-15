@@ -224,7 +224,9 @@ and queues the record:
   top frame, source, worst severity, first/last seen and release, total
   count), adds to its **hourly count** (`ErrorGroupHour`), and stores up to
   three **sampled occurrences** (`ErrorOccurrence`: time, request id, release,
-  route, and the scrubbed extras).
+  route, client and app version, and the scrubbed extras). At most 60
+  occurrences are sampled per group per hour; past that an error storm only
+  adds to the counts.
 - A **resolved** group that happens again after it was resolved reopens as a
   **regression** (`regressedAt`); an **ignored** group keeps counting quietly.
 - A failed flush logs `error_store.flush_failed` and drops the batch; storing
@@ -261,7 +263,8 @@ fails; see
 2. Search the structured logs for that id:
    `requestId="<id>"`. You’ll see `request.complete` (or
    `request.handled_error` / `request.unhandled_error`), `request.slow` when it
-   took longer than `SLOW_REQUEST_MS`, plus any `error.captured` line with the
+   took longer than `SLOW_REQUEST_MS` not counting time spent waiting on AI
+   providers (`aiMs` on the line), plus any `error.captured` line with the
    **fingerprint**, **release**, **route**, and **userId**.
 3. Background work keeps the same id. A job stores the request that enqueued
    it (`Job.originRequestId`), and the worker runs the job under that request
@@ -348,5 +351,5 @@ production data.**
 | `ERROR_REPORTING_PROVIDER` | errors | `log` | Error sink / provider selector. |
 | `ERROR_ALERT_THRESHOLD` | errors | `10` | Per-fingerprint alert threshold. |
 | `APP_VERSION` | tracing + errors | package version | Release tag. |
-| `SLOW_REQUEST_MS` | logging | `2000` | API requests at or above this many milliseconds also log `request.slow` (warning); `0` turns it off. |
+| `SLOW_REQUEST_MS` | logging | `2000` | API requests whose own time (excluding AI provider waits) reaches this many milliseconds also log `request.slow` (warning); `0` turns it off. |
 

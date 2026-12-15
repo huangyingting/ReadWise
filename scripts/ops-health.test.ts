@@ -141,9 +141,12 @@ test("main confirms a failure after a minute, then opens the incident", async ()
     "GET /api/ready": [() => ({ status: 502 }), () => ({ status: 502 })],
     "GET /api/ops/health": HEALTHY,
     [ISSUES]: () => ({ status: 200, body: [{ number: 3, body: "", pull_request: {} }] }),
+    "POST /repos/owner/repo/labels": () => ({ status: 422, body: { message: "already_exists" } }),
     "POST /repos/owner/repo/issues": () => ({ status: 201, body: {} }),
   });
   assert.equal(await main(ENV, fetchFn, quiet, async (ms) => slept.push(ms)), 0);
+  const label = calls.find((call) => call.key === "POST /repos/owner/repo/labels")!;
+  assert.equal(JSON.parse(String(label.init!.body)).name, INCIDENT_LABEL, "the label exists before the issue uses it");
   assert.deepEqual(slept, [CONFIRM_AFTER_MS]);
   const created = calls.find((call) => call.key === "POST /repos/owner/repo/issues")!;
   const body = JSON.parse(String(created.init!.body)) as { title: string; labels: string[]; body: string };

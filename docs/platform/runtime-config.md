@@ -217,7 +217,7 @@ does not import an SMTP client or hold the shared DKIM private key.
 | Env var | Default / behavior | Owner |
 | --- | --- | --- |
 | `LOG_LEVEL` | `info` | `observability.ts` |
-| `SLOW_REQUEST_MS` | `2000`; API requests at or above it also log `request.slow`; `0` turns it off | `observability.ts` |
+| `SLOW_REQUEST_MS` | `2000`; API requests whose own time (excluding AI provider waits) reaches it also log `request.slow`; `0` turns it off | `observability.ts` |
 | `TRACING_ENABLED` | off unless truthy | `observability.ts` |
 | `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`, `OTEL_EXPORTER_OTLP_ENDPOINT` | optional OTLP endpoint; endpoint selects OTLP exporter | `observability.ts` |
 | `OTEL_SERVICE_NAME` | `readwise` | `observability.ts` |

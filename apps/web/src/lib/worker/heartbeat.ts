@@ -6,8 +6,11 @@
  *
  * The beat is skipped, so both go stale, when the loop has stopped polling for
  * longer than its poll interval plus {@link STALL_AFTER_MS}, or when one job
- * has run longer than its lock lease. A blocked event loop stops the timer
- * itself. Failures to write are logged and never stop the worker.
+ * has run longer than {@link MAX_JOB_MS} (or its lock lease, if longer). A job
+ * renews its lease on a timer while it runs, so the lease alone cannot tell a
+ * busy handler from a hung one; long jobs are legitimate up to that ceiling.
+ * A blocked event loop stops the timer itself. Failures to write are logged
+ * and never stop the worker.
  */
 import { hostname } from "node:os";
 import { utimes, writeFile } from "node:fs/promises";
@@ -21,6 +24,8 @@ const log = createLogger("worker");
 export const HEARTBEAT_INTERVAL_MS = 30_000;
 /** Extra time past the poll interval before a loop that stopped polling counts as stalled. */
 export const STALL_AFTER_MS = 2 * 60_000;
+/** Longest one job may run before the loop counts as stuck (unless the lock lease is longer). */
+export const MAX_JOB_MS = 30 * 60_000;
 /** Heartbeat rows older than this are pruned. */
 export const HEARTBEAT_RETENTION_MS = 24 * 60 * 60_000;
 const PRUNE_EVERY_MS = 60 * 60_000;
@@ -29,7 +34,7 @@ export type WorkerHeartbeatOptions = {
   workerId: string;
   /** The job loop's idle wait between polls. */
   pollIntervalMs: number;
-  /** A job running longer than its lock lease means the loop is stuck. */
+  /** With {@link MAX_JOB_MS}, bounds how long one job may run. */
   lockTtlMs: number;
   /** Heartbeat file path; `null` writes only the row. */
   file: string | null;
@@ -89,7 +94,7 @@ export function createWorkerHeartbeat(options: WorkerHeartbeatOptions): WorkerHe
 
   function isProgressing(): boolean {
     const at = now().getTime();
-    if (state.jobStartedAt) return at - state.jobStartedAt.getTime() <= options.lockTtlMs;
+    if (state.jobStartedAt) return at - state.jobStartedAt.getTime() <= Math.max(MAX_JOB_MS, options.lockTtlMs);
     return at - state.lastPollAt.getTime() <= options.pollIntervalMs + STALL_AFTER_MS;
   }
 

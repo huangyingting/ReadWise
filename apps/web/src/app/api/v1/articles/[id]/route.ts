@@ -20,14 +20,15 @@ export const GET = defineV1Route(endpoints.getArticle, async ({ params, query, s
     getProgressSummaries(session.user.id, [article.id]),
     isBookmarked(session.user.id, article.id),
     resolveReaderLevel({ articleId: article.id, userId: session.user.id, requested: query.level }),
+    // The app opens articles here; the web reader records its views in the page
+    // loader and never calls this endpoint, so nothing is counted twice (#1346).
+    // Best-effort and never throws, so it runs alongside the reads.
+    recordEventOncePerArticle({
+      type: ANALYTICS_EVENT_TYPES.articleView,
+      articleId: article.id,
+      properties: { category: article.category, difficulty: article.difficulty },
+    }),
   ]);
-  // The app opens articles here; the web reader records its views in the page
-  // loader and never calls this endpoint, so nothing is counted twice (#1346).
-  await recordEventOncePerArticle({
-    type: ANALYTICS_EVENT_TYPES.articleView,
-    articleId: article.id,
-    properties: { category: article.category, difficulty: article.difficulty },
-  });
   const variant = level.variant;
   return {
     ...toArticleSummary(toListingArticle(article), progress[article.id] ?? null),

@@ -78,14 +78,22 @@ The app reports three kinds of error (#1345), each its own error group:
 | `app.fatal` | A fatal uncaught error; the report gets up to 1.5 seconds before the default handler ends the app. | `app_fatal_error` | fatal |
 
 The app sends the error's class name as `message` (kept as the group name
-when it is a bare class name such as `TypeError`; anything else becomes
-`ClientError`) and a truncated stack, never the error message, which can quote
+when it is a standard JavaScript error class such as `TypeError`; anything
+else becomes `ClientError`) and a truncated stack, never the error message, which can quote
 article text or what the learner typed. Each request carries the client tag
 (`x-readwise-client: android/1.0.0`), so occurrences show the platform and
 app version. The same error is sent once per app session and at most 20
 distinct errors are sent. The recovery screen shows the report's request id as
 its reference (or the failed request's, for a server error), which the admin
 Errors page searches.
+
+## Bounded error groups
+
+Each report becomes an occurrence of a stored error group (see
+[overview § Durable error groups](./overview.md#durable-error-groups)). Because
+this endpoint is public and its stack is untrusted, at most 20 new client error
+groups are created per hour; further new fingerprints fold into one
+`client_error_overflow` group, which still counts every report.
 
 ## Rate limiting
 

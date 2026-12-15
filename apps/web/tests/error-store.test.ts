@@ -41,6 +41,7 @@ const prismaMock = {
       groups.push(row);
       return { id: row.id };
     },
+    count: async ({ where }: { where: { source: string } }) => groups.filter((group) => group.source === where.source).length,
     update: async ({ where, data }: { where: { id: string }; data: Record<string, unknown> }) => {
       const row = groups.find((group) => group.id === where.id)!;
       for (const [key, value] of Object.entries(data)) row[key] = applyIncrement(row[key], value);
@@ -50,9 +51,10 @@ const prismaMock = {
   errorGroupHour: {
     upsert: async ({ where, create, update }: { where: { groupId_hour: { groupId: string; hour: Date } }; create: HourRow; update: { count: unknown } }) => {
       const { groupId, hour } = where.groupId_hour;
-      const row = hours.find((entry) => entry.groupId === groupId && entry.hour.getTime() === hour.getTime());
+      let row = hours.find((entry) => entry.groupId === groupId && entry.hour.getTime() === hour.getTime());
       if (row) row.count = applyIncrement(row.count, update.count) as number;
-      else hours.push({ ...create });
+      else hours.push((row = { ...create }));
+      return { count: row.count };
     },
   },
   errorOccurrence: {
@@ -236,4 +238,37 @@ test("the sink is process-wide, so another bundle's copy of errors.ts uses it", 
     delete holder[slot];
   }
   assert.deepEqual(seen, ["render_error"]);
+});
+
+test("an error storm stops adding occurrences after the hourly sample cap", async () => {
+  const { flushErrorRecords, queueErrorRecord, SAMPLES_PER_HOUR, SAMPLES_PER_FLUSH } = await import("@/lib/observability/error-store");
+  const flushes = Math.ceil(SAMPLES_PER_HOUR / SAMPLES_PER_FLUSH) + 5;
+  for (let flush = 0; flush < flushes; flush++) {
+    for (let i = 0; i < 10; i++) queueErrorRecord(record({ timestamp: "2026-12-15T09:30:00.000Z" }));
+    await flushErrorRecords();
+  }
+  assert.equal(groups[0]!.count, flushes * 10, "every event still counts");
+  assert.equal(hours[0]!.count, flushes * 10);
+  assert.ok(occurrences.length <= SAMPLES_PER_HOUR, `${occurrences.length} occurrences stored`);
+});
+
+test("client reports cannot flood the error groups: new ones past the hourly cap fold into one", async () => {
+  const { flushErrorRecords, queueErrorRecord, NEW_CLIENT_GROUPS_PER_HOUR, CLIENT_OVERFLOW_FINGERPRINT } = await import("@/lib/observability/error-store");
+  for (let i = 0; i < NEW_CLIENT_GROUPS_PER_HOUR + 15; i++) {
+    queueErrorRecord(record({ fingerprint: `ClientError|client_error|at evil${i}.js`, source: "client" }));
+  }
+  queueErrorRecord(record({ fingerprint: "TypeError|render_error|at page.tsx", source: "server" }));
+  await flushErrorRecords();
+
+  const client = groups.filter((group) => group.source === "client");
+  assert.equal(client.length, NEW_CLIENT_GROUPS_PER_HOUR + 1, "the cap plus one overflow group");
+  const overflow = client.find((group) => group.fingerprint === CLIENT_OVERFLOW_FINGERPRINT)!;
+  assert.equal(overflow.count, 15, "overflowed reports still count");
+  assert.equal(overflow.message, "client_error_overflow");
+  assert.ok(groups.some((group) => group.source === "server"), "server errors are never folded");
+
+  // An existing client group keeps receiving its own reports.
+  queueErrorRecord(record({ fingerprint: "ClientError|client_error|at evil0.js", source: "client" }));
+  await flushErrorRecords();
+  assert.equal(groups.find((group) => group.fingerprint === "ClientError|client_error|at evil0.js")!.count, 2);
 });

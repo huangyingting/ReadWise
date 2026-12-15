@@ -29,6 +29,8 @@ export type RequestContext = {
   client?: string;
   /** The app's version, from the `x-readwise-client` header. */
   appVersion?: string;
+  /** Milliseconds spent waiting on AI providers so far (`request.slow` excludes it). */
+  aiMs?: number;
 };
 
 const storage = new AsyncLocalStorage<RequestContext>();

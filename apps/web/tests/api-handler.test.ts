@@ -95,6 +95,18 @@ test("requests log one completion line, plus request.slow past the threshold", a
     assert.ok((lines[1]!.durationMs as number) >= 10);
     assert.equal(typeof lines[1]!.requestId, "string");
 
+    // Time spent waiting on AI does not make a request slow; the rest does.
+    lines.length = 0;
+    const { recordAiInvocation } = await import("@/lib/ai/ledger");
+    const aiHandler = createPublicHandler({}, async () => {
+      await recordAiInvocation({ feature: "tutor", status: "success", latencyMs: 60_000 });
+      await new Promise((resolve) => setTimeout(resolve, 15));
+      return NextResponse.json({ ok: true });
+    }) as RouteHandler;
+    await aiHandler(new Request("http://test/api/v1/ai"));
+    assert.deepEqual(lines.map((line) => line.message), ["request.complete"]);
+    assert.equal(lines[0]!.aiMs, 60_000, "the AI wait is on the log line");
+
     lines.length = 0;
     process.env.SLOW_REQUEST_MS = "0";
     await handler(new Request("http://test/api/v1/things"));

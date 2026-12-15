@@ -188,7 +188,9 @@ While its job loop makes progress, the worker touches a heartbeat file
 its `WorkerHeartbeat` row every 30 seconds
 (`apps/web/src/lib/worker/heartbeat.ts`). It stops beating, so both go stale,
 when the loop has not polled for longer than its poll interval plus two
-minutes, or when one job runs longer than its lock lease; a blocked event loop
+minutes, or when one job runs longer than 30 minutes (or its lock lease, if
+longer; the lease renews on a timer while a job runs, so it cannot tell a busy
+handler from a hung one); a blocked event loop
 stops the timer itself. A write failure is logged (`worker.heartbeat_failed`)
 and never stops the worker, and the first missed beat logs `worker.stalled`.
 
@@ -207,5 +209,5 @@ prune rows older than a day.
 | `database_prisma_schema_mismatch` in `config.errors` | `DATABASE_URL` and `PRISMA_SCHEMA_PATH` point to different providers. | Set `PRISMA_SCHEMA_PATH=prisma/postgresql/schema.prisma` for PostgreSQL or `apps/web/prisma/schema.prisma` for SQLite. |
 | `checks.migrations = error`, `unapplied > 0` | Repo has migration directories not present in `_prisma_migrations`. | Run the correct migration command for the configured schema. |
 | `checks.providers.ai = degraded` | Some but not all Azure OpenAI env vars are set. | Fill all four vars or clear unused placeholders. |
-| Worker container `unhealthy` | The job loop stopped polling or one job outlived its lock lease (look for `worker.stalled` in `docker logs`), or the worker never reached its loop (database unreachable at start). | Check the worker logs and the job queue in `/admin/jobs`; restart the worker after fixing the cause. |
+| Worker container `unhealthy` | The job loop stopped polling or one job ran past 30 minutes (look for `worker.stalled` in `docker logs`), or the worker never reached its loop (database unreachable at start). | Check the worker logs and the job queue in `/admin/jobs`; restart the worker after fixing the cause. |
 | `checks.providers.storage = degraded` | `MEDIA_STORAGE=azure` without credentials, or an unsupported storage value. | Configure Azure Storage or set `MEDIA_STORAGE=local`. |

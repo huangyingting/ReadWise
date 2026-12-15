@@ -161,8 +161,9 @@ export function gitHubClient(repository: string, token: string, fetchFn: Fetch =
     "x-github-api-version": "2022-11-28",
     "content-type": "application/json",
   };
-  async function call(path: string, init: RequestInit = {}): Promise<unknown> {
+  async function call(path: string, init: RequestInit = {}, allowStatus?: number): Promise<unknown> {
     const response = await fetchFn(`${api}${path}`, { ...init, headers });
+    if (response.status === allowStatus) return null;
     if (!response.ok) throw new Error(`GitHub ${init.method ?? "GET"} ${path} failed: HTTP ${response.status}`);
     return response.status === 204 ? null : response.json();
   }
@@ -180,6 +181,12 @@ export function gitHubClient(repository: string, token: string, fetchFn: Fetch =
     },
     async apply(action) {
       if (action.kind === "open") {
+        // The label is how later runs find the open incident; 422 means it exists.
+        await call(
+          "/labels",
+          { method: "POST", body: JSON.stringify({ name: INCIDENT_LABEL, color: "d73a4a", description: "Opened and closed by the Ops health check" }) },
+          422,
+        );
         await call("/issues", { method: "POST", body: JSON.stringify({ title: action.title, body: action.body, labels: [INCIDENT_LABEL] }) });
       } else if (action.kind === "comment" || action.kind === "close") {
         await call(`/issues/${action.issue}/comments`, { method: "POST", body: JSON.stringify({ body: action.body }) });

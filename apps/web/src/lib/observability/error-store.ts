@@ -25,6 +25,20 @@ const log = createLogger("error-store");
 export const FLUSH_MS = 5_000;
 /** Individual occurrences kept per fingerprint per flush; the rest only count. */
 export const SAMPLES_PER_FLUSH = 3;
+/**
+ * Occurrences sampled per group per hour. Past this, an error storm only adds
+ * to the counts, so storage stays bounded while the first occurrences of each
+ * hour (and their request ids) remain searchable.
+ */
+export const SAMPLES_PER_HOUR = 60;
+
+/**
+ * New groups from client reports (`POST /api/v1/client-errors` is public and
+ * its stack is untrusted) allowed per hour; past that, new fingerprints fold
+ * into one overflow group so nobody can flood the Errors page.
+ */
+export const NEW_CLIENT_GROUPS_PER_HOUR = 20;
+export const CLIENT_OVERFLOW_FINGERPRINT = "ClientError|client_error_overflow|";
 
 const SEVERITY_RANK: Record<ErrorSeverity, number> = { info: 0, warning: 1, error: 2, fatal: 3 };
 const HOUR_MS = 3_600_000;
@@ -93,12 +107,27 @@ export async function flushErrorRecords(): Promise<number> {
   return written;
 }
 
+/** Too many new client groups this hour: the report joins the overflow group. */
+async function overflowsClientGroups(group: PendingGroup): Promise<boolean> {
+  if (group.latest.source !== "client" || group.latest.fingerprint === CLIENT_OVERFLOW_FINGERPRINT) return false;
+  const recent = await prisma.errorGroup.count({
+    where: { source: "client", createdAt: { gte: new Date(group.lastAt.getTime() - HOUR_MS) } },
+  });
+  return recent >= NEW_CLIENT_GROUPS_PER_HOUR;
+}
+
+function asOverflow(group: PendingGroup): PendingGroup {
+  const latest = { ...group.latest, fingerprint: CLIENT_OVERFLOW_FINGERPRINT, name: "ClientError", message: "client_error_overflow", stack: undefined };
+  return { ...group, latest, samples: group.samples.map((sample) => ({ ...sample, fingerprint: CLIENT_OVERFLOW_FINGERPRINT })) };
+}
+
 async function upsertGroupRow(group: PendingGroup): Promise<string> {
   const { latest } = group;
   const existing = await prisma.errorGroup.findUnique({
     where: { fingerprint: latest.fingerprint },
     select: { id: true, status: true, resolvedAt: true, severity: true },
   });
+  if (!existing && (await overflowsClientGroups(group))) return upsertGroupRow(asOverflow(group));
   if (!existing) {
     try {
       const created = await prisma.errorGroup.create({
@@ -146,13 +175,17 @@ async function upsertGroupRow(group: PendingGroup): Promise<string> {
 async function persistGroup(group: PendingGroup): Promise<void> {
   const groupId = await upsertGroupRow(group);
   const hour = startOfHour(group.lastAt);
-  await prisma.errorGroupHour.upsert({
+  const hourRow = await prisma.errorGroupHour.upsert({
     where: { groupId_hour: { groupId, hour } },
     create: { groupId, hour, count: group.count },
     update: { count: { increment: group.count } },
+    select: { count: true },
   });
+  const seenBefore = hourRow.count - group.count;
+  const samples = group.samples.slice(0, Math.max(0, SAMPLES_PER_HOUR - seenBefore));
+  if (samples.length === 0) return;
   await prisma.errorOccurrence.createMany({
-    data: group.samples.map((sample) => ({
+    data: samples.map((sample) => ({
       groupId,
       occurredAt: new Date(sample.timestamp),
       requestId: sample.requestId ?? null,
