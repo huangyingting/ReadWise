@@ -35,12 +35,19 @@ export class AndroidDevice {
     });
   }
 
-  /** Waits until an element whose text or description matches `label` is on screen. */
+  /**
+   * Waits until an element whose text or description matches `label` is on
+   * screen. A freshly booted, busy emulator can raise a "… isn't responding"
+   * dialog over the app; it is dismissed with Wait.
+   */
   async find(label: string | RegExp, timeoutMs = 60_000): Promise<UiNode> {
     const matches = (value: string) => (typeof label === "string" ? value === label : label.test(value));
     for (const deadline = Date.now() + timeoutMs; ; await sleep(1_000)) {
-      const node = this.nodes().find((candidate) => matches(candidate.text) || matches(candidate.desc));
+      const nodes = this.nodes();
+      const node = nodes.find((candidate) => matches(candidate.text) || matches(candidate.desc));
       if (node) return node;
+      const wait = nodes.some((candidate) => candidate.text.endsWith("isn't responding")) && nodes.find((candidate) => candidate.text === "Wait");
+      if (wait) this.adb("shell", "input", "tap", String(wait.x), String(wait.y));
       if (Date.now() > deadline) throw new Error(`Android element not found: ${label}`);
     }
   }
@@ -50,10 +57,14 @@ export class AndroidDevice {
     this.adb("shell", "input", "tap", String(node.x), String(node.y));
   }
 
-  /** Long-presses the element matching `label` (selects the word under it in a web view). */
-  async longPress(label: string | RegExp): Promise<void> {
+  /**
+   * Long-presses the element matching `label`, `dy` pixels from its center
+   * (in a web view this selects the word under the press).
+   */
+  async longPress(label: string | RegExp, dy = 0): Promise<void> {
     const node = await this.find(label);
-    this.adb("shell", "input", "swipe", String(node.x), String(node.y), String(node.x), String(node.y), "900");
+    const y = String(node.y + dy);
+    this.adb("shell", "input", "swipe", String(node.x), y, String(node.x), y, "900");
   }
 
   /** Types into the text field labelled `label`. */

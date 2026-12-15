@@ -436,7 +436,14 @@ test("android app", async () => {
     if (device.nodes().some((node) => node.text === "Save word")) device.back();
     await device.screenshot(out("mobile-article"));
     // Long-press a word to select it, then highlight it and open the highlight sheet.
-    await device.longPress(/^On a hot summer afternoon/);
+    // The paragraph's center can fall between two lines (selecting nothing),
+    // so press there, then half a line above and below.
+    for (const dy of [0, -20, 20]) {
+      await device.longPress(/^On a hot summer afternoon/, dy);
+      if (await device.find("Highlight", 10_000).then(() => true, () => false)) break;
+      if (device.nodes().some((node) => node.text === "Save word")) device.back();
+      if (dy === 20) throw new Error("No selection bar after long-pressing the first paragraph");
+    }
     await device.tap("Highlight");
     await device.find("Delete highlight", SLOW);
     await device.screenshot(out("mobile-highlight"));
