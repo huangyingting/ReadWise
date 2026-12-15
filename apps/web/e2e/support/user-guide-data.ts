@@ -751,6 +751,7 @@ async function seedAdmin(): Promise<void> {
       { type: "ARTICLE_INGEST", status: "FAILED", payload: { url: "https://example.com/readwise-demo/unavailable" }, errorHistory: [{ at: daysAgo(0, 6).toISOString(), code: "fetch_failed" }], attempts: 2, lastError: "fetch_failed", failedAt: daysAgo(0, 6), createdAt: daysAgo(0, 6) },
     ],
   });
+  await seedErrorGroups();
   await prisma.accountInvitation.create({
     data: {
       email: "new.teacher@example.com",
@@ -761,6 +762,50 @@ async function seedAdmin(): Promise<void> {
       expiresAt: new Date(Date.now() + 7 * DAY_MS),
     },
   });
+}
+
+/** A few captured-error groups with hourly counts and sample occurrences for the Errors page. */
+async function seedErrorGroups(): Promise<void> {
+  const HOUR_MS = 3_600_000;
+  const groups = [
+    { id: "demo-error-render", name: "TypeError", message: "render_error", source: "server", severity: "error", route: "/read/[id]", status: "OPEN" as const, release: "0.1.0", hours: [1, 2, 5, 30, 50], counts: [3, 6, 1, 2, 1] },
+    { id: "demo-error-ai", name: "AbortError", message: "ai_timeout", source: "worker", severity: "warning", route: null, status: "OPEN" as const, release: "0.0.9", hours: [3, 8, 26, 70], counts: [1, 2, 1, 3] },
+    { id: "demo-error-client", name: "Error", message: "client_error", source: "client", severity: "error", route: "/dashboard", status: "RESOLVED" as const, release: "0.0.9", hours: [20, 120], counts: [1, 2] },
+  ];
+  for (const group of groups) {
+    const seenAt = group.hours.map((hoursAgo) => new Date(Math.floor((Date.now() - hoursAgo * HOUR_MS) / HOUR_MS) * HOUR_MS + 17 * 60_000));
+    await prisma.errorGroup.create({
+      data: {
+        id: group.id,
+        fingerprint: `${group.name}|${group.message}|at demo`,
+        name: group.name,
+        message: group.message,
+        source: group.source,
+        severity: group.severity,
+        topFrame: "at demo (page.tsx:12:7)",
+        lastRoute: group.route,
+        status: group.status,
+        count: group.counts.reduce((sum, count) => sum + count, 0),
+        firstSeenAt: seenAt.at(-1)!,
+        lastSeenAt: seenAt[0]!,
+        firstRelease: group.release,
+        lastRelease: "0.1.0",
+        resolvedAt: group.status === "RESOLVED" ? daysAgo(0, 8) : null,
+        hours: { create: seenAt.map((at, index) => ({ hour: new Date(Math.floor(at.getTime() / HOUR_MS) * HOUR_MS), count: group.counts[index]! })) },
+        occurrences: {
+          create: seenAt.slice(0, 3).map((occurredAt) => ({
+            occurredAt,
+            requestId: randomUUID(),
+            release: "0.1.0",
+            route: group.route,
+            source: group.source,
+            severity: group.severity,
+            extra: group.source === "worker" ? { jobType: "ARTICLE_PROCESS" } : { digest: "2417730561" },
+          })),
+        },
+      },
+    });
+  }
 }
 
 async function seedNewcomer(): Promise<void> {

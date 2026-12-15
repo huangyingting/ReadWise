@@ -55,6 +55,8 @@ export const CAPABILITIES = {
   analyticsView: "analytics.view",
   /** View security and audit logs. */
   securityView: "security.view",
+  /** View operations health and captured errors, and triage error groups (SupportAgent and Admin). */
+  operationsView: "operations.view",
   /** Moderate user-visible content (Moderator and Admin). */
   contentModerate: "content.moderate",
   /** Manage content sources / provider governance (enable/disable, health). */
@@ -196,6 +198,7 @@ const ADMIN_BACK_OFFICE_CAPABILITIES: readonly Capability[] = [
   CAPABILITIES.jobsManage,
   CAPABILITIES.analyticsView,
   CAPABILITIES.securityView,
+  CAPABILITIES.operationsView,
   CAPABILITIES.contentModerate,
   CAPABILITIES.sourcesManage,
   CAPABILITIES.supportAssist,
@@ -249,6 +252,7 @@ export const ROLE_CAPABILITIES: Record<RoleName, readonly Capability[]> = {
     CAPABILITIES.adminAccess,
     CAPABILITIES.supportAssist,
     CAPABILITIES.analyticsView,
+    CAPABILITIES.operationsView,
   ],
   // Trusted server/CLI principal -------------------------------------------
   System: ALL_CAPABILITIES,

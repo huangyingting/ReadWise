@@ -47,6 +47,7 @@ export const ADMIN_SECTION_GROUPS: readonly AdminSectionGroup[] = [
     sections: [
       { href: "/admin/reports", label: "Reports", capability: CAPABILITIES.contentModerate },
       { href: "/admin/jobs", label: "Jobs", capability: CAPABILITIES.jobsManage },
+      { href: "/admin/errors", label: "Errors", capability: CAPABILITIES.operationsView },
       { href: "/admin/security", label: "Security", capability: CAPABILITIES.securityView },
     ],
   },

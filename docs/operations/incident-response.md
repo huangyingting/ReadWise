@@ -1,7 +1,7 @@
 ---
 type: "runbook"
 status: "current"
-last_updated: "2026-12-14"
+last_updated: "2026-12-15"
 description: "Documents incident response, SLO breach triage, mitigation, and post-incident review boundaries. Captures current detection signals, metric queries, subsystem runbooks, escalation, and recovery workflow."
 ---
 
@@ -69,9 +69,18 @@ Map the breaching SLI key to the impacted flow using the
 Note the category (`interactive` vs. `background`) — interactive breaches are
 higher urgency.
 
-### 3. Triage with logs
+### 3. Triage with the Errors page and logs
 
-Every structured log line carries `requestId`, `route`, `userId`, and
+Start at **`/admin/errors`** (capability `operations.view`). It keeps every
+error captured by the web server, the worker, and the apps across restarts and
+deploys: sort out what is new (**New in this release**), what came back
+(**Regressed**), and which source it is from, then open a group for its daily
+trend and recent occurrences. Paste a request id, or the reference a user
+quotes, into the search to find its group. Resolve a group once the fix is
+deployed; if it happens again it reopens as a regression.
+
+Container logs carry the detail around one request but rotate and are
+replaced on every deploy. Every structured log line carries `requestId`, `route`, `userId`, and
 `message`. Filter patterns:
 
 | Goal | Log filter |

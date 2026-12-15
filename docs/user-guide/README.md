@@ -65,7 +65,7 @@ committing, and update the page text when a screen changes.
 
 | Document | Type | Status | Description |
 | --- | --- | --- | --- |
-| [Administration](./administration.md) | guide | current | For administrators: the admin area's dashboard and analytics, article management and moderation, content sources, people (members, invitations, organizations), content reports, background jobs, and security. |
+| [Administration](./administration.md) | guide | current | For administrators: the admin area's dashboard and analytics, article management and moderation, content sources, people (members, invitations, organizations), content reports, background jobs, errors, and security. |
 | [Classes and assignments](./classes-and-assignments.md) | guide | current | For students: join a class with a code or link, find and complete assigned readings, answer your teacher's polls, checks, prompts, and writing tasks, and see your teacher's feedback. |
 | [Dashboard and Today](./dashboard-and-today.md) | guide | current | Read the dashboard (today's article, due reviews, streak, daily goal, comprehension, level suggestions) and follow the Today plan: one article, a comprehension check, a short word review, and an optional reflection. |
 | [Finding articles](./finding-articles.md) | guide | current | Find something to read: browse by topic and level, use personal picks and search, follow reading series, keep bookmarks and reading lists, import your own articles, and save articles for offline reading. |

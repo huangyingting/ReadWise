@@ -378,6 +378,8 @@ test("administration", async ({ browser }) => {
     ["/admin/members", "admin-members"],
     ["/admin/organizations", "admin-organizations"],
     ["/admin/jobs", "admin-jobs"],
+    ["/admin/errors", "admin-errors"],
+    ["/admin/errors/demo-error-render", "admin-error"],
     ["/admin/analytics", "admin-analytics"],
   ] as const) {
     await visit(page, url);

@@ -1,7 +1,7 @@
 ---
 type: "reference"
 status: "current"
-last_updated: "2026-12-14"
+last_updated: "2026-12-15"
 description: "Documents tracing, logging, error aggregation, metrics, SLOs, and investigation workflow boundaries. Captures current instrumentation, request IDs, provider fallbacks, alerting seams, dashboards, and triage guidance."
 ---
 
@@ -17,7 +17,8 @@ The subsystem owns:
 - **Distributed tracing** — OpenTelemetry span helpers and SDK bootstrap
   (`apps/web/src/lib/observability/tracing.ts`, `tracing-node.ts`)
 - **Error capture / alert hooks** — fingerprinting, redaction, and pluggable
-  sinks (`apps/web/src/lib/observability/errors.ts`)
+  sinks (`apps/web/src/lib/observability/errors.ts`), plus durable error groups
+  behind the admin Errors page (`error-store.ts`, `error-groups.ts`)
 - **Metrics registry / exporter / recorders** — in-process counter and histogram
   store, Prometheus text-format export, and per-domain recorder helpers
   (`apps/web/src/lib/metrics/`)
@@ -55,6 +56,10 @@ subsystems:
 | `Job` state machine | Operations / Background Processing |
 | `AnalyticsEvent` stream | Analytics |
 | `ArticleProcessingStep` timeline | Operations / Background Processing |
+
+The one table Observability does own is the **error-group store**
+(`ErrorGroup`, `ErrorGroupHour`, `ErrorOccurrence`): what `captureError`
+already produced, kept so errors survive restarts and deploys (§2).
 
 Metrics recorders derive numerical signals from these same events (e.g.
 `readwise_worker_jobs_total`) but do not store or interpret the business meaning.
@@ -164,7 +169,11 @@ search for traces. AI and scraper calls appear as child spans.
 `apps/web/src/lib/observability/errors.ts` exposes a single seam — `captureError(error,
 context)` — that every error path funnels through:
 
-- **Server errors** — the api-handler’s unhandled-error path calls it.
+- **Server errors** — the api-handler’s unhandled-error path calls it, and
+  Next.js `onRequestError` (`apps/web/src/instrumentation.ts` →
+  `request-errors.ts`) reports errors thrown while rendering pages, in server
+  actions, and in route handlers outside the API handler, with the error
+  `digest` the browser's error boundary also reports.
 - **Worker failures** — `runWorker` / `runJobWorker` call it (dead-lettered
   jobs are reported as `fatal` so they always alert).
 - **Client errors** — `POST /api/v1/client-errors` (fed by
@@ -200,6 +209,38 @@ bootstrap — **no provider dependency is hard-added**. Select a provider name v
 | `ERROR_ALERT_THRESHOLD` | `10` | Occurrences of one fingerprint that trigger the alert hook. |
 | `APP_VERSION` | package version | Release tag on every captured error. |
 
+### Durable error groups
+
+Container logs rotate and are replaced on every deploy, so the web server and
+the worker also store what they capture. `registerPersistentErrorSink()`
+(`apps/web/src/lib/observability/error-store.ts`, called from `register()` in
+`instrumentation.ts` and from `apps/web/scripts/worker.ts`) keeps the log line
+and queues the record:
+
+- Occurrences are **coalesced per fingerprint** and flushed every 5 seconds
+  (the worker also flushes on exit), so an error storm costs one write per
+  fingerprint per flush per process.
+- A flush upserts the **group** (`ErrorGroup`: fingerprint, controlled message,
+  top frame, source, worst severity, first/last seen and release, total
+  count), adds to its **hourly count** (`ErrorGroupHour`), and stores up to
+  three **sampled occurrences** (`ErrorOccurrence`: time, request id, release,
+  route, and the scrubbed extras).
+- A **resolved** group that happens again after it was resolved reopens as a
+  **regression** (`regressedAt`); an **ignored** group keeps counting quietly.
+- A failed flush logs `error_store.flush_failed` and drops the batch; storing
+  an error never throws into the code that reported it.
+
+The **admin Errors page** (`/admin/errors`, capability `operations.view`)
+lists groups seen in the last 24 hours, 7 days, or 30 days, filtered by status,
+source, and "new in this release", and searches by message, fingerprint, or
+the start of a request id. A group's page shows its daily trend, recent
+occurrences, and Resolve / Ignore / Reopen. The same data is served by
+`GET /api/v1/admin/errors`, `GET /api/v1/admin/errors/{id}`, and
+`PATCH /api/v1/admin/errors/{id}` (audited as `admin.error_group.status`).
+
+Retention maintenance deletes occurrences and hourly counts older than 30 days
+and groups not seen for 90 days (area `errors`).
+
 ### Investigating an error: request id → logs → trace
 
 1. The client/API response carries an **`x-request-id`** header (and the JSON
@@ -208,8 +249,9 @@ bootstrap — **no provider dependency is hard-added**. Select a provider name v
    `requestId="<id>"`. You’ll see `request.start` → `request.complete` /
    `request.unhandled_error`, plus any `error.captured` line with the
    **fingerprint**, **release**, **route**, and **userId**.
-3. Search by **fingerprint** to see every occurrence of the same error group and
-   whether an `error.alert` fired.
+3. Paste the request id into the search on **`/admin/errors`** to open its
+   error group, or search the logs by **fingerprint** to see every occurrence
+   and whether an `error.alert` fired.
 4. If tracing is enabled, the same request id is on the span
    (`readwise.request_id`) — open the trace in Jaeger to see the AI/scraper
    child spans and where time was spent.

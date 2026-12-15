@@ -53,6 +53,9 @@ before(() => {
       recordCrawlRun: async () => {},
     },
   });
+  mock.module("@/lib/observability/error-store", {
+    namedExports: { registerPersistentErrorSink: () => () => undefined, flushErrorRecords: async () => 0 },
+  });
   mock.module("@/lib/worker", {
     namedExports: {
       runJobWorker: async () => {},

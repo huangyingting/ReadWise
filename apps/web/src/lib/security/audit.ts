@@ -93,6 +93,7 @@ export const AUDIT_ACTIONS = {
   adminReportDismiss: "admin.report.dismiss",
   adminReportReview: "admin.report.review",
   adminLedgerErasure: "admin.ledger_erasure",
+  adminErrorGroupStatus: "admin.error_group.status",
 } as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[keyof typeof AUDIT_ACTIONS];

@@ -41,6 +41,7 @@ const ADMIN_ONLY_CAPS = [
   CAPABILITIES.jobsManage,
   CAPABILITIES.analyticsView,
   CAPABILITIES.securityView,
+  CAPABILITIES.operationsView,
   CAPABILITIES.contentModerate,
   CAPABILITIES.sourcesManage,
   CAPABILITIES.supportAssist,
@@ -143,6 +144,7 @@ test("scoped admin roles are active and grant their intended capabilities", () =
   assert.ok(ACTIVE_ROLES.includes("SupportAgent"));
   assert.ok(roleHasCapability("SupportAgent", CAPABILITIES.supportAssist));
   assert.ok(roleHasCapability("SupportAgent", CAPABILITIES.adminAccess));
+  assert.ok(roleHasCapability("SupportAgent", CAPABILITIES.operationsView));
   assert.ok(!roleHasCapability("SupportAgent", CAPABILITIES.platformSuperuser));
   assert.ok(!roleHasCapability("SupportAgent", CAPABILITIES.membersManage));
 });

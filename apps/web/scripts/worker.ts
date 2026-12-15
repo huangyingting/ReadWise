@@ -10,6 +10,7 @@ import { isAiConfigured } from "@/lib/ai";
 import { isSpeechConfigured } from "@/lib/speech";
 import { isScraperFeatureEnabled } from "@/lib/runtime-config/feature-flags";
 import { isSupportedLanguage } from "@/lib/translation";
+import { flushErrorRecords, registerPersistentErrorSink } from "@/lib/observability/error-store";
 import { runCli, isMain, addUniqueFromCsv, warnUnknown, registerShutdownSignals } from "./lib/cli";
 
 type Args = {
@@ -170,11 +171,18 @@ async function main(): Promise<number> {
   const controller = new AbortController();
   const logger = createConsoleLogger();
   registerShutdownSignals(controller, logger);
+  // Job failures and dead letters become durable error groups (#1340).
+  registerPersistentErrorSink();
 
   const registry = await syncCanaryDiscoverySources();
   logger.info("discovery source registry synced", { sources: registry.synced });
 
-  await runJobWorker(buildJobWorkerOptions(args, controller, logger, scraperEnabled));
+  try {
+    await runJobWorker(buildJobWorkerOptions(args, controller, logger, scraperEnabled));
+  } finally {
+    // Store errors still waiting for the next flush before the process exits.
+    await flushErrorRecords();
+  }
   return 0;
 }
 

@@ -2576,3 +2576,78 @@ model ArticleContentVersion {
   @@index([articleId, status])
   @@index([status])
 }
+
+/// Triage state of an error group (#1340).
+enum ErrorGroupStatus {
+  OPEN
+  RESOLVED
+  IGNORED
+}
+
+/// Captured errors sharing one fingerprint (#1340). `message` is the controlled
+/// machine reason from `captureError`, never user content.
+model ErrorGroup {
+  id           String           @id @default(cuid())
+  fingerprint  String           @unique
+  name         String
+  message      String
+  /// controlled: "server" | "worker" | "client" | "unknown" (most recent)
+  source       String
+  /// controlled: "fatal" | "error" | "warning" | "info" (worst seen)
+  severity     String
+  topFrame     String?
+  lastRoute    String?
+  status       ErrorGroupStatus @default(OPEN)
+  count        Int              @default(0)
+  firstSeenAt  DateTime
+  lastSeenAt   DateTime
+  firstRelease String
+  lastRelease  String
+  resolvedAt   DateTime?
+  /// Set when a resolved group occurs again.
+  regressedAt  DateTime?
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  hours       ErrorGroupHour[]
+  occurrences ErrorOccurrence[]
+
+  @@index([lastSeenAt])
+  @@index([status, lastSeenAt])
+  @@index([firstSeenAt])
+}
+
+/// Occurrences of an error group per hour, for trends and spikes.
+model ErrorGroupHour {
+  groupId String
+  hour    DateTime
+  count   Int      @default(0)
+
+  group ErrorGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@id([groupId, hour])
+  @@index([hour])
+}
+
+/// A sampled occurrence of an error group, so a request can be looked up.
+model ErrorOccurrence {
+  id         String   @id @default(cuid())
+  groupId    String
+  occurredAt DateTime
+  requestId  String?
+  release    String
+  route      String?
+  source     String
+  severity   String
+  /// controlled: "web" | "ios" | "android" | "other"
+  client     String?
+  appVersion String?
+  /// Scrubbed extras from `captureError` (for example a render `digest`).
+  extra      Json     @default("{}")
+
+  group ErrorGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@index([groupId, occurredAt])
+  @@index([requestId])
+  @@index([occurredAt])
+}

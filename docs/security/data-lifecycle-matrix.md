@@ -1,7 +1,7 @@
 ---
 type: "reference"
 status: "current"
-last_updated: "2026-12-13"
+last_updated: "2026-12-15"
 description: "Documents data classification, retention, export, cascade, and privacy treatment across Prisma models and client stores. Captures current model-by-model classification, deletion behavior, retention windows, export handling, and follow-up gaps."
 ---
 
@@ -207,6 +207,12 @@ flowchart TD
 > frameworks (PCI-DSS, SOC 2, GDPR legitimate-interest). Override via
 > `AUDIT_LOG_RETENTION_DAYS`. Do NOT reduce below 90 days without a
 > legal/compliance review. The helper does not run automatically.
+
+### Captured errors
+
+| Model | Owning subsystem | Classification | Exported | User deletion | Tenant deletion | Retention | Log/metadata safe |
+|---|---|---|---|---|---|---|---|
+| `ErrorGroup`, `ErrorGroupHour`, `ErrorOccurrence` (fingerprint, controlled message, top frame, route, release, counts; per occurrence: time, requestId, source, client, appVersion, scrubbed extras) | Observability | **operational** | ⛔ | Not linked — no user id is stored | Not applicable | Occurrences and hourly counts 30 days, groups not seen for 90 days; pruned by retention maintenance (area `errors`, `apps/web/src/lib/observability/error-groups.ts`) | Only what `captureError` produces: controlled machine reasons instead of error messages, extras scrubbed by the shared redaction policy |
 
 ---
 

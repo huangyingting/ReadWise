@@ -1,7 +1,7 @@
 ---
 type: "policy"
 status: "current"
-last_updated: "2026-12-14"
+last_updated: "2026-12-15"
 description: "Documents global, tenant, and classroom capability resolution boundaries. Captures current role-to-capability mappings, guard usage, denial behavior, and authorization testing expectations."
 ---
 
@@ -52,6 +52,7 @@ Capabilities are string literals exported by `CAPABILITIES`.
 | `jobs.manage` | Operate background queue and backfills. | `Admin` |
 | `analytics.view` | View product/AI/admin analytics. | `Admin`, `SupportAgent` |
 | `security.view` | View security and audit-log surfaces. | `Admin` |
+| `operations.view` | View operations health and captured errors; resolve, ignore, or reopen error groups. | `Admin`, `SupportAgent` |
 | `content.moderate` | Review/takedown user-visible content and triage content reports. | `Admin`, `Moderator` |
 | `sources.manage` | Sync/toggle content sources, discovery, candidate review, and incremental-scraping governance. | `Admin` |
 | `support.assist` | Use support tooling on a member. | `Admin`, `SupportAgent` |
@@ -106,7 +107,7 @@ These roles are assignable global `User.role` values backed by the Prisma
 | --- | --- | --- |
 | `Moderator` | Content-review role for high-volume moderation without full admin access. | `content.moderate`, `articles.manage`, `admin.access` |
 | `ContentEditor` | Editorial role for staff who create/edit articles and tags but do not manage members or jobs. | `articles.manage`, `tags.manage`, `admin.access` |
-| `SupportAgent` | Support-tooling role for customer-success staff. | `support.assist`, `analytics.view`, `admin.access` |
+| `SupportAgent` | Support-tooling role for customer-success staff. | `support.assist`, `analytics.view`, `operations.view`, `admin.access` |
 
 Only `Admin` grants `members.manage`, so scoped admin roles cannot assign roles
 or escalate their own access.
@@ -210,6 +211,7 @@ Admin UI sections use capabilities rather than raw role checks:
 | `/admin/jobs` | `jobs.manage` |
 | `/admin/analytics` and `/admin/analytics/ai` | `analytics.view` |
 | `/admin/security` | `security.view` |
+| `/admin/errors` | `operations.view` |
 
 The shell (sidebar, user menu, mobile More sheet, and command palette) offers
 the **Admin** entry to every role with `admin.access` (`canOpenAdmin` in

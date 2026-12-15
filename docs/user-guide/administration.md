@@ -1,8 +1,8 @@
 ---
 type: "guide"
 status: "current"
-last_updated: "2026-12-14"
-description: "For administrators: the admin area's dashboard and analytics, article management and moderation, content sources, people (members, invitations, organizations), content reports, background jobs, and security."
+last_updated: "2026-12-15"
+description: "For administrators: the admin area's dashboard and analytics, article management and moderation, content sources, people (members, invitations, organizations), content reports, background jobs, errors, and security."
 ---
 
 # Administration
@@ -80,7 +80,7 @@ The site roles are:
 | **Reader** | Use ReadWise as a learner (the default). |
 | **Moderator** | Review and moderate articles. |
 | **ContentEditor** | Manage articles and tags. |
-| **SupportAgent** | Use support tools and view analytics. |
+| **SupportAgent** | Use support tools, view analytics, and triage errors. |
 | **Admin** | Everything, including members, organizations, jobs, and security. |
 
 Teachers are not a site role: teaching rights come from an organization's
@@ -109,6 +109,19 @@ failed jobs to see the error, and **Retry**, **Cancel**, or **Archive** jobs.
 once.
 
 ![Background jobs](./admin-jobs.png)
+
+**Errors** lists the errors the site, the background worker, and the apps
+have run into, grouped so that repeats of the same problem appear once. Choose
+a time window, filter by status or source, or tick **New in this release** to
+see what the latest update introduced. A **Regressed** badge marks an error
+that came back after it was resolved. When a user quotes a reference from an
+error message, search for it to find the error. Open an error for its daily
+trend and recent occurrences, then **Resolve** it once it is fixed, **Ignore**
+it if it is expected, or **Reopen** it.
+
+![Errors](./admin-errors.png)
+
+![One error with its daily trend and recent occurrences](./admin-error.png)
 
 **Security** lists security events (such as blocked requests) and the audit
 log of administrative actions.

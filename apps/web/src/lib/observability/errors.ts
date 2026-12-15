@@ -157,7 +157,11 @@ export function fingerprint(error: { name?: string; message?: string; stack?: st
 /** Counts occurrences per fingerprint for the alert threshold (this process). */
 const occurrenceCounts = new Map<string, number>();
 
-const defaultSink: ErrorSink = (record) => {
+/**
+ * The default sink: one structured `error.captured` log line. Exported so a
+ * persistent sink (`error-store.ts`) can keep logging while it also stores.
+ */
+export const logErrorRecord: ErrorSink = (record) => {
   log.error("error.captured", {
     fingerprint: record.fingerprint,
     errorName: record.name,
@@ -186,7 +190,7 @@ const defaultAlertHook: AlertHook = (record) => {
   });
 };
 
-let activeSink: ErrorSink = defaultSink;
+let activeSink: ErrorSink = logErrorRecord;
 let activeAlertHook: AlertHook = defaultAlertHook;
 
 /**

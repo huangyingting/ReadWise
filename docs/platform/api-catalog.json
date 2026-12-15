@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-12-15T00:19:50.841Z",
-  "routeCount": 188,
-  "methodCount": 238,
+  "generatedAt": "2026-12-15T04:34:07.320Z",
+  "routeCount": 190,
+  "methodCount": 241,
   "routes": [
     {
       "path": "/api/account-mail/tick",
@@ -1223,6 +1223,92 @@
             "action",
             "definitionVersion",
             "reason"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "/api/v1/admin/errors",
+      "file": "src/app/api/v1/admin/errors/route.ts",
+      "runtime": "default",
+      "methods": [
+        {
+          "method": "GET",
+          "authMode": "capability",
+          "capability": "operations.view",
+          "hasBodySchema": false,
+          "hasParamsSchema": false,
+          "hasQuerySchema": true,
+          "responseFormat": "json",
+          "notes": [
+            "contract: adminListErrorGroups",
+            "capability: operations.view"
+          ],
+          "successStatus": 200,
+          "responseKeys": [
+            "groups",
+            "page",
+            "pageCount",
+            "release",
+            "total"
+          ],
+          "queryParamNames": [
+            "newInRelease",
+            "page",
+            "q",
+            "source",
+            "status",
+            "window"
+          ],
+          "bodyFieldNames": null
+        }
+      ]
+    },
+    {
+      "path": "/api/v1/admin/errors/{id}",
+      "file": "src/app/api/v1/admin/errors/[id]/route.ts",
+      "runtime": "default",
+      "methods": [
+        {
+          "method": "GET",
+          "authMode": "capability",
+          "capability": "operations.view",
+          "hasBodySchema": false,
+          "hasParamsSchema": true,
+          "hasQuerySchema": false,
+          "responseFormat": "json",
+          "notes": [
+            "contract: adminGetErrorGroup",
+            "capability: operations.view"
+          ],
+          "successStatus": 200,
+          "responseKeys": [
+            "group"
+          ],
+          "queryParamNames": null,
+          "bodyFieldNames": null
+        },
+        {
+          "method": "PATCH",
+          "authMode": "capability",
+          "capability": "operations.view",
+          "hasBodySchema": true,
+          "hasParamsSchema": true,
+          "hasQuerySchema": false,
+          "responseFormat": "json",
+          "notes": [
+            "contract: adminUpdateErrorGroup",
+            "capability: operations.view"
+          ],
+          "successStatus": 200,
+          "responseKeys": [
+            "id",
+            "ok",
+            "status"
+          ],
+          "queryParamNames": null,
+          "bodyFieldNames": [
+            "status"
           ]
         }
       ]

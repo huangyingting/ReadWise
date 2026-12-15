@@ -63,6 +63,8 @@ let workerCalls: unknown[];
 let workerLoggerEntries: Array<{ level: "info" | "warn" | "error"; args: unknown[] }>;
 let discoverySyncCalls: number;
 let disconnects: number;
+let errorSinkRegistrations: number;
+let errorFlushes: number;
 
 function resetState(): void {
   aiConfigured = true;
@@ -82,6 +84,8 @@ function resetState(): void {
   workerLoggerEntries = [];
   discoverySyncCalls = 0;
   disconnects = 0;
+  errorSinkRegistrations = 0;
+  errorFlushes = 0;
 }
 
 function formatValue(value: unknown): string {
@@ -266,6 +270,19 @@ mock.module("@/lib/observability/logger", {
       warn: (...args: unknown[]) => loggerEntries.push({ name, level: "warn", args }),
       error: (...args: unknown[]) => loggerEntries.push({ name, level: "error", args }),
     }),
+  },
+});
+
+mock.module("@/lib/observability/error-store", {
+  namedExports: {
+    registerPersistentErrorSink: () => {
+      errorSinkRegistrations++;
+      return () => undefined;
+    },
+    flushErrorRecords: async () => {
+      errorFlushes++;
+      return 0;
+    },
   },
 });
 
@@ -488,6 +505,8 @@ test("worker main covers help, translation validation, provider warnings, and wo
   assert.equal(typeof opts.discovery?.fetchPage, "function");
   assert.equal(opts.backfill, true);
   assert.equal(discoverySyncCalls, 1);
+  assert.equal(errorSinkRegistrations, 1, "captured worker errors are stored");
+  assert.equal(errorFlushes, 1, "queued errors are flushed before the worker exits");
 });
 
 test("worker main skips discovery and backfill crawling when the scraper kill switch is off", async () => {

@@ -1,7 +1,7 @@
 ---
 type: "runbook"
 status: "current"
-last_updated: "2026-12-14"
+last_updated: "2026-12-15"
 description: "Documents Operations-owned admin surfaces, persistent job queue, worker lifecycle, processing state, scripts, and audit-log relationships. Captures current job statuses, retries, locking, backfill/rebuild/repair workflows, dashboards, metrics, source operations, and operator checklists."
 ---
 
@@ -55,6 +55,7 @@ flowchart TD
 | Analytics | `/admin/analytics`, `/admin/analytics/ai`, `/api/v1/admin/analytics/**`, `/api/v1/admin/ai/usage` | `analytics.view` | Product analytics, AI ledger, processing health, exports. |
 | Security | `/admin/security`, `/api/v1/admin/security/events`, `/api/v1/admin/audit-logs` | `security.view` | Security events and durable audit log reads. |
 | Metrics/SLO | `/api/v1/admin/metrics`, `/api/v1/admin/slo` | `security.view` | Prometheus-style metrics and SLO evaluation. |
+| Errors | `/admin/errors`, `/admin/errors/[id]`, `/api/v1/admin/errors/**` | `operations.view` | Captured error groups: trend, recent occurrences, search by request id, resolve / ignore / reopen. |
 
 Admin pages are rendered inside `apps/web/src/app/admin/layout.tsx`, which requires admin
 access and shows `AdminNav`: the sections the user's role can open, grouped as
@@ -312,8 +313,10 @@ npm run maintenance:retention -w @readwise/web -- --execute --analytics-days 400
 ```
 
 The CLI and authenticated endpoint share one orchestration module. It dispatches
-analytics, AI-ledger, audit-log, terminal-job, Account Admission, and
-device-auth (expired mobile device sessions and hand-off codes) retention.
+analytics, AI-ledger, audit-log, terminal-job, Account Admission,
+device-auth (expired mobile device sessions and hand-off codes), and errors
+(captured-error occurrences and hourly counts after 30 days, error groups not
+seen for 90 days) retention.
 Both surfaces emit metadata-only JSON: area, retention window, matched count,
 and deleted count. They never read or log prompts, article text, selected text,
 definitions, translations, tokens, cookies, or credentials.
@@ -660,6 +663,24 @@ Step vocabulary is derived from the feature registry (`PROCESSING_STEPS`), so
 the dashboard and pipeline always agree on step names without a separate
 mapping.
 
+### Error groups (`/admin/errors`)
+
+`listErrorGroups()` and `getErrorGroup()`
+(`apps/web/src/lib/observability/error-groups.ts`) read the durable error
+store the web server and worker write (see
+[observability § Durable error groups](../observability/overview.md#durable-error-groups)):
+
+- Groups seen in the selected window (24 hours, 7 days, 30 days), newest
+  first, with the count inside the window and in total, status, source,
+  severity, last route, and first release ("New" when it is the running
+  release).
+- Search matches the controlled message, name, or fingerprint; a hex string of
+  six or more characters also matches the start of a stored request id, so a
+  support reference finds its group.
+- A group's page: 14 days of daily counts (UTC), up to 25 recent occurrences
+  (request id, route, client, release, scrubbed extras such as the Next.js
+  `digest` or a job id), and Resolve / Ignore / Reopen.
+
 ### Metrics and SLO (`/api/v1/admin/metrics`, `/api/v1/admin/slo`)
 
 Operations emits Prometheus-style metrics via `recordJobQueueEvent` and
@@ -709,6 +730,7 @@ never erases the investigation trail.
 - Jobs: `admin.job.retry`, `admin.job.cancel`, `admin.job.archive`,
   `admin.job.backfill`.
 - Privacy/retention: `admin.ledger_erasure`.
+- Operations: `admin.error_group.status`.
 - Account/self-service: `article.import`, `account.export`, `account.delete`.
 - Security: `security.admin_access_denied`, `admin.audit_logs.read`.
 

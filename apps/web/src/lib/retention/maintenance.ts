@@ -11,6 +11,11 @@ import {
 } from "@/lib/jobs/retention";
 import { countOldAuditLogs, pruneOldAuditLogs } from "@/lib/security/audit";
 import { countExpiredDeviceAuth, pruneExpiredDeviceAuth } from "@/lib/auth/device-sessions";
+import {
+  countOldErrorHistory,
+  ERROR_DETAIL_RETENTION_DAYS,
+  pruneOldErrorHistory,
+} from "@/lib/observability/error-groups";
 import { aiLedgerRetentionDays } from "@/lib/runtime-config/ai";
 import { analyticsRetentionDays } from "@/lib/runtime-config/analytics";
 import { accountAdmissionRetentionDays } from "@/lib/runtime-config/account-admission";
@@ -23,7 +28,8 @@ export type MaintenanceArea =
   | "audit"
   | "jobs"
   | "account-admission"
-  | "device-auth";
+  | "device-auth"
+  | "errors";
 
 export type RetentionOptions = {
   dryRun: boolean;
@@ -119,6 +125,14 @@ export async function runRetentionMaintenance(
       options.dryRun,
       (days) => countExpiredDeviceAuth(days),
       (days) => pruneExpiredDeviceAuth(days),
+    ),
+    // Captured error occurrences and hourly counts; groups unseen for 90 days.
+    runArea(
+      "errors",
+      ERROR_DETAIL_RETENTION_DAYS,
+      options.dryRun,
+      (days) => countOldErrorHistory(days),
+      (days) => pruneOldErrorHistory(days),
     ),
   ]);
   return { dryRun: options.dryRun, executed: !options.dryRun, results };

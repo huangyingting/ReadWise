@@ -14,6 +14,9 @@ const counts = {
   resetTokens: 0,
   deviceSessions: 0,
   deviceAuthCodes: 0,
+  errorOccurrences: 0,
+  errorHours: 0,
+  errorGroups: 0,
 };
 const deletes = {
   analytics: 0,
@@ -26,6 +29,9 @@ const deletes = {
   resetTokens: 0,
   deviceSessions: 0,
   deviceAuthCodes: 0,
+  errorOccurrences: 0,
+  errorHours: 0,
+  errorGroups: 0,
 };
 let auditCreates: Array<{ data: Record<string, unknown> }> = [];
 let transactionCalls = 0;
@@ -71,6 +77,18 @@ type PrismaMock = {
     deleteMany: (args: unknown) => Promise<{ count: number }>;
   };
   deviceAuthCode: {
+    count: (args: unknown) => Promise<number>;
+    deleteMany: (args: unknown) => Promise<{ count: number }>;
+  };
+  errorOccurrence: {
+    count: (args: unknown) => Promise<number>;
+    deleteMany: (args: unknown) => Promise<{ count: number }>;
+  };
+  errorGroupHour: {
+    count: (args: unknown) => Promise<number>;
+    deleteMany: (args: unknown) => Promise<{ count: number }>;
+  };
+  errorGroup: {
     count: (args: unknown) => Promise<number>;
     deleteMany: (args: unknown) => Promise<{ count: number }>;
   };
@@ -183,6 +201,36 @@ const prismaMock: PrismaMock = {
       return { count: deletes.deviceAuthCodes };
     },
   },
+  errorOccurrence: {
+    count: async (args: unknown) => {
+      countArgs.errorOccurrences = [args];
+      return counts.errorOccurrences;
+    },
+    deleteMany: async (args: unknown) => {
+      deleteArgs.errorOccurrences = [args];
+      return { count: deletes.errorOccurrences };
+    },
+  },
+  errorGroupHour: {
+    count: async (args: unknown) => {
+      countArgs.errorHours = [args];
+      return counts.errorHours;
+    },
+    deleteMany: async (args: unknown) => {
+      deleteArgs.errorHours = [args];
+      return { count: deletes.errorHours };
+    },
+  },
+  errorGroup: {
+    count: async (args: unknown) => {
+      countArgs.errorGroups = [args];
+      return counts.errorGroups;
+    },
+    deleteMany: async (args: unknown) => {
+      deleteArgs.errorGroups = [args];
+      return { count: deletes.errorGroups };
+    },
+  },
   $transaction: async <T>(fn: (tx: typeof prismaMock) => Promise<T>) => {
     transactionCalls++;
     return fn(prismaMock);
@@ -207,6 +255,9 @@ beforeEach(() => {
   counts.resetTokens = 8;
   counts.deviceSessions = 1;
   counts.deviceAuthCodes = 2;
+  counts.errorOccurrences = 3;
+  counts.errorHours = 2;
+  counts.errorGroups = 1;
   deletes.analytics = 20;
   deletes.ai = 30;
   deletes.audit = 40;
@@ -217,6 +268,9 @@ beforeEach(() => {
   deletes.resetTokens = 80;
   deletes.deviceSessions = 10;
   deletes.deviceAuthCodes = 20;
+  deletes.errorOccurrences = 30;
+  deletes.errorHours = 20;
+  deletes.errorGroups = 10;
   auditCreates = [];
   transactionCalls = 0;
   countArgs = {};
@@ -252,6 +306,7 @@ test("retention maintenance defaults to dry-run count output", async () => {
     ["jobs", 5, 0],
     ["account-admission", 26, 0],
     ["device-auth", 3, 0],
+    ["errors", 6, 0],
   ]);
   assert.deepEqual(deleteArgs, {});
   assert.match(errors[0]!, /Dry run only/);
@@ -284,8 +339,9 @@ test("retention maintenance executes all retention helpers when explicit", async
     ["jobs", 50],
     ["account-admission", 260],
     ["device-auth", 30],
+    ["errors", 60],
   ]);
-  assert.equal(Object.keys(deleteArgs).length, 10);
+  assert.equal(Object.keys(deleteArgs).length, 13);
   assert.deepEqual(errors, []);
 });
 

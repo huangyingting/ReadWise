@@ -1262,3 +1262,71 @@ export const SloStatus = z.object({
     ),
   }),
 });
+
+// ---- error tracking ---------------------------------------------------------
+
+export const ERROR_GROUP_STATUSES = ["OPEN", "RESOLVED", "IGNORED"] as const;
+export const ERROR_WINDOWS = ["24h", "7d", "30d"] as const;
+export const ERROR_SOURCES = ["server", "worker", "client", "unknown"] as const;
+export const ErrorGroupsQuery = z.object({
+  /** Omitted (or `all`) lists every status. */
+  status: z.enum(ERROR_GROUP_STATUSES).optional().catch(undefined),
+  source: z.enum(ERROR_SOURCES).optional().catch(undefined),
+  window: z.enum(ERROR_WINDOWS).catch("24h").default("24h"),
+  /** Name, message, or fingerprint text, or the start of a request id (a support reference). */
+  q: filterQuery(200),
+  /** Only groups first seen in the running release. */
+  newInRelease: z
+    .string()
+    .optional()
+    .transform((raw) => raw === "1" || raw === "true"),
+  page: PAGE,
+});
+const ErrorGroupFields = {
+  id: z.string(),
+  fingerprint: z.string(),
+  name: z.string(),
+  message: z.string(),
+  source: z.string(),
+  severity: z.string(),
+  status: z.enum(ERROR_GROUP_STATUSES),
+  count: z.number(),
+  firstSeenAt: IsoDateTime,
+  lastSeenAt: IsoDateTime,
+  firstRelease: z.string(),
+  lastRelease: z.string(),
+  lastRoute: z.string().nullable(),
+  regressedAt: IsoDateTime.nullable(),
+};
+export const ErrorGroupList = z.object({
+  groups: z.array(z.object({ ...ErrorGroupFields, windowCount: z.number() })),
+  total: z.number(),
+  page: z.number(),
+  pageCount: z.number(),
+  /** The running release, for "new in this release". */
+  release: z.string(),
+});
+export const ErrorGroupDetail = z.object({
+  group: z.object({
+    ...ErrorGroupFields,
+    topFrame: z.string().nullable(),
+    resolvedAt: IsoDateTime.nullable(),
+    daily: z.array(z.object({ day: z.string(), count: z.number() })),
+    occurrences: z.array(
+      z.object({
+        id: z.string(),
+        occurredAt: IsoDateTime,
+        requestId: z.string().nullable(),
+        release: z.string(),
+        route: z.string().nullable(),
+        source: z.string(),
+        severity: z.string(),
+        client: z.string().nullable(),
+        appVersion: z.string().nullable(),
+        extra: z.record(z.string(), z.unknown()),
+      }),
+    ),
+  }),
+});
+export const UpdateErrorGroupBody = z.object({ status: z.enum(ERROR_GROUP_STATUSES) });
+export const ErrorGroupUpdated = z.object({ ...Ok, id: z.string(), status: z.enum(ERROR_GROUP_STATUSES) });
