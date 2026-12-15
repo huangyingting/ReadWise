@@ -4,6 +4,7 @@ import { requireOnboardedSession } from "@/lib/auth/session";
 import { isTodaySessionFeatureEnabled } from "@/lib/runtime-config/feature-flags";
 import { loadTodayViewModel } from "@/lib/engagement/today-session";
 import { HIGHLIGHT_NOTE_MAX, listRecentArticleHighlights } from "@/lib/annotations";
+import { getProgressSummaries } from "@/lib/engagement";
 import ArticleCardView from "@/components/library/ArticleCardView";
 import ListingProgressSync from "@/components/library/ListingProgressSync";
 import ListingBookmarkSync from "@/components/library/ListingBookmarkSync";
@@ -55,6 +56,9 @@ export default async function TodayPage() {
   const isCompleted = vm.completedAt != null;
   const showsCompletionCard = Boolean(vm.completedAt);
   const hasBackups = vm.backups.length > 0;
+  // Cards show the learner's progress, like every other article listing.
+  const cardArticleIds = [...(vm.primaryArticle ? [vm.primaryArticle.id] : []), ...vm.backups.map((article) => article.id)];
+  const progress = cardArticleIds.length > 0 ? await getProgressSummaries(session.user.id, cardArticleIds) : {};
   // The optional reflection is offered once reading is done; it attaches to one
   // of the learner's highlights in today's article.
   const reflectionHighlights =
@@ -108,6 +112,7 @@ export default async function TodayPage() {
                   <ArticleCardView
                     key={article.id}
                     article={article}
+                    progress={progress[article.id]}
                     setTodayEnabled
                   />
                 ))}
@@ -140,7 +145,7 @@ export default async function TodayPage() {
           {vm.primaryArticle ? (
             <Section title={primaryArticleTitle}>
               <div className="grid grid-cols-1 gap-[var(--space-4)] sm:max-w-[var(--container-narrow)]">
-                <ArticleCardView article={vm.primaryArticle} />
+                <ArticleCardView article={vm.primaryArticle} progress={progress[vm.primaryArticle.id]} />
               </div>
               <ListingProgressSync articleIds={[vm.primaryArticle.id]} />
               <ListingBookmarkSync articleIds={[vm.primaryArticle.id]} />
