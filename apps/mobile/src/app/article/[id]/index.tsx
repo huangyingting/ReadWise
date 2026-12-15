@@ -23,7 +23,8 @@ import { SelectionBar } from "@/ui/SelectionBar";
 import { TextSizeSheet } from "@/ui/TextSizeSheet";
 import { ErrorState, LoadingState, Screen, errorMessage } from "@/ui/primitives";
 import { space, useTheme } from "@/ui/theme";
-import { WordSheet, definitionSummary } from "@/ui/WordSheet";
+import { definitionSummary } from "@/reader/definition";
+import { WordSheet } from "@/ui/WordSheet";
 
 export default function ArticleScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();

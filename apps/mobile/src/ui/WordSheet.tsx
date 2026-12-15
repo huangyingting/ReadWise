@@ -8,15 +8,6 @@ import { radius, space, useTheme } from "./theme";
 
 const TIER_LABELS = { top1k: "Very common", top5k: "Common", academic: "Academic" } as const;
 
-/** First definition, formatted the way the web reader saves it. */
-export function definitionSummary(entry: DictionaryEntry | undefined): { explanation?: string; example?: string } {
-  const meaning = entry?.found ? entry.meanings[0] : undefined;
-  const definition = meaning?.definitions[0];
-  return {
-    explanation: meaning && definition ? `(${meaning.partOfSpeech}) ${definition.definition}` : undefined,
-    example: definition?.example ?? undefined,
-  };
-}
 
 /** Plays the dictionary's pronunciation recording; keyed by URL so each word gets its own player. */
 function PronunciationButton({ uri }: { uri: string }) {

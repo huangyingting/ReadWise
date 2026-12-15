@@ -1,5 +1,5 @@
 import { currentCard, grade, isFinished, reveal, startReview } from "@/study/session";
-import { definitionSummary } from "@/ui/WordSheet";
+import { definitionSummary } from "@/reader/definition";
 
 const card = (id: string) => ({ id, word: id, explanation: null, example: null, contextSentence: null, articleId: null });
 
