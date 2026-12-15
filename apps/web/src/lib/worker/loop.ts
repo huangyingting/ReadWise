@@ -4,7 +4,7 @@ import {
 } from "@/lib/jobs";
 import { sleep, isAbort } from "./sleep";
 import type { ClaimedJobExecutor } from "./claimed-execution";
-import type { WorkerLogger, JobWorkerStats } from "./types";
+import type { WorkerActivity, WorkerLogger, JobWorkerStats } from "./types";
 
 /** Options forwarded from JobWorkerOptions that the loop needs. */
 export type WorkerLoopOptions = {
@@ -13,6 +13,7 @@ export type WorkerLoopOptions = {
   types?: JobType[];
   once?: boolean;
   signal?: AbortSignal;
+  activity?: WorkerActivity;
 };
 
 /** Injectable dependencies for the runtime loop (all default to real implementations). */
@@ -67,6 +68,7 @@ export async function runWorkerLoop(
       }
 
       stats.polls++;
+      options.activity?.polled();
       const job = await claimFn(workerId, {
         types: options.types,
         lockTtlMs: options.lockTtlMs,
@@ -82,7 +84,9 @@ export async function runWorkerLoop(
       }
 
       stats.claimed++;
+      options.activity?.jobStarted();
       const result = await executeClaimedJob(job);
+      options.activity?.jobFinished(result.outcome);
 
       switch (result.outcome) {
         case "completed":

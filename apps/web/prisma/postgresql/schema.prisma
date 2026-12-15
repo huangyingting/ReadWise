@@ -2651,3 +2651,24 @@ model ErrorOccurrence {
   @@index([requestId])
   @@index([occurredAt])
 }
+
+/// One background worker process (#1341). The worker writes its row every 30
+/// seconds while its job loop is making progress; a stale `lastBeatAt` with no
+/// `stoppedAt` means a crashed or stalled worker. Rows older than a day are
+/// pruned by the workers themselves.
+model WorkerHeartbeat {
+  /// The worker id that also owns job locks.
+  id            String    @id
+  hostname      String
+  release       String
+  startedAt     DateTime
+  lastBeatAt    DateTime
+  /// When the loop last finished a job.
+  lastJobAt     DateTime?
+  jobsCompleted Int       @default(0)
+  jobsFailed    Int       @default(0)
+  /// Set on a graceful shutdown.
+  stoppedAt     DateTime?
+
+  @@index([lastBeatAt])
+}

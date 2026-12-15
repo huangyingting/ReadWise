@@ -1,7 +1,7 @@
 ---
 type: "reference"
 status: "current"
-last_updated: "2026-12-14"
+last_updated: "2026-12-15"
 description: "Documents server-side runtime-config ownership, the direct process.env allowlist, typed environment helpers, and narrow build/test/maintenance adapters. Captures current env-var ownership, feature switches, optional-provider config, and server-only import boundaries."
 ---
 
@@ -223,6 +223,7 @@ does not import an SMTP client or hold the shared DKIM private key.
 | `APP_VERSION` | package version or `0.0.0` | `observability.ts` |
 | `ERROR_REPORTING_PROVIDER` | `log` | `observability.ts` |
 | `ERROR_ALERT_THRESHOLD` | `10` | `observability.ts` |
+| `WORKER_HEARTBEAT_FILE` | `/tmp/readwise-worker-heartbeat` | `observability.ts` |
 | `TRUSTED_PROXY_HEADER`, `TRUSTED_PROXY_LIST`, `TRUSTED_PROXY_HOPS` | optional trusted client-IP strategies | `security.ts` |
 | `CSRF_ALLOWED_ORIGINS` | empty; `NEXTAUTH_URL`/`APP_URL`/`NEXT_PUBLIC_APP_URL` origins are always trusted | `security.ts` |
 | `CSRF_ENFORCE` | on unless `false`/`0`/`off`/`no` | `security.ts` |
@@ -256,7 +257,7 @@ does not import an SMTP client or hold the shared DKIM private key.
 | `apps/web/src/lib/runtime-config/dictionary.ts` | `dictionary` | `DICTIONARY_PROVIDER`, `LOCAL_DICTIONARY_DIR`, `LOCAL_DICTIONARY_LANGUAGE` |
 | `apps/web/src/lib/runtime-config/feature-flags.ts` | `isFeatureEnabled`, `isAiFeatureEnabled`, `isTtsFeatureEnabled`, `isPushFeatureEnabled`, `isScraperFeatureEnabled` | `FEATURE_AI_ENABLED`, `FEATURE_TTS_ENABLED`, `FEATURE_PUSH_ENABLED`, `FEATURE_SCRAPER_ENABLED`, `FEATURE_TODAY_SESSION_ENABLED` |
 | `apps/web/src/lib/runtime-config/oauth.ts` | `oauth` | `GOOGLE_CLIENT_*`, `AZURE_AD_*` |
-| `apps/web/src/lib/runtime-config/observability.ts` | `observability` | `LOG_LEVEL`, `TRACING_ENABLED`, `OTEL_*`, `OTEL_SERVICE_NAME`, `APP_VERSION`, `ERROR_REPORTING_PROVIDER`, `ERROR_ALERT_THRESHOLD` |
+| `apps/web/src/lib/runtime-config/observability.ts` | `observability` | `LOG_LEVEL`, `TRACING_ENABLED`, `OTEL_*`, `OTEL_SERVICE_NAME`, `APP_VERSION`, `ERROR_REPORTING_PROVIDER`, `ERROR_ALERT_THRESHOLD`, `WORKER_HEARTBEAT_FILE` |
 | `apps/web/src/lib/runtime-config/push.ts` | `push` | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` |
 | `apps/web/src/lib/runtime-config/rate-limit.ts` | `rateLimit` | `RATE_LIMIT_*`, `RATE_LIMIT_WINDOW_MS`, `RATE_LIMIT_STORE` |
 | `apps/web/src/lib/runtime-config/runtime.ts` | — (readiness only) | Composes all sections for `/api/ready`. Validates `DATABASE_URL`, `PRISMA_SCHEMA_PATH`, `NEXTAUTH_SECRET`, `NEXTAUTH_URL`. |

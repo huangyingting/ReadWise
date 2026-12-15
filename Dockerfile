@@ -106,6 +106,10 @@ COPY --chown=nextjs:nodejs infra/worker-entrypoint.sh /app/infra/worker-entrypoi
 RUN chmod +x /app/infra/worker-entrypoint.sh
 
 USER nextjs
+# Healthy while the job loop makes progress: the worker touches this file every
+# 30 seconds and stops touching it when the loop stalls (#1341).
+HEALTHCHECK --interval=30s --timeout=5s --start-period=120s --retries=3 \
+  CMD node -e "const f=process.env.WORKER_HEARTBEAT_FILE||'/tmp/readwise-worker-heartbeat';process.exit(Date.now()-require('fs').statSync(f).mtimeMs<120000?0:1)"
 ENTRYPOINT ["/app/infra/worker-entrypoint.sh"]
 CMD ["npm", "run", "worker"]
 

@@ -40,6 +40,8 @@ type WorkerOptions = {
   process: ProcessOpts;
   discovery?: { fetchPage?: unknown };
   backfill?: boolean;
+  workerId?: string;
+  activity?: { polled: () => void };
 };
 
 const processPath = fileURLToPath(new URL("../scripts/process.ts", import.meta.url));
@@ -65,6 +67,7 @@ let discoverySyncCalls: number;
 let disconnects: number;
 let errorSinkRegistrations: number;
 let errorFlushes: number;
+let heartbeatEvents: string[];
 
 function resetState(): void {
   aiConfigured = true;
@@ -86,6 +89,7 @@ function resetState(): void {
   disconnects = 0;
   errorSinkRegistrations = 0;
   errorFlushes = 0;
+  heartbeatEvents = [];
 }
 
 function formatValue(value: unknown): string {
@@ -286,8 +290,23 @@ mock.module("@/lib/observability/error-store", {
   },
 });
 
+mock.module("@/lib/worker/heartbeat", {
+  namedExports: {
+    createWorkerHeartbeat: (options: { workerId: string; file: string | null }) => ({
+      activity: { polled: () => undefined, jobStarted: () => undefined, jobFinished: () => undefined },
+      start: async () => {
+        heartbeatEvents.push(`start:${options.workerId}:${options.file}`);
+      },
+      stop: async () => {
+        heartbeatEvents.push("stop");
+      },
+    }),
+  },
+});
+
 mock.module("@/lib/worker", {
   namedExports: {
+    generateWorkerId: () => "worker-test",
     createConsoleLogger: () => ({
       info: (...args: unknown[]) => workerLoggerEntries.push({ level: "info", args }),
       warn: (...args: unknown[]) => workerLoggerEntries.push({ level: "warn", args }),
@@ -507,6 +526,9 @@ test("worker main covers help, translation validation, provider warnings, and wo
   assert.equal(discoverySyncCalls, 1);
   assert.equal(errorSinkRegistrations, 1, "captured worker errors are stored");
   assert.equal(errorFlushes, 1, "queued errors are flushed before the worker exits");
+  assert.deepEqual(heartbeatEvents, ["start:worker-test:/tmp/readwise-worker-heartbeat", "stop"]);
+  assert.equal(opts.workerId, "worker-test", "the heartbeat and job locks share the worker id");
+  assert.equal(typeof opts.activity?.polled, "function");
 });
 
 test("worker main skips discovery and backfill crawling when the scraper kill switch is off", async () => {

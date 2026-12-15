@@ -184,6 +184,7 @@ export async function resetE2eDatabase(): Promise<void> {
     prisma.errorOccurrence.deleteMany(),
     prisma.errorGroupHour.deleteMany(),
     prisma.errorGroup.deleteMany(),
+    prisma.workerHeartbeat.deleteMany(),
     prisma.tag.deleteMany(),
     prisma.article.deleteMany(),
     prisma.profile.deleteMany(),

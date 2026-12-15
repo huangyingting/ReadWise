@@ -208,11 +208,12 @@ flowchart TD
 > `AUDIT_LOG_RETENTION_DAYS`. Do NOT reduce below 90 days without a
 > legal/compliance review. The helper does not run automatically.
 
-### Captured errors
+### Captured errors and worker heartbeats
 
 | Model | Owning subsystem | Classification | Exported | User deletion | Tenant deletion | Retention | Log/metadata safe |
 |---|---|---|---|---|---|---|---|
 | `ErrorGroup`, `ErrorGroupHour`, `ErrorOccurrence` (fingerprint, controlled message, top frame, route, release, counts; per occurrence: time, requestId, source, client, appVersion, scrubbed extras) | Observability | **operational** | ⛔ | Not linked — no user id is stored | Not applicable | Occurrences and hourly counts 30 days, groups not seen for 90 days; pruned by retention maintenance (area `errors`, `apps/web/src/lib/observability/error-groups.ts`) | Only what `captureError` produces: controlled machine reasons instead of error messages, extras scrubbed by the shared redaction policy |
+| `WorkerHeartbeat` (worker id, hostname, release, start, last beat, last job, job counts, stoppedAt) | Operations | **operational** | ⛔ | Not linked — no user data | Not applicable | Rows older than a day are pruned by the workers (`apps/web/src/lib/worker/heartbeat.ts`) | Ids, counts, and timestamps only |
 
 ---
 

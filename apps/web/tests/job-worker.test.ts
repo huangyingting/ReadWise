@@ -344,6 +344,7 @@ test("runWorkerLoop delegates claimed jobs and aggregates executor outcomes", as
   const { runWorkerLoop: runLoop } = await import("@/lib/worker");
   const queue = [job({ id: "completed" }), job({ id: "dead-letter" })];
   const executed: string[] = [];
+  const activity: string[] = [];
 
   const stats = await runLoop(
     "worker-executor",
@@ -354,7 +355,14 @@ test("runWorkerLoop delegates claimed jobs and aggregates executor outcomes", as
       }
       return { outcome: "failed", deadLettered: true };
     },
-    { once: true },
+    {
+      once: true,
+      activity: {
+        polled: () => activity.push("poll"),
+        jobStarted: () => activity.push("start"),
+        jobFinished: (outcome) => activity.push(outcome),
+      },
+    },
     silentLogger,
     {
       claimNextJob: async () => (queue.shift() ?? null) as unknown as Job | null,
@@ -362,6 +370,7 @@ test("runWorkerLoop delegates claimed jobs and aggregates executor outcomes", as
   );
 
   assert.deepEqual(executed, ["completed", "dead-letter"]);
+  assert.deepEqual(activity, ["poll", "start", "completed", "poll", "start", "failed", "poll"]);
   assert.equal(stats.completed, 1);
   assert.equal(stats.failed, 1);
   assert.equal(stats.deadLettered, 1);

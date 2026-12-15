@@ -236,6 +236,15 @@ executeClaimedJob
    `stoppedBySignal` is set in the returned `JobWorkerStats`.
 - **Lease safety**: heartbeat loss aborts the handler scope. A stale executor
    never calls `completeJob` or `failJob` after it loses ownership.
+- **Worker heartbeat**: `apps/web/scripts/worker.ts` starts
+   `createWorkerHeartbeat` (`apps/web/src/lib/worker/heartbeat.ts`) with the
+   same `workerId` that owns job locks and passes its `activity` callbacks to
+   the loop (`polled`, `jobStarted`, `jobFinished`). Every 30 seconds, while
+   the loop makes progress, it touches the heartbeat file the image health
+   check reads and upserts the `WorkerHeartbeat` row (release, host, start,
+   last beat, last job, completed and failed counts); on shutdown it sets
+   `stoppedAt`. See
+   [health and readiness](../platform/health-readiness.md#worker-heartbeat).
 
 ### Worker stats
 

@@ -1,7 +1,7 @@
 ---
 type: "runbook"
 status: "current"
-last_updated: "2026-12-14"
+last_updated: "2026-12-15"
 description: "Deploys ReadWise to the WebStack VM through the pinned reusable GitHub Actions workflow, a minimal Alpine web image, a Compose worker service from a commit-matched worker image, a separate migration image, shared PostgreSQL, authenticated account email, and scheduled retention maintenance."
 ---
 
@@ -239,6 +239,14 @@ the file once at app creation and never rewrites it).
         max-file: "3"
 ```
 
+The worker image has its own Docker `HEALTHCHECK`: it is healthy while the
+job loop keeps touching its heartbeat file, so `docker compose up --wait`
+waits for the worker as well as the web tier, and `docker ps` shows a stalled
+worker as `unhealthy` (see
+[health and readiness](../platform/health-readiness.md#worker-heartbeat)).
+One-off maintenance containers started from the same image report
+`unhealthy` after two minutes because they run no job loop; that is expected.
+
 Add the service only after a deployment has pushed the matching `-worker` tag
 (otherwise `--wait` fails on a missing image and rolls the web tier back). Back
 up `compose.yml`, add the block above under `services:`, then start it with the
@@ -282,7 +290,8 @@ curl --fail https://readwise.genisisiq.com/api/health
 curl --fail https://readwise.genisisiq.com/api/ready
 ```
 
-Then verify password sign-in, `/dashboard`, one reader article, `/settings`,
+Check that both containers report `healthy` (`docker ps`); the worker turns
+healthy after its first heartbeat. Then verify password sign-in, `/dashboard`, one reader article, `/settings`,
 `/admin/invitations`, and `/admin/jobs` with the appropriate accounts. Optional providers may report
 `degraded`; required configuration, PostgreSQL connectivity, and migration
 status must report healthy.

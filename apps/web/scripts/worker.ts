@@ -1,8 +1,11 @@
 import {
   runJobWorker,
   createConsoleLogger,
+  generateWorkerId,
   type JobWorkerOptions,
 } from "@/lib/worker";
+import { createWorkerHeartbeat } from "@/lib/worker/heartbeat";
+import { workerHeartbeatFile } from "@/lib/runtime-config/observability";
 import { DEFAULT_LOCK_TTL_MS, MIN_LOCK_TTL_MS } from "@/lib/jobs/types";
 import { fetchProductionDiscoveryPage } from "@/lib/scraper/incremental/production-discovery";
 import { syncCanaryDiscoverySources } from "@/lib/scraper/incremental/canary-registry";
@@ -177,9 +180,19 @@ async function main(): Promise<number> {
   const registry = await syncCanaryDiscoverySources();
   logger.info("discovery source registry synced", { sources: registry.synced });
 
+  const workerId = generateWorkerId();
+  // Liveness for the image health check and the operations page (#1341).
+  const heartbeat = createWorkerHeartbeat({
+    workerId,
+    pollIntervalMs: args.intervalMs,
+    lockTtlMs: args.lockTtlMs,
+    file: workerHeartbeatFile(),
+  });
+  await heartbeat.start();
   try {
-    await runJobWorker(buildJobWorkerOptions(args, controller, logger, scraperEnabled));
+    await runJobWorker({ ...buildJobWorkerOptions(args, controller, logger, scraperEnabled), workerId, activity: heartbeat.activity });
   } finally {
+    await heartbeat.stop();
     // Store errors still waiting for the next flush before the process exits.
     await flushErrorRecords();
   }

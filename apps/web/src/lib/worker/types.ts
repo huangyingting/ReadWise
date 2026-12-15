@@ -28,6 +28,17 @@ type JobWorkerDeps = {
   sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
 };
 
+/**
+ * Progress callbacks from the job loop (#1341): the worker heartbeat uses them
+ * to tell a working loop from a stalled one.
+ */
+export type WorkerActivity = {
+  /** The loop is about to poll for a job. */
+  polled: () => void;
+  jobStarted: () => void;
+  jobFinished: (outcome: "completed" | "failed" | "stopped" | "aborted" | "skipped") => void;
+};
+
 /** Handles a single claimed job. Throw to fail it (JobError sets retry intent). */
 export type JobHandler = (
   job: Job,
@@ -48,6 +59,8 @@ export type JobWorkerOptions = {
   /** Cooperative stop signal. */
   signal?: AbortSignal;
   logger?: WorkerLogger;
+  /** Reports job-loop progress (the worker heartbeat). */
+  activity?: WorkerActivity;
   /** Override/extend the default per-type handlers. */
   handlers?: Partial<Record<JobType, JobHandler>>;
   /** Forwarded to processArticle for article jobs (e.g. tts / translateLangs). */

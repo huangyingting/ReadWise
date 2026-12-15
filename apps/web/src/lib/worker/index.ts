@@ -17,9 +17,9 @@ import { runWorkerLoop } from "./loop";
 import type { WorkerLoopDeps } from "./loop";
 import { runDiscoveryLoop } from "./discovery-loop";
 import { runBackfillLoop } from "./backfill-loop";
-import type { WorkerLogger, JobHandler, JobWorkerOptions, JobWorkerStats } from "./types";
+import type { WorkerActivity, WorkerLogger, JobHandler, JobWorkerOptions, JobWorkerStats } from "./types";
 
-export type { WorkerLogger, JobHandler, JobWorkerOptions, JobWorkerStats };
+export type { WorkerActivity, WorkerLogger, JobHandler, JobWorkerOptions, JobWorkerStats };
 export { sleep } from "./sleep";
 export { JobHandlerRegistry, makeArticleHandler, makeCandidateIngestHandler, createDefaultRegistry } from "./registry";
 export type {
@@ -195,6 +195,7 @@ export async function runJobWorker(options: JobWorkerOptions = {}): Promise<JobW
       types: options.types,
       once: options.once,
       signal: runtimeSignal,
+      activity: options.activity,
     },
     logger,
     buildWorkerLoopDeps(options),

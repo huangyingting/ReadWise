@@ -56,8 +56,12 @@ before(() => {
   mock.module("@/lib/observability/error-store", {
     namedExports: { registerPersistentErrorSink: () => () => undefined, flushErrorRecords: async () => 0 },
   });
+  mock.module("@/lib/worker/heartbeat", {
+    namedExports: { createWorkerHeartbeat: () => ({ activity: {}, start: async () => {}, stop: async () => {} }) },
+  });
   mock.module("@/lib/worker", {
     namedExports: {
+      generateWorkerId: () => "worker-test",
       runJobWorker: async () => {},
       createConsoleLogger: () => ({ info: () => {}, warn: () => {}, error: () => {} }),
     },

@@ -54,6 +54,17 @@ export function appVersion(): string {
   );
 }
 
+const DEFAULT_WORKER_HEARTBEAT_FILE = "/tmp/readwise-worker-heartbeat";
+
+/**
+ * File the worker touches while its job loop makes progress (#1341); the worker
+ * image's health check reads its age. WORKER_HEARTBEAT_FILE, default
+ * `/tmp/readwise-worker-heartbeat`.
+ */
+export function workerHeartbeatFile(): string {
+  return envValue("WORKER_HEARTBEAT_FILE") ?? DEFAULT_WORKER_HEARTBEAT_FILE;
+}
+
 function tracingEndpoint(): string | null {
   return (
     envValue("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT") ??

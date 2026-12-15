@@ -43,6 +43,8 @@ test("Dockerfile exposes a non-root worker target with production CLI sources", 
   const workerStage = dockerfile.slice(workerStart, runnerStart);
   assert.match(workerStage, /USER nextjs/);
   assert.match(workerStage, /mkdir -p \/app\/apps\/web\/\.media/);
+  // The worker is healthy only while its heartbeat file is fresh (#1341).
+  assert.match(workerStage, /HEALTHCHECK .*WORKER_HEARTBEAT_FILE.*readwise-worker-heartbeat.*mtimeMs<120000/s);
 });
 
 test("dependency install includes the module imported by Prisma config", () => {

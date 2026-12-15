@@ -1,7 +1,7 @@
 ---
 type: "reference"
 status: "current"
-last_updated: "2026-12-14"
+last_updated: "2026-12-15"
 description: "Documents /api/health, /api/ready, runtime configuration validation, migration checks, and optional-provider degradation. Captures current readiness JSON, provider check semantics, database/migration validation, and non-secret reporting."
 ---
 
@@ -31,6 +31,10 @@ flowchart TD
 | --- | --- | --- | --- |
 | `GET /api/health` | `apps/web/src/app/api/health/route.ts` | default | Liveness: process is up. Cheap and does not touch DB/providers. |
 | `GET /api/ready` | `apps/web/src/app/api/ready/route.ts` | `nodejs` | Readiness: runtime config, database connectivity, Prisma migration state, and optional-provider status. |
+
+The background worker has no HTTP endpoint. Its liveness is a heartbeat file
+read by the worker image's Docker health check; see
+[Worker heartbeat](#worker-heartbeat).
 
 ## `/api/health`
 
@@ -176,6 +180,23 @@ No storage secrets are emitted in readiness JSON.
   deploys migrations before activating the standalone web image; web startup
   validates the pairing again before serving traffic.
 
+## Worker heartbeat
+
+While its job loop makes progress, the worker touches a heartbeat file
+(`WORKER_HEARTBEAT_FILE`, default `/tmp/readwise-worker-heartbeat`) and writes
+its `WorkerHeartbeat` row every 30 seconds
+(`apps/web/src/lib/worker/heartbeat.ts`). It stops beating, so both go stale,
+when the loop has not polled for longer than its poll interval plus two
+minutes, or when one job runs longer than its lock lease; a blocked event loop
+stops the timer itself. A write failure is logged (`worker.heartbeat_failed`)
+and never stops the worker, and the first missed beat logs `worker.stalled`.
+
+The worker image's `HEALTHCHECK` passes while the file is younger than two
+minutes (start period two minutes, three retries), so Docker marks a stalled
+worker `unhealthy`. On a graceful stop the worker sets the row's `stoppedAt`;
+a stale row without `stoppedAt` is a worker that crashed or stalled. Workers
+prune rows older than a day.
+
 ## Troubleshooting
 
 | Symptom | Likely cause | Fix |
@@ -185,4 +206,5 @@ No storage secrets are emitted in readiness JSON.
 | `database_prisma_schema_mismatch` in `config.errors` | `DATABASE_URL` and `PRISMA_SCHEMA_PATH` point to different providers. | Set `PRISMA_SCHEMA_PATH=prisma/postgresql/schema.prisma` for PostgreSQL or `apps/web/prisma/schema.prisma` for SQLite. |
 | `checks.migrations = error`, `unapplied > 0` | Repo has migration directories not present in `_prisma_migrations`. | Run the correct migration command for the configured schema. |
 | `checks.providers.ai = degraded` | Some but not all Azure OpenAI env vars are set. | Fill all four vars or clear unused placeholders. |
+| Worker container `unhealthy` | The job loop stopped polling or one job outlived its lock lease (look for `worker.stalled` in `docker logs`), or the worker never reached its loop (database unreachable at start). | Check the worker logs and the job queue in `/admin/jobs`; restart the worker after fixing the cause. |
 | `checks.providers.storage = degraded` | `MEDIA_STORAGE=azure` without credentials, or an unsupported storage value. | Configure Azure Storage or set `MEDIA_STORAGE=local`. |
