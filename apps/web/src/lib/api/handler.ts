@@ -29,6 +29,8 @@ import { recordApiRequest, routeGroupFromPath } from "@/lib/metrics";
 import { withSpan, setSpanAttributes, recordSpanError } from "@/lib/observability/tracing";
 import { captureError } from "@/lib/observability/errors";
 import { slowRequestMs } from "@/lib/runtime-config/observability";
+import { bearerToken } from "@/lib/auth/device-sessions";
+import { CLIENT_HEADER, parseClientTag } from "@readwise/contracts";
 import { AUDIT_ACTIONS, auditRequestInfo, tryRecordAuditLog } from "@/lib/security/audit";
 import { checkSameOrigin, isStateChangingMethod } from "@/lib/security/csrf";
 import { readBoundedText } from "@/lib/security/request-body";
@@ -101,6 +103,18 @@ function jsonError(
 function withRequestId(res: Response, requestId: string): Response {
   res.headers.set("x-request-id", requestId);
   return res;
+}
+
+/**
+ * Which client is calling (#1344): the app names itself and its version in
+ * `x-readwise-client` (malformed values are ignored). A bearer request without
+ * it is tagged with its device session's platform once the token resolves; a
+ * request with neither comes from the web app.
+ */
+function clientContext(req: Request): { client?: string; appVersion?: string } {
+  const tag = parseClientTag(req.headers.get(CLIENT_HEADER));
+  if (tag) return tag;
+  return bearerToken(req) ? {} : { client: "web" };
 }
 
 function requestIdFor(req: Request): string {
@@ -178,7 +192,7 @@ function build<B, P, Q, S extends Session | null>(
     const requestId = requestIdFor(req);
     const url = new URL(req.url);
     return runWithRequestContext(
-      { requestId, method: req.method, path: url.pathname },
+      { requestId, method: req.method, path: url.pathname, ...clientContext(req) },
       () => handleRequest(),
     );
 

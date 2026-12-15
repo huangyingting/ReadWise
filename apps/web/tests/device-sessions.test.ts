@@ -127,6 +127,24 @@ test("resolveDeviceToken builds a session from the user row and rejects unknown,
   assert.equal(await resolveDeviceToken(token, new Date(NOW.getTime() + DEVICE_SESSION_TTL_MS), db), null);
 });
 
+test("a bearer request without a client tag is tagged with its device platform", async () => {
+  const { runWithRequestContext, getRequestContext } = await import("@/lib/observability/logger");
+  const { db } = fakeDb();
+  const { token } = await issueDeviceToken("u1", DEVICE, NOW, db);
+
+  const untagged = await runWithRequestContext({ requestId: "r1" }, async () => {
+    await resolveDeviceToken(token, NOW, db);
+    return getRequestContext()?.client;
+  });
+  assert.equal(untagged, DEVICE.platform);
+
+  const tagged = await runWithRequestContext({ requestId: "r2", client: "ios", appVersion: "2.0.0" }, async () => {
+    await resolveDeviceToken(token, NOW, db);
+    return getRequestContext()?.client;
+  });
+  assert.equal(tagged, "ios", "the app's own header wins");
+});
+
 test("lastUsedAt refreshes at most hourly and a failed refresh never blocks auth", async () => {
   const { db, sessions, failUpdates } = fakeDb();
   const { token } = await issueDeviceToken("u1", DEVICE, NOW, db);

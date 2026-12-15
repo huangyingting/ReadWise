@@ -25,6 +25,10 @@ export type RequestContext = {
   path?: string;
   /** Set while the worker runs a job (#1343). */
   jobId?: string;
+  /** Calling client (#1344): "web", or the app's platform ("ios", "android", "other"). */
+  client?: string;
+  /** The app's version, from the `x-readwise-client` header. */
+  appVersion?: string;
 };
 
 const storage = new AsyncLocalStorage<RequestContext>();

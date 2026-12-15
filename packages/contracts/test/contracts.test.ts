@@ -8,7 +8,12 @@ import {
   buildUrl,
   CONTRACT_VERSION,
   createApiClient,
+  CLIENT_HEADER,
   endpointList,
+  errorReference,
+  formatClientTag,
+  parseClientTag,
+  withErrorReference,
   endpoints,
   pathParamNames,
   SaveWordBody,
@@ -84,6 +89,40 @@ test("client sends the bearer token and JSON body, and parses the response", asy
   assert.equal(headers["Content-Type"], "application/json");
 });
 
+test("client sends its client tag when it has one", async () => {
+  let headers: Record<string, string> = {};
+  const client = createApiClient({
+    baseUrl: "https://rw.test",
+    clientTag: "android/1.0.4",
+    fetch: (async (_url: string, init: RequestInit) => {
+      headers = init.headers as Record<string, string>;
+      return jsonResponse(200, { items: [summary], nextCursor: null });
+    }) as typeof fetch,
+  });
+  await client.call(endpoints.getFeed, {});
+  assert.equal(headers[CLIENT_HEADER], "android/1.0.4");
+});
+
+test("client tags parse strictly and round-trip", () => {
+  assert.deepEqual(parseClientTag("android/1.0.4"), { client: "android", appVersion: "1.0.4" });
+  assert.deepEqual(parseClientTag(" ios/2.1.0+45 "), { client: "ios", appVersion: "2.1.0+45" });
+  for (const bad of [null, "", "android", "android/", "desktop/1.0", "android/1.0 beta", "Android/1.0", `ios/${"9".repeat(40)}`, "ios/1.0\nX"]) {
+    assert.equal(parseClientTag(bad), null, String(bad));
+  }
+  assert.equal(formatClientTag({ client: "web", appVersion: "abc123" }), "web/abc123");
+});
+
+test("server errors carry a short reference; client errors and network failures do not", () => {
+  const server = new ApiError(500, "Internal server error", "1a2b3c4d-5e6f-4a1b-8c9d-0e1f2a3b4c5d");
+  assert.equal(errorReference(server), "1a2b3c4d");
+  assert.equal(withErrorReference("Could not save.", server), "Could not save. (Ref: 1a2b3c4d)");
+  assert.equal(errorReference(new ApiError(503, "AI is not configured", "abcdef12-0000-4000-8000-000000000000")), "abcdef12");
+  assert.equal(withErrorReference("Not found", new ApiError(404, "Not found", "1a2b3c4d")), "Not found");
+  assert.equal(errorReference(new ApiError(500, "x")), undefined, "no request id");
+  assert.equal(errorReference(new TypeError("Network request failed")), undefined);
+  assert.equal(errorReference(null), undefined);
+});
+
 test("client without a token relies on the same-origin cookie", async () => {
   let init: RequestInit | undefined;
   const client = createApiClient({
@@ -97,6 +136,7 @@ test("client without a token relies on the same-origin cookie", async () => {
   assert.equal(page.items[0]?.title, "Coral reefs");
   assert.equal(init?.credentials, "same-origin");
   assert.equal((init?.headers as Record<string, string>).Authorization, undefined);
+  assert.equal((init?.headers as Record<string, string>)[CLIENT_HEADER], undefined);
 });
 
 test("client raises ApiError with the server message and calls onUnauthorized on 401", async () => {

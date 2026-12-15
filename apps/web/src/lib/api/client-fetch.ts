@@ -16,7 +16,7 @@
  * Client-safe: imports nothing from the server. Keep it that way.
  */
 
-import { ApiError } from "@readwise/contracts";
+import { ApiError, withErrorReference } from "@readwise/contracts";
 
 /** Default request timeout in milliseconds. */
 export const DEFAULT_TIMEOUT_MS = 25_000;
@@ -28,16 +28,21 @@ export const DEFAULT_TIMEOUT_MS = 25_000;
  */
 export class ApiResponseError extends Error {
   readonly status: number;
+  /** The server's request id (from the `{ requestId }` body), for support references. */
+  readonly requestId: string | undefined;
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, requestId?: string) {
     super(message);
     this.name = "ApiResponseError";
     this.status = status;
+    this.requestId = requestId;
   }
 }
 
 /**
  * Maps a caught client request error to text that is safe to render.
+ * Server errors (5xx) end with "(Ref: …)", the start of the request id, which
+ * the admin Errors page can search.
  *
  * API response messages come from the server's controlled error boundary and
  * may carry useful validation guidance. Arbitrary exception messages can
@@ -45,8 +50,9 @@ export class ApiResponseError extends Error {
  * into rendered state.
  */
 export function clientErrorMessage(err: unknown, fallbackMessage: string): string {
-  if ((err instanceof ApiResponseError || err instanceof ApiError) && err.message.length > 0) {
-    return err.message;
+  if (err instanceof ApiResponseError || err instanceof ApiError) {
+    // A server error (5xx) also names its request, so support can find it (#1344).
+    return withErrorReference(err.message.length > 0 ? err.message : fallbackMessage, err);
   }
   return fallbackMessage;
 }
@@ -126,8 +132,13 @@ function messageFor(status: number, body: unknown): string {
   return `Request failed (HTTP ${status})`;
 }
 
+function requestIdFrom(body: unknown): string | undefined {
+  const requestId = body && typeof body === "object" ? (body as { requestId?: unknown }).requestId : undefined;
+  return typeof requestId === "string" ? requestId : undefined;
+}
+
 function apiResponseError(status: number, body: unknown): ApiResponseError {
-  return Object.assign(new ApiResponseError(status, messageFor(status, body)), {
+  return Object.assign(new ApiResponseError(status, messageFor(status, body), requestIdFrom(body)), {
     cause: body,
   });
 }

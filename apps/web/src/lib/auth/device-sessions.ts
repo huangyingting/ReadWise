@@ -11,6 +11,7 @@
 import { createHash } from "node:crypto";
 import type { Session } from "next-auth";
 import { prisma } from "@/lib/database/prisma";
+import { getRequestContext, setRequestContext } from "@/lib/observability/logger";
 import { createOpaqueToken, hashOpaqueToken } from "@/lib/account-admission/tokens";
 
 export const DEVICE_TOKEN_PREFIX = "rwd_";
@@ -88,6 +89,7 @@ export async function resolveDeviceToken(
       id: true,
       expiresAt: true,
       lastUsedAt: true,
+      platform: true,
       user: { select: { id: true, role: true, name: true, email: true, image: true } },
     },
   });
@@ -97,6 +99,8 @@ export async function resolveDeviceToken(
       .update({ where: { id: row.id }, data: { lastUsedAt: now } })
       .catch(() => undefined);
   }
+  // An app that did not name itself is tagged with its device's platform (#1344).
+  if (!getRequestContext()?.client) setRequestContext({ client: row.platform });
   const { user } = row;
   return {
     user: { id: user.id, role: user.role, name: user.name, email: user.email, image: user.image },

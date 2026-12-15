@@ -1,7 +1,7 @@
 ---
 type: "reference"
 status: "current"
-last_updated: "2026-12-14"
+last_updated: "2026-12-15"
 description: "How the Expo iOS/Android app is built: code map, password and browser (PKCE) sign-in, keychain token storage, screens and reading tools, the reader web view and its message protocol, configuration, tests, and native Android/iOS builds."
 ---
 
@@ -128,6 +128,7 @@ validates every message as untrusted input:
 | Server origin | `EXPO_PUBLIC_API_URL` (inlined at build time) | Defaults to `http://localhost:3000` for local development. `eas.json` sets it per build profile (`development` is an internal APK pointed at an emulator's host, `preview` and `production` use placeholder hosts to replace before building). An Android emulator reaches the host machine at `http://10.0.2.2:3000`. |
 | App identity | `apps/mobile/app.json` | Name `ReadWise`, scheme `readwise`, bundle ID / package `com.readwise.mobile`. |
 | Native modules | `apps/mobile/app.json` plugins | `expo-router`, `expo-secure-store`, `expo-web-browser`, `expo-font`, `expo-status-bar`, `expo-asset`, `expo-audio` (playback only: no microphone permission, no Android record-audio permission, no background playback service), and `expo-notifications` (local notifications only: `enableRemoteNotifications` is off, so no iOS push entitlement; monochrome Android icon). Add libraries with `npx expo install`. |
+| Client tag | `clientTag()` in `apps/mobile/src/config.ts` | Every API request sends `x-readwise-client: <platform>/<version>` (the `version` in `app.json`), so the server's logs and the admin Errors page show which app release made a call. Server errors shown in the app end with "(Ref: …)", the start of the request id, for support. |
 | Cleartext HTTP | `apps/mobile/app.config.ts` | Adds `expo-build-properties` with `android.usesCleartextTraffic` set only when `EXPO_PUBLIC_API_URL` is `http://` (local builds). Preview and production builds use HTTPS and keep cleartext off. |
 
 ## Development and checks
@@ -209,5 +210,6 @@ default.
 | `sign-in-screen.test.tsx` | Sign-in form enablement, error display, silent browser cancellation. |
 | `root-layout.test.tsx` | The real root layout under `renderRouter`: a signed-out launch lands on sign-in, and a signed-in user is sent home. |
 | `profile-form.test.tsx` | Onboarding/profile form: level required, topic toggling, daily goal, error display, placement link. |
+| `support-reference.test.ts` | Server errors show a reference code and 4xx do not; every request carries the client tag. |
 | `count.test.ts` | Count labels pick the singular or plural noun. |
 | `quiz-screen.test.tsx` | Quiz answers are required before checking and are sent by index; results show the score and explanations. |

@@ -104,7 +104,7 @@ function record(overrides: Partial<CapturedError> = {}): CapturedError {
 test("occurrences of one fingerprint coalesce into one group write with sampled occurrences", async () => {
   const { flushErrorRecords, queueErrorRecord, SAMPLES_PER_FLUSH } = await import("@/lib/observability/error-store");
   for (let i = 0; i < 5; i++) queueErrorRecord(record({ timestamp: `2026-12-15T09:1${i}:00.000Z`, severity: i === 3 ? "fatal" : "error" }));
-  queueErrorRecord(record({ fingerprint: "fp-2", name: "Error", message: "db_timeout" }));
+  queueErrorRecord(record({ fingerprint: "fp-2", name: "Error", message: "db_timeout", client: "android", appVersion: "1.0.4" }));
 
   assert.equal(await flushErrorRecords(), 2);
 
@@ -120,6 +120,9 @@ test("occurrences of one fingerprint coalesce into one group write with sampled 
   );
   assert.equal(occurrences.filter((row) => row.groupId === group.id).length, SAMPLES_PER_FLUSH);
   assert.equal(occurrences[0]!.requestId, "11111111-2222-3333-4444-555555555555");
+  assert.equal(occurrences[0]!.client, null);
+  assert.equal(occurrences.at(-1)!.client, "android", "the calling client and app version are kept");
+  assert.equal(occurrences.at(-1)!.appVersion, "1.0.4");
   assert.deepEqual(occurrences[0]!.extra, { digest: "123" });
   assert.equal(await flushErrorRecords(), 0, "the queue is empty after a flush");
 });
@@ -198,8 +201,12 @@ test("the persistent sink keeps logging and queues every captured error", async 
   const { captureError } = await import("@/lib/observability/errors");
   restoreSink = registerPersistentErrorSink();
 
-  captureError(new TypeError("boom"), { source: "worker", machineReason: "job_failed", extra: { jobId: "j1" } });
+  const { runWithRequestContext } = await import("@/lib/observability/logger");
+  runWithRequestContext({ requestId: "req-9", client: "ios", appVersion: "2.0.1" }, () =>
+    captureError(new TypeError("boom"), { source: "worker", machineReason: "job_failed", extra: { jobId: "j1" } }),
+  );
   assert.equal(await flushErrorRecords(), 1);
+  assert.deepEqual([occurrences[0]!.requestId, occurrences[0]!.client, occurrences[0]!.appVersion], ["req-9", "ios", "2.0.1"]);
   assert.equal(groups[0]!.source, "worker");
   assert.equal(groups[0]!.message, "job_failed");
   assert.equal(groups[0]!.name, "TypeError");

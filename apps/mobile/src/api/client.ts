@@ -4,6 +4,7 @@
  */
 import { createApiClient, type ApiClient } from "@readwise/contracts";
 import type { TokenStore } from "@/auth/token-store";
+import { clientTag } from "@/config";
 
 export function createMobileApiClient(options: {
   baseUrl: string;
@@ -16,5 +17,6 @@ export function createMobileApiClient(options: {
     getToken: () => options.tokens.get(),
     onUnauthorized: options.onUnauthorized,
     fetch: options.fetch,
+    clientTag: clientTag(),
   });
 }

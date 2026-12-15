@@ -41,13 +41,14 @@ afterEach(() => {
 });
 
 test("non-OK response throws ApiResponseError with status + server message", async () => {
-  stubFetch(async () => jsonResponse({ error: "Nope" }, 409));
+  stubFetch(async () => jsonResponse({ error: "Nope", requestId: "1a2b3c4d-x" }, 409));
   await assert.rejects(
     () => requestJson("/api/z", { method: "POST", body: "{}" }),
     (err: unknown) => {
       assert.ok(err instanceof ApiResponseError);
       assert.equal(err.status, 409);
       assert.equal(err.message, "Nope");
+      assert.equal(err.requestId, "1a2b3c4d-x");
       return true;
     },
   );
@@ -64,6 +65,15 @@ test("non-OK response without an error body falls back to a status message", asy
       return true;
     },
   );
+});
+
+test("clientErrorMessage adds a support reference to server errors only", async () => {
+  assert.equal(
+    clientErrorMessage(new ApiError(500, "Internal server error", "1a2b3c4d-5e6f-4a1b-8c9d-0e1f2a3b4c5d"), "Try again"),
+    "Internal server error (Ref: 1a2b3c4d)",
+  );
+  assert.equal(clientErrorMessage(new ApiResponseError(503, "", "feedbeef-1"), "Try again"), "Try again (Ref: feedbeef)");
+  assert.equal(clientErrorMessage(new ApiResponseError(409, "Already joined", "1a2b3c4d"), "Try again"), "Already joined");
 });
 
 test("clientErrorMessage preserves controlled API messages", () => {

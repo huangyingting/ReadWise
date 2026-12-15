@@ -1,7 +1,7 @@
 ---
 type: "reference"
 status: "current"
-last_updated: "2026-12-14"
+last_updated: "2026-12-15"
 description: "The versioned client API (/api/v1): contract package, authentication with cookies or device tokens, capabilities, errors and machine codes, pagination, privacy rules, endpoint domains, and how to add or change an endpoint."
 ---
 
@@ -83,6 +83,18 @@ cross-site browser origins) does not block them. The contract client sends
   `invitation_required`, `email_unavailable` — and `details` carries
   non-sensitive context (enum values, blocker lists). The contract client
   exposes both on `ApiError`.
+- **Support references:** a 5xx message shown to a user ends with
+  "(Ref: 1a2b3c4d)", the first eight characters of the response's
+  `requestId` (`withErrorReference` in `packages/contracts/src/support.ts`,
+  used by the web app's `clientErrorMessage` and the app's `errorMessage`).
+  4xx messages are left alone. The admin Errors page finds the error from the
+  reference.
+- **Client tag:** the app sends `x-readwise-client: <platform>/<version>`
+  (for example `android/1.0.0`; `CLIENT_HEADER`, `formatClientTag`). The
+  server records `client` and `appVersion` in the request context, so they
+  appear on every log line, captured error, and stored error occurrence. A
+  malformed header is ignored; a bearer request without it is tagged with its
+  device session's platform, and a request with neither is `web`.
 - **Capabilities:** back-office endpoints (`/api/v1/admin/*`) declare the RBAC
   capability they need (`articles.manage`, `sources.manage`, `security.view`, …)
   in the contract; the OpenAPI document lists it as `x-capability`. Tenant

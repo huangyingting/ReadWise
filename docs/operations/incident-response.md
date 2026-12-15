@@ -133,8 +133,10 @@ Start at **`/admin/errors`** (capability `operations.view`). It keeps every
 error captured by the web server, the worker, and the apps across restarts and
 deploys: sort out what is new (**New in this release**), what came back
 (**Regressed**), and which source it is from, then open a group for its daily
-trend and recent occurrences. Paste a request id, or the reference a user
-quotes, into the search to find its group. Resolve a group once the fix is
+trend and recent occurrences, each with its client and app version, so an app
+release regression stands out from a server one. Paste a request id, or the
+"Ref: …" code a user quotes from an error message, into the search to find
+its group. Resolve a group once the fix is
 deployed; if it happens again it reopens as a regression.
 
 Container logs carry the detail around one request but rotate and are

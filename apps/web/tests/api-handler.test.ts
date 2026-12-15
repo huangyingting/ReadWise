@@ -106,6 +106,30 @@ test("requests log one completion line, plus request.slow past the threshold", a
   }
 });
 
+test("requests are tagged with the calling client (#1344)", async () => {
+  const { createPublicHandler } = await loadApiHandler();
+  const { getRequestContext } = await import("@/lib/observability/logger");
+  let seen: Record<string, unknown> | undefined;
+  const handler = createPublicHandler({}, async () => {
+    seen = { ...getRequestContext() };
+    return NextResponse.json({ ok: true });
+  }) as RouteHandler;
+
+  await handler(new Request("http://test/api/v1/x", { headers: { "x-readwise-client": "android/1.0.4" } }));
+  assert.equal(seen?.client, "android");
+  assert.equal(seen?.appVersion, "1.0.4");
+
+  await handler(new Request("http://test/api/v1/x"));
+  assert.equal(seen?.client, "web", "no header and no bearer token: the web app");
+  assert.equal(seen?.appVersion, undefined);
+
+  await handler(new Request("http://test/api/v1/x", { headers: { "x-readwise-client": "android/1.0 beta; DROP" } }));
+  assert.equal(seen?.client, "web", "a malformed header is ignored");
+
+  await handler(new Request("http://test/api/v1/x", { headers: { authorization: "Bearer rwd_x" } }));
+  assert.equal(seen?.client, undefined, "a bearer request waits for its device platform");
+});
+
 test("plain Error returns generic 500 when NODE_ENV=production", async () => {
   await withNodeEnv("production", async () => {
     const { createPublicHandler } = await loadApiHandler();

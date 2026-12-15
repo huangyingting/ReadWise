@@ -160,6 +160,8 @@ async function persistGroup(group: PendingGroup): Promise<void> {
       route: sample.route ?? null,
       source: sample.source,
       severity: sample.severity,
+      client: sample.client ?? null,
+      appVersion: sample.appVersion ?? null,
       extra: (sample.extra ?? {}) as Prisma.InputJsonValue,
     })),
   });

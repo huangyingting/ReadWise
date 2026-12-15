@@ -7,6 +7,7 @@
  */
 import type { Endpoint, EndpointInput, EndpointOutput } from "./endpoint.ts";
 import { ErrorBody } from "./schemas/common.ts";
+import { CLIENT_HEADER } from "./support.ts";
 
 export type ApiClientOptions = {
   /** Server origin, e.g. `https://readwise.example`; empty string for same-origin web calls. */
@@ -16,6 +17,8 @@ export type ApiClientOptions = {
   fetch?: typeof fetch;
   /** Called on 401 so the app can drop a stale token and return to sign-in. */
   onUnauthorized?: () => void;
+  /** Sent as the `x-readwise-client` header, e.g. `android/1.0.4` (see `formatClientTag`). */
+  clientTag?: string;
 };
 
 /** A non-2xx response (or a response that does not match the contract). */
@@ -91,6 +94,7 @@ export function createApiClient(options: ApiClientOptions) {
     const headers: Record<string, string> = { Accept: endpoint.responseKind === "file" ? "*/*" : "application/json" };
     const token = options.getToken ? await options.getToken() : null;
     if (token) headers.Authorization = `Bearer ${token}`;
+    if (options.clientTag) headers[CLIENT_HEADER] = options.clientTag;
     // Endpoints that declare a body always receive one, so an all-optional body
     // can be omitted by callers without tripping server-side JSON parsing.
     const body = endpoint.body ? (parts.body ?? {}) : undefined;

@@ -17,6 +17,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { HeaderHeightContext } from "expo-router/react-navigation";
+import { withErrorReference } from "@readwise/contracts";
 import { radius, space, type, useTheme } from "./theme";
 
 type TextVariant = "title" | "heading" | "body" | "caption" | "label";
@@ -255,8 +256,8 @@ export function EmptyState({ title, description, action }: { title: string; desc
 /** Small summary for any thrown value, without leaking internal details. */
 export function errorMessage(error: unknown, fallback = "Something went wrong."): string {
   if (error && typeof error === "object" && "name" in error && error.name === "ApiError" && "message" in error) {
-    const message = String(error.message);
-    if (message) return message;
+    // A server error (5xx) ends with "(Ref: …)" so support can find it (#1344).
+    return withErrorReference(String(error.message) || fallback, error);
   }
   return fallback;
 }

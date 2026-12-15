@@ -1,7 +1,7 @@
 ---
 type: "guide"
 status: "current"
-last_updated: "2026-12-14"
+last_updated: "2026-12-15"
 description: "Create an account or accept an invitation, sign in, set up your level and interests, take the optional placement check, and find your way around the app."
 ---
 
@@ -128,3 +128,10 @@ iPhone and Android; see [Mobile app](./mobile-app.md).
 | Dashboard | Reader |
 | --- | --- |
 | ![The dashboard in a phone browser](./phone-dashboard.png) | ![The reader in a phone browser](./phone-reader.png) |
+
+## When something goes wrong
+
+If ReadWise cannot finish something because of a problem on the site, the
+message ends with a reference such as **(Ref: 1a2b3c4d)**, on the web and in
+the app. Send that reference to your site's administrator: it lets them find
+exactly what went wrong.

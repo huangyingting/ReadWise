@@ -253,7 +253,11 @@ fails; see
 ### Investigating an error: request id → logs → trace
 
 1. The client/API response carries an **`x-request-id`** header (and the JSON
-   error body includes `requestId`).
+   error body includes `requestId`). A user who saw a server error can quote
+   its reference, "(Ref: 1a2b3c4d)": the first eight characters of the same
+   id. Every log line also carries the calling `client` (`web`, `ios`,
+   `android`, `other`) and, from the app, its `appVersion` (see
+   [API conventions](../platform/api-v1.md#conventions)).
 2. Search the structured logs for that id:
    `requestId="<id>"`. You’ll see `request.complete` (or
    `request.handled_error` / `request.unhandled_error`), `request.slow` when it

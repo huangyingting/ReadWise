@@ -64,6 +64,9 @@ export type CapturedError = {
   route?: string;
   requestId?: string;
   userId?: string;
+  /** Calling client and app version, from the request context (#1344). */
+  client?: string;
+  appVersion?: string;
   release: string;
   environment: string;
   /** How many times this fingerprint has been seen this process lifetime. */
@@ -288,6 +291,8 @@ export function captureError(
     route: context.route ?? ambient?.path,
     requestId: context.requestId ?? ambient?.requestId,
     userId: context.userId ?? ambient?.userId,
+    client: ambient?.client,
+    appVersion: ambient?.appVersion,
     release: appVersion(),
     environment: process.env.NODE_ENV ?? "development",
     occurrences,

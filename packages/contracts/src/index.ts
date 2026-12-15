@@ -1,6 +1,7 @@
 export * from "./endpoint.ts";
 export * from "./endpoints.ts";
 export * from "./client.ts";
+export * from "./support.ts";
 export * from "./openapi.ts";
 export * from "./schemas/common.ts";
 export * from "./schemas/auth.ts";
