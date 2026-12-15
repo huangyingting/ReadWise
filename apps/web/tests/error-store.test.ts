@@ -217,3 +217,23 @@ test("startOfHour truncates to the UTC hour", async () => {
   const { startOfHour } = await import("@/lib/observability/error-store");
   assert.equal(startOfHour(new Date("2026-12-15T09:59:59.999Z")).toISOString(), "2026-12-15T09:00:00.000Z");
 });
+
+test("the sink is process-wide, so another bundle's copy of errors.ts uses it", async () => {
+  // Next.js gives instrumentation.ts and route handlers separate module copies;
+  // they meet on a globalThis slot, which another copy's setErrorSink writes.
+  const { captureError, setErrorSink } = await import("@/lib/observability/errors");
+  const slot = Symbol.for("readwise.observability.errorSink");
+  const holder = globalThis as unknown as Record<symbol, unknown>;
+  const seen: string[] = [];
+  const restore = setErrorSink((captured) => seen.push(captured.message));
+  assert.equal(typeof holder[slot], "function");
+  const fromOtherCopy = holder[slot];
+  restore();
+  holder[slot] = fromOtherCopy;
+  try {
+    captureError(new Error("x"), { machineReason: "render_error" });
+  } finally {
+    delete holder[slot];
+  }
+  assert.deepEqual(seen, ["render_error"]);
+});

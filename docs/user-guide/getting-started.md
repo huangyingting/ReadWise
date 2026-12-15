@@ -134,4 +134,5 @@ iPhone and Android; see [Mobile app](./mobile-app.md).
 If ReadWise cannot finish something because of a problem on the site, the
 message ends with a reference such as **(Ref: 1a2b3c4d)**, on the web and in
 the app. Send that reference to your site's administrator: it lets them find
-exactly what went wrong.
+exactly what went wrong. If a screen in the app cannot be shown, the app says
+so, shows a reference, and offers **Try again**.

@@ -35,7 +35,7 @@ let authState: AuthState = "ok";
 let levelRecommendation: Record<string, unknown> | null = defaultLevelRecommendation();
 
 // Privacy capture — captureError receives only the route's controlled synthetic error.
-let capturedErrors: { message: string }[] = [];
+let capturedErrors: { message: string; name?: string; ctx?: Record<string, unknown> }[] = [];
 let clientErrorsRateLimitLimited = false;
 
 // account lifecycle stubs
@@ -152,8 +152,8 @@ before(() => {
   // Capture scrubbed error messages for PII-scrub assertion
   mock.module("@/lib/observability/errors", {
     namedExports: {
-      captureError: (err: { message?: string }, _ctx?: unknown) => {
-        capturedErrors.push({ message: err?.message ?? "" });
+      captureError: (err: { message?: string; name?: string }, ctx?: Record<string, unknown>) => {
+        capturedErrors.push({ message: err?.message ?? "", name: err?.name, ctx });
       },
       // scrubContext is imported by @/lib/security/events (used by api-handler)
       scrubContext: (ctx: unknown) => ctx,
@@ -333,6 +333,21 @@ test("POST /api/client-errors discards token-bearing exception prose before capt
     "token never reaches captureError",
   );
   assert.ok(!captured.includes("[token]"), "discarded prose is not retained as a placeholder");
+});
+
+test("POST /api/v1/client-errors groups app errors by kind and keeps only a bare error class name", async () => {
+  const { POST } = (await import("@/app/api/v1/client-errors/route")) as { POST: RouteHandler };
+  await POST(jsonPost("http://test/api/v1/client-errors", { message: "TypeError", source: "app.render", stack: "at X (index.android.bundle:1:2)" }));
+  await POST(jsonPost("http://test/api/v1/client-errors", { message: "Error", source: "app.fatal" }));
+  await POST(jsonPost("http://test/api/v1/client-errors", { message: "TypeError: read 'secret words'", source: "app.uncaught" }));
+  assert.deepEqual(
+    capturedErrors.map((captured) => [captured.name, captured.ctx?.machineReason, captured.ctx?.severity]),
+    [
+      ["TypeError", "app_render_error", "error"],
+      ["Error", "app_fatal_error", "fatal"],
+      ["ClientError", "app_uncaught_error", "error"],
+    ],
+  );
 });
 
 // ===========================================================================

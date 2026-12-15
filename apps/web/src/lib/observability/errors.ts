@@ -193,7 +193,19 @@ const defaultAlertHook: AlertHook = (record) => {
   });
 };
 
-let activeSink: ErrorSink = logErrorRecord;
+/**
+ * The sink is process-wide, held on `globalThis`: Next.js bundles
+ * `instrumentation.ts` (which installs the durable sink, #1340) separately from
+ * route handlers, so each bundle gets its own copy of this module and a
+ * module-level variable set in one would not be seen by the other.
+ */
+const SINK_KEY = Symbol.for("readwise.observability.errorSink");
+type SinkHolder = { [SINK_KEY]?: ErrorSink };
+
+function activeSink(): ErrorSink {
+  return (globalThis as SinkHolder)[SINK_KEY] ?? logErrorRecord;
+}
+
 let activeAlertHook: AlertHook = defaultAlertHook;
 
 /**
@@ -201,10 +213,11 @@ let activeAlertHook: AlertHook = defaultAlertHook;
  * function. The default writes a structured `error.captured` log + metric.
  */
 export function setErrorSink(sink: ErrorSink): () => void {
-  const previous = activeSink;
-  activeSink = sink;
+  const holder = globalThis as SinkHolder;
+  const previous = holder[SINK_KEY];
+  holder[SINK_KEY] = sink;
   return () => {
-    activeSink = previous;
+    holder[SINK_KEY] = previous;
   };
 }
 
@@ -247,7 +260,7 @@ function recordCaptureMetric(record: CapturedError): void {
 
 function sendToSink(record: CapturedError): void {
   try {
-    activeSink(record);
+    activeSink()(record);
   } catch {
     // a broken sink must never mask the original error
   }

@@ -1,12 +1,14 @@
 import { useEffect, useState } from "react";
 import { AppState } from "react-native";
-import { Stack } from "expo-router";
+import { Stack, type ErrorBoundaryProps } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { QueryClient, QueryClientProvider, focusManager } from "@tanstack/react-query";
 import { ApiError } from "@readwise/contracts";
 import { AuthProvider, useAuth } from "@/auth/AuthProvider";
+import { installGlobalErrorHandler } from "@/lib/error-reporting";
 import { LoadingState } from "@/ui/primitives";
+import { RecoveryScreen } from "@/ui/RecoveryScreen";
 import { useTheme } from "@/ui/theme";
 
 /** Retry transient failures only; 4xx responses will not change on retry. */
@@ -16,6 +18,14 @@ function shouldRetry(failureCount: number, error: unknown): boolean {
 }
 
 const withHeader = { headerShown: true, headerBackTitle: "Back" } as const;
+
+// Uncaught JavaScript errors are reported before the default handler runs (#1345).
+installGlobalErrorHandler();
+
+/** A screen that throws while rendering shows the recovery screen and is reported (#1345). */
+export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
+  return <RecoveryScreen error={error} retry={retry} />;
+}
 
 function RootNavigator() {
   const { status } = useAuth();

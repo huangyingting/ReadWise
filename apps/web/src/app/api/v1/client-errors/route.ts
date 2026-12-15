@@ -28,6 +28,19 @@ type ScrubbedClientErrorReport = {
 
 const CLIENT_SOURCE_FALLBACK = "window";
 
+/**
+ * The app reports render, uncaught, and fatal errors (#1345) as their own
+ * groups; everything else is a generic client error.
+ */
+const MACHINE_REASON_BY_SOURCE: Record<string, string> = {
+  "app.render": "app_render_error",
+  "app.uncaught": "app_uncaught_error",
+  "app.fatal": "app_fatal_error",
+};
+
+/** A bare JavaScript error class name ("TypeError") is safe to keep; prose is not. */
+const ERROR_CLASS_NAME = /^(?:[A-Z][A-Za-z]{0,40})?Error$/;
+
 /** Mask email addresses and long token-like strings to prevent PII in logs. */
 function scrubClientText(text: string): string {
   return text
@@ -74,12 +87,12 @@ export const POST = defineV1Route(endpoints.reportClientError, async ({ body, lo
     // The client stack is used only to derive a safe top-frame filename inside
     // captureError; raw browser exception prose is never logged or exported.
     const clientError = new Error("client_error");
-    clientError.name = "ClientError";
+    clientError.name = ERROR_CLASS_NAME.test(body.message) ? body.message : "ClientError";
     if (report.stack) clientError.stack = report.stack;
     captureError(clientError, {
       source: "client",
-      severity: "error",
-      machineReason: "client_error",
+      severity: report.source === "app.fatal" ? "fatal" : "error",
+      machineReason: MACHINE_REASON_BY_SOURCE[report.source] ?? "client_error",
       route: report.route,
       extra: { clientSource: report.source },
     });

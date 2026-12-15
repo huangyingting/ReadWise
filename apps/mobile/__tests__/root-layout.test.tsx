@@ -1,7 +1,7 @@
 import { AppState, Text, type AppStateStatus } from "react-native";
 import { focusManager } from "@tanstack/react-query";
-import { renderRouter, screen } from "expo-router/testing-library";
-import RootLayout from "@/app/_layout";
+import { fireEvent, renderRouter, screen } from "expo-router/testing-library";
+import RootLayout, { ErrorBoundary } from "@/app/_layout";
 
 let mockStatus: "loading" | "signedOut" | "signedIn" = "signedOut";
 
@@ -51,4 +51,21 @@ test("returning to the app marks queries focused so stale data refetches", async
   onChange?.("background");
   onChange?.("active");
   expect(setFocused.mock.calls).toEqual([[false], [true]]);
+});
+
+test("a screen that throws while rendering shows the recovery screen, and Try again renders it again", async () => {
+  mockStatus = "signedIn";
+  jest.spyOn(console, "error").mockImplementation(() => {});
+  global.fetch = jest.fn(async () => new Response("{}", { status: 200, headers: { "x-request-id": "abcdef01-1111-4111-8111-111111111111" } })) as unknown as typeof fetch;
+  let broken = true;
+  function Flaky() {
+    if (broken) throw new TypeError("render failed");
+    return <Text>Today home</Text>;
+  }
+  await renderRouter({ ...routes, _layout: { default: RootLayout, ErrorBoundary }, "(tabs)/index": Flaky }, { initialUrl: "/" });
+  expect(await screen.findByText("Something went wrong")).toBeOnTheScreen();
+  expect(await screen.findByText("Reference: abcdef01")).toBeOnTheScreen();
+  broken = false;
+  fireEvent.press(screen.getByText("Try again"));
+  expect(await screen.findByText("Today home")).toBeOnTheScreen();
 });

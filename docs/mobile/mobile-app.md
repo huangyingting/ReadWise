@@ -75,6 +75,18 @@ pinned once at the root to the version this Expo SDK requires.
 | Reading profile | Level, topics, and daily goal with `PUT /api/v1/me/profile`. |
 | Reminders | `GET`/`PUT /api/v1/push/preferences`: the daily reminder switch and time. Turning reminders on asks for notification permission; a refusal shows a link to the system settings. The app schedules the reminders itself as local notifications (`apps/mobile/src/reminders/`, `expo-notifications`): one a day for the next week at the preferred hour (19:00 when none is set), none inside quiet hours, and none today once the learner has read today (`GET /api/v1/stats`). The plan is refreshed when the preference changes, after reading, and when the app returns to the foreground on a new day; tapping a reminder opens Today. Browsers with web reminders on still get them from the server. |
 
+## Errors and recovery
+
+A screen that throws while rendering is caught by the root `ErrorBoundary`
+(`apps/mobile/src/app/_layout.tsx`): the recovery screen
+(`apps/mobile/src/ui/RecoveryScreen.tsx`) says something went wrong, offers
+**Try again** (which renders the app again), and shows a reference the learner
+can pass on. `installGlobalErrorHandler` (`apps/mobile/src/lib/error-reporting.ts`)
+reports uncaught errors before handing them to React Native's handler. Both
+report to `POST /api/v1/client-errors` with the client tag and without the
+error message; see
+[client-error reporting](../observability/client-error-reporting.md#mobile-app).
+
 ## Not yet in the app
 
 These learner features stay web-only; each needs more than a client screen.
@@ -208,8 +220,9 @@ default.
 | `reader.test.ts` | Message validation, document escaping and CSP nonce, static (script-free) documents, progress throttling and flush. |
 | `study-session.test.ts` | Review state transitions and the saved-definition format. |
 | `sign-in-screen.test.tsx` | Sign-in form enablement, error display, silent browser cancellation. |
-| `root-layout.test.tsx` | The real root layout under `renderRouter`: a signed-out launch lands on sign-in, and a signed-in user is sent home. |
+| `root-layout.test.tsx` | The real root layout under `renderRouter`: a signed-out launch lands on sign-in, a signed-in user is sent home, and a screen that throws shows the recovery screen until **Try again**. |
 | `profile-form.test.tsx` | Onboarding/profile form: level required, topic toggling, daily goal, error display, placement link. |
+| `error-reporting.test.tsx` | Reports carry the error class, a stack, and the client tag but never the message; once per session and capped; the global handler chains and gives fatal reports time to send; the recovery screen's reference and **Try again**. |
 | `support-reference.test.ts` | Server errors show a reference code and 4xx do not; every request carries the client tag. |
 | `count.test.ts` | Count labels pick the singular or plural noun. |
 | `quiz-screen.test.tsx` | Quiz answers are required before checking and are sent by index; results show the score and explanations. |
