@@ -8,6 +8,7 @@ import { useArticle } from "@/api/queries";
 import { useTranslation } from "@/api/reader-tools";
 import { handleReaderNavigation } from "@/reader/navigation";
 import { buildReaderDocument, plainTextToHtml } from "@/reader/reader-document";
+import { useReaderTextSize } from "@/reader/useReaderTextSize";
 import { AppText, Button, ErrorState, Inline, LoadingState, Stack, errorMessage } from "@/ui/primitives";
 import { space, useTheme } from "@/ui/theme";
 
@@ -18,9 +19,11 @@ export default function TranslationScreen() {
   const article = useArticle(id);
   const translation = useTranslation(id, lang);
   const nonce = useMemo(() => Crypto.randomUUID().replace(/-/g, ""), []);
+  // The translation uses the reader's text size (it is chosen in the reader).
+  const { initialFontPx } = useReaderTextSize();
 
   const html = useMemo(() => {
-    if (!translation.data || !article.data) return null;
+    if (!translation.data || !article.data || initialFontPx === null) return null;
     return buildReaderDocument({
       title: article.data.title,
       byline: translation.data.languageLabel,
@@ -29,8 +32,9 @@ export default function TranslationScreen() {
       palette: reader,
       nonce,
       interactive: false,
+      fontSize: initialFontPx,
     });
-  }, [translation.data, article.data, reader, nonce]);
+  }, [translation.data, article.data, reader, nonce, initialFontPx]);
 
   return (
     <View style={{ flex: 1, backgroundColor: palette.bg }}>
@@ -66,6 +70,7 @@ export default function TranslationScreen() {
           onShouldStartLoadWithRequest={handleReaderNavigation}
           style={{ flex: 1, backgroundColor: reader.background }}
           setSupportMultipleWindows={false}
+          textZoom={100}
         />
       ) : null}
     </View>

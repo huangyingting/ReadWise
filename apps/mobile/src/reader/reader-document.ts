@@ -6,7 +6,8 @@
  * so nothing in the article can execute. The script reports scroll progress,
  * the word under a tap, the current text selection (as a highlight anchor),
  * and taps on a highlight back to the app through `postMessage`, and exposes
- * `__rwSetHighlights` / `__rwClearSelection` for the app to inject calls to.
+ * `__rwSetHighlights` / `__rwClearSelection` / `__rwSetFontSize` for the app
+ * to inject calls to.
  *
  * Highlight anchors use the web reader's scheme (`highlightMarks.ts`): offsets
  * into the article body's `textContent` plus the quote and up to 32 characters
@@ -23,6 +24,8 @@ export type ReaderDocumentInput = {
   palette: ReaderPalette;
   /** Random per-render value for the CSP script nonce. */
   nonce: string;
+  /** Article text size in CSS px (defaults to 18); headings scale with it. */
+  fontSize?: number;
   /** False renders a static document (no progress or word-tap script). */
   interactive?: boolean;
 };
@@ -49,6 +52,13 @@ const READER_SCRIPT = `
   var percent = function () {
     var max = maxScroll();
     return max <= 0 ? 100 : Math.round((window.scrollY / max) * 100);
+  };
+  // Resize in place, keeping the same relative reading position.
+  window.__rwSetFontSize = function (px) {
+    var max = maxScroll();
+    var ratio = max > 0 ? window.scrollY / max : 0;
+    document.body.style.fontSize = px + "px";
+    window.scrollTo(0, maxScroll() * ratio);
   };
   window.addEventListener("load", function () {
     if (initial > 0 && initial < 100) window.scrollTo(0, (maxScroll() * initial) / 100);
@@ -236,6 +246,7 @@ export function plainTextToHtml(text: string): string {
 
 export function buildReaderDocument(input: ReaderDocumentInput): string {
   const { palette } = input;
+  const fontSize = Math.round(input.fontSize ?? 18);
   const nonce = escapeHtml(input.nonce);
   const csp = [
     "default-src 'none'",
@@ -255,13 +266,13 @@ export function buildReaderDocument(input: ReaderDocumentInput): string {
 <style>
   :root { color-scheme: ${palette.scheme}; }
   html, body { margin: 0; background: ${palette.background}; color: ${palette.text}; }
-  body { font: 18px/1.65 Georgia, "Times New Roman", serif; padding: 20px 20px 96px; overflow-wrap: break-word; -webkit-text-size-adjust: 100%; }
-  h1 { font: 600 26px/1.25 -apple-system, system-ui, sans-serif; margin: 0 0 8px; color: ${palette.textStrong}; }
-  .byline { font: 14px/1.4 -apple-system, system-ui, sans-serif; color: ${palette.textMuted}; margin: 0 0 24px; }
+  body { font: ${fontSize}px/1.65 Georgia, "Times New Roman", serif; padding: 20px 20px 96px; overflow-wrap: break-word; -webkit-text-size-adjust: 100%; }
+  h1 { font: 600 1.45em/1.25 -apple-system, system-ui, sans-serif; margin: 0 0 8px; color: ${palette.textStrong}; }
+  .byline { font: 0.78em/1.4 -apple-system, system-ui, sans-serif; color: ${palette.textMuted}; margin: 0 0 24px; }
   a { color: ${palette.link}; }
   img, video { max-width: 100%; height: auto; border-radius: 10px; }
   figure { margin: 24px 0; }
-  figcaption { font-size: 14px; color: ${palette.textMuted}; }
+  figcaption { font-size: 0.78em; color: ${palette.textMuted}; }
   blockquote { margin: 16px 0; padding-left: 16px; border-left: 3px solid ${palette.border}; color: ${palette.textMuted}; }
   pre, code { white-space: pre-wrap; }
   mark.rw-hl { background: ${palette.highlight.yellow}; color: inherit; border-radius: 3px; padding: 0 1px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }

@@ -15,6 +15,7 @@ const timers = new Map<number, () => void>();
 let nextTimer = 1;
 
 type ReaderWindow = JSDOM["window"] & {
+  __rwSetFontSize: (px: number) => void;
   __rwSetHighlights: (highlights: unknown[]) => void;
   __rwClearSelection: () => void;
   ReactNativeWebView: { postMessage: (data: string) => void };
@@ -148,4 +149,9 @@ describe("painting highlights", () => {
     prose().querySelector("mark")!.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
     expect(messages()).toEqual([{ type: "highlight", id: "hl_1" }]);
   });
+});
+
+test("resizes the text in place", () => {
+  win.__rwSetFontSize(24);
+  expect(document.body.style.fontSize).toBe("24px");
 });

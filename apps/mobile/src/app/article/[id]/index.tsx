@@ -9,10 +9,13 @@ import { handleReaderNavigation } from "@/reader/navigation";
 import { createProgressReporter } from "@/reader/progress";
 import { buildReaderDocument } from "@/reader/reader-document";
 import { parseReaderMessage } from "@/reader/reader-messages";
+import { fontSizeScript } from "@/reader/text-size";
+import { useReaderTextSize } from "@/reader/useReaderTextSize";
 import { useReaderHighlights } from "@/reader/useReaderHighlights";
 import { ActionSheet } from "@/ui/ActionSheet";
 import { HighlightSheet } from "@/ui/HighlightSheet";
 import { SelectionBar } from "@/ui/SelectionBar";
+import { TextSizeSheet } from "@/ui/TextSizeSheet";
 import { ErrorState, LoadingState, Screen, errorMessage } from "@/ui/primitives";
 import { space, useTheme } from "@/ui/theme";
 import { WordSheet, definitionSummary } from "@/ui/WordSheet";
@@ -32,6 +35,10 @@ export default function ArticleScreen() {
   const webView = useRef<{ injectJavaScript: (script: string) => void } | null>(null);
   const inject = useCallback((script: string) => webView.current?.injectJavaScript(script), []);
   const highlights = useReaderHighlights(id, inject);
+  const textSize = useReaderTextSize();
+  const [textSizeOpen, setTextSizeOpen] = useState(false);
+  // The document is built once at the stored size; later changes resize it in place.
+  const initialFontPx = textSize.initialFontPx;
 
   const mutateProgress = saveProgress.mutate;
   const reporter = useRef<ReturnType<typeof createProgressReporter> | null>(null);
@@ -47,7 +54,7 @@ export default function ArticleScreen() {
   }, [loaded, mutateProgress]);
 
   const html = useMemo(() => {
-    if (!article.data) return null;
+    if (!article.data || initialFontPx === null) return null;
     const { title, author, source, html: body } = article.data;
     return buildReaderDocument({
       title,
@@ -56,10 +63,18 @@ export default function ArticleScreen() {
       initialPercent: article.data.progress?.percent ?? 0,
       palette: reader,
       nonce,
+      fontSize: initialFontPx,
     });
-    // Rebuild only when the article or theme changes, not on progress refetches.
+    // Rebuild only when the article or theme changes, not on progress refetches
+    // or text-size changes (those are injected).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [article.data?.id, reader, nonce]);
+  }, [article.data?.id, reader, nonce, initialFontPx]);
+
+  const fontPx = textSize.fontPx;
+  useEffect(() => {
+    // Also resizes back after a round trip to the opening size.
+    if (initialFontPx !== null) inject(fontSizeScript(fontPx));
+  }, [fontPx, initialFontPx, inject]);
 
   function onMessage(event: WebViewMessageEvent) {
     const message = parseReaderMessage(event.nativeEvent.data);
@@ -96,6 +111,9 @@ export default function ArticleScreen() {
                   onPress={() => setBookmark.mutate(!bookmarked)}
                 >
                   <Ionicons name={bookmarked ? "bookmark" : "bookmark-outline"} size={22} color={palette.primaryText} />
+                </Pressable>
+                <Pressable accessibilityRole="button" accessibilityLabel="Text size" hitSlop={12} onPress={() => setTextSizeOpen(true)}>
+                  <Ionicons name="text-outline" size={22} color={palette.primaryText} />
                 </Pressable>
                 <Pressable accessibilityRole="button" accessibilityLabel="Reading tools" hitSlop={12} onPress={() => setToolsOpen(true)}>
                   <Ionicons name="ellipsis-horizontal-circle-outline" size={24} color={palette.primaryText} />
@@ -138,6 +156,8 @@ export default function ArticleScreen() {
         onShouldStartLoadWithRequest={handleReaderNavigation}
         style={{ backgroundColor: reader.background }}
         allowsInlineMediaPlayback
+        // Android: the app sizes the text from the system font scale itself.
+        textZoom={100}
         setSupportMultipleWindows={false}
       />
       <ActionSheet
@@ -168,6 +188,7 @@ export default function ArticleScreen() {
         onDelete={highlights.deleteOpen}
         onClose={highlights.close}
       />
+      <TextSizeSheet visible={textSizeOpen} size={textSize.size} onChange={textSize.choose} onClose={() => setTextSizeOpen(false)} />
       <WordSheet
         word={word?.word ?? null}
         entry={lookup.data}
