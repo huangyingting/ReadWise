@@ -90,7 +90,7 @@ cross-site browser origins) does not block them. The contract client sends
   4xx messages are left alone. The admin Errors page finds the error from the
   reference.
 - **Client tag:** the app sends `x-readwise-client: <platform>/<version>`
-  (for example `android/1.0.0`; `CLIENT_HEADER`, `formatClientTag`). The
+  (for example `android/1.0.0+12`, the app version plus its native build number; `CLIENT_HEADER`, `formatClientTag`). The
   server records `client` and `appVersion` in the request context, so they
   appear on every log line, captured error, and stored error occurrence. A
   malformed header is ignored; a bearer request without it is tagged with its

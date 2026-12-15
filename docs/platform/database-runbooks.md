@@ -1,7 +1,7 @@
 ---
 type: "runbook"
 status: "current"
-last_updated: "2026-12-14"
+last_updated: "2026-12-15"
 description: "Documents database operational runbooks for backup, restore, migration, rollback, and disaster recovery. Captures current SQLite/PostgreSQL procedures, validation checks, rollback safety, and operator actions."
 ---
 
@@ -29,7 +29,7 @@ flowchart TD
 | --- | --- | --- | --- | --- |
 | Local/dev SQLite | Developer running the instance | Before risky migrations or imports | Until work is merged or discarded | Optional local smoke restore |
 | Staging | On-call/operator | Daily and before every migration | 7 daily + 4 weekly | Monthly |
-| Production PostgreSQL | On-call/operator | Managed snapshots daily + logical dump before migrations | 14 daily + 8 weekly + 12 monthly | Quarterly and after major schema changes |
+| Production PostgreSQL | WebStack VM (`webstack-backup.timer`); on-call/operator for on-demand backups | Daily logical `pg_dumpall` at 03:00 (WebStack `backup_time_zone`, Beijing time by default); on demand before risky migrations | 7 daily + 16 weekly in the private Azure Blob container | Quarterly and after major schema changes |
 
 Backups must be encrypted at rest, access-controlled, and stored outside the
 application host. Record each backup or restore drill in the team operations log
@@ -116,9 +116,28 @@ pass `--schema prisma/postgresql/schema.prisma` to Prisma commands in this secti
 The default `apps/web/prisma/schema.prisma` remains SQLite-only; use it only
 for the SQLite sections above.
 
-Prefer managed point-in-time recovery snapshots for production. Also take a
-logical dump before Prisma migrations so a rollback artifact is tied to the
-release.
+Production runs on the WebStack VM's shared native PostgreSQL, which WebStack
+backs up once a day: `pg_dumpall` of the whole instance, gzip-checked and
+uploaded with SHA-256 metadata to a private Azure Blob container (7 daily and
+16 weekly slots). This is a daily logical backup, not continuous WAL archiving
+or point-in-time recovery, so up to about a day of data can be lost. A failed
+backup only fails the systemd unit on the VM; nothing notifies anyone. The
+deploy pipeline does not dump before applying migrations.
+
+Check the last backup, and take one before a risky migration (for example a
+destructive change or a data rewrite), on the VM:
+
+```bash
+sudo cat /var/lib/webstack-backup/last-success.json
+sudo journalctl -u webstack-backup.service -n 100 --no-pager
+sudo systemctl start webstack-backup.service   # on-demand backup
+```
+
+Restore drills follow WebStack's documented procedure: download the blob with
+`az storage blob download --auth-mode login`, compare its SHA-256 with the blob
+metadata, and restore into an isolated new PostgreSQL instance. For a
+release-scoped artifact outside that rotation, take a logical dump of the
+ReadWise database:
 
 ```bash
 export DATABASE_URL='postgresql://<user>:<password>@<host>:5432/<db>?schema=public'
@@ -182,6 +201,10 @@ drill database after evidence is recorded.
 
 Prisma migrations are forward-only release artifacts. Review SQL before it
 reaches production.
+The deploy pipeline applies migrations without taking a backup first. Before
+merging a destructive or data-rewriting migration, take an on-demand backup on
+the VM (`sudo systemctl start webstack-backup.service`, see
+[PostgreSQL: backup](#postgresql-backup)) and confirm `last-success.json`.
 
 1. Create migrations locally:
    ```bash

@@ -8,6 +8,7 @@ import {
   resetGlobalErrorHandler,
 } from "@/lib/error-reporting";
 import { RecoveryScreen } from "@/ui/RecoveryScreen";
+import { clientTag } from "@/config";
 
 type Sent = { url: string; headers: Record<string, string>; body: { message: string; source: string; stack?: string } };
 let sent: Sent[] = [];
@@ -44,7 +45,7 @@ test("a report carries the error name, a stack, and the client tag, never the me
   expect(sent[0]!.body.message).toBe("TypeError");
   expect(sent[0]!.body.source).toBe("app.render");
   expect(JSON.stringify(sent[0]!.body.stack)).toContain("index.android.bundle");
-  expect(sent[0]!.headers[CLIENT_HEADER]).toMatch(/^(ios|android|other)\/\d/);
+  expect(sent[0]!.headers[CLIENT_HEADER]).toBe(clientTag());
 });
 
 test("the same error is reported once per session, and reports are capped", async () => {

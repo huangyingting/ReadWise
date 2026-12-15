@@ -308,7 +308,10 @@ status must report healthy.
 
 For a code-only failure, redeploy a prior commit through manual workflow
 dispatch. For a schema-related failure, prefer a forward-compatible repair.
-WebStack image rollback cannot undo PostgreSQL migrations. Follow
+WebStack image rollback cannot undo PostgreSQL migrations, and the pipeline
+takes no backup before migrating; the only backups are WebStack's daily
+`pg_dumpall` (no point-in-time recovery), so take an on-demand backup before a
+risky migration. Follow
 [`release-management.md`](./release-management.md) and
 [`../platform/database-runbooks.md`](../platform/database-runbooks.md) for
 backup, migration, and incident procedures.

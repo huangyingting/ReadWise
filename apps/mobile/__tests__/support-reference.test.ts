@@ -1,7 +1,21 @@
-import { ApiError, CLIENT_HEADER, endpoints } from "@readwise/contracts";
+import { ApiError, CLIENT_HEADER, endpoints, parseClientTag } from "@readwise/contracts";
 import { createMobileApiClient } from "@/api/client";
-import { clientTag } from "@/config";
+import { appRelease, clientTag } from "@/config";
 import { errorMessage } from "@/ui/primitives";
+
+const mockApplication: { nativeApplicationVersion: string | null; nativeBuildVersion: string | null } = {
+  nativeApplicationVersion: "1.2.0",
+  nativeBuildVersion: "57",
+};
+jest.mock("expo-application", () => ({
+  get nativeApplicationVersion() {
+    return mockApplication.nativeApplicationVersion;
+  },
+  get nativeBuildVersion() {
+    return mockApplication.nativeBuildVersion;
+  },
+}));
+jest.mock("expo-constants", () => ({ __esModule: true, default: { expoConfig: { version: "1.0.0" } } }));
 
 describe("support references (#1344)", () => {
   it("adds the request reference to server errors only", () => {
@@ -13,7 +27,7 @@ describe("support references (#1344)", () => {
   });
 
   it("names the app and its version on every request", async () => {
-    expect(clientTag()).toMatch(/^(ios|android|other)\/\d+\.\d+\.\d+$/);
+    expect(parseClientTag(clientTag())).not.toBeNull();
     const seen: Record<string, string>[] = [];
     const api = createMobileApiClient({
       baseUrl: "https://rw.test",
@@ -26,5 +40,23 @@ describe("support references (#1344)", () => {
     });
     await api.call(endpoints.getFeed, {});
     expect(seen[0]?.[CLIENT_HEADER]).toBe(clientTag());
+  });
+});
+
+describe("app release", () => {
+  afterEach(() => {
+    mockApplication.nativeApplicationVersion = "1.2.0";
+    mockApplication.nativeBuildVersion = "57";
+  });
+
+  it("includes the native build number, which EAS increments between store builds", () => {
+    expect(appRelease()).toBe("1.2.0+57");
+    expect(clientTag()).toMatch(/\/1\.2\.0\+57$/);
+  });
+
+  it("falls back to app.json's version without native values", () => {
+    mockApplication.nativeApplicationVersion = null;
+    mockApplication.nativeBuildVersion = null;
+    expect(appRelease()).toBe("1.0.0");
   });
 });
