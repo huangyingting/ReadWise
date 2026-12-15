@@ -54,6 +54,19 @@ export function appVersion(): string {
   );
 }
 
+const DEFAULT_SLOW_REQUEST_MS = 2_000;
+
+/**
+ * API requests at or above this duration also log `request.slow` as a warning
+ * (#1343). SLOW_REQUEST_MS, default 2000; 0 turns the warning off.
+ */
+export function slowRequestMs(): number {
+  const raw = envValue("SLOW_REQUEST_MS");
+  if (raw === null) return DEFAULT_SLOW_REQUEST_MS;
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : DEFAULT_SLOW_REQUEST_MS;
+}
+
 const DEFAULT_WORKER_HEARTBEAT_FILE = "/tmp/readwise-worker-heartbeat";
 
 /**

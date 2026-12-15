@@ -36,6 +36,8 @@ export type AdminJobRow = {
   /** Optional feature label carried by backfill jobs. */
   feature: string | null;
   dedupeKey: string | null;
+  /** Request that enqueued the job; its logs, AI calls, and errors share it. */
+  originRequestId: string | null;
   lastError: string | null;
   runAfter: Date;
   lockedBy: string | null;
@@ -74,6 +76,7 @@ function toRow(job: Job, now: Date): AdminJobRow {
     articleId,
     feature,
     dedupeKey: job.dedupeKey,
+    originRequestId: job.originRequestId,
     lastError: job.lastError,
     runAfter: job.runAfter,
     lockedBy: job.lockedBy,

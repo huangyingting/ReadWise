@@ -1,4 +1,4 @@
-process.env.LOG_LEVEL = "error"; // silence request.start/complete logs
+process.env.LOG_LEVEL = "error"; // silence request logs
 
 import { test, before, beforeEach, mock } from "node:test";
 import assert from "node:assert/strict";
@@ -66,6 +66,45 @@ async function withNodeEnv<T>(
     (process.env as Record<string, string | undefined>).NODE_ENV = prev;
   }
 }
+
+test("requests log one completion line, plus request.slow past the threshold", async (t) => {
+  const { createPublicHandler } = await loadApiHandler();
+  const lines: Array<Record<string, unknown>> = [];
+  const capture = (line: unknown) => lines.push(JSON.parse(String(line)) as Record<string, unknown>);
+  t.mock.method(console, "log", capture);
+  t.mock.method(console, "warn", capture);
+  const previous = { level: process.env.LOG_LEVEL, slow: process.env.SLOW_REQUEST_MS };
+  process.env.LOG_LEVEL = "info";
+  try {
+    const handler = createPublicHandler({}, async () => {
+      await new Promise((resolve) => setTimeout(resolve, 15));
+      return NextResponse.json({ ok: true });
+    }) as RouteHandler;
+
+    process.env.SLOW_REQUEST_MS = "10";
+    await handler(new Request("http://test/api/v1/things"));
+    assert.deepEqual(
+      lines.map((line) => [line.level, line.message]),
+      [
+        ["info", "request.complete"],
+        ["warn", "request.slow"],
+      ],
+      "no request.start line",
+    );
+    assert.equal(lines[1]!.thresholdMs, 10);
+    assert.ok((lines[1]!.durationMs as number) >= 10);
+    assert.equal(typeof lines[1]!.requestId, "string");
+
+    lines.length = 0;
+    process.env.SLOW_REQUEST_MS = "0";
+    await handler(new Request("http://test/api/v1/things"));
+    assert.deepEqual(lines.map((line) => line.message), ["request.complete"], "0 turns the warning off");
+  } finally {
+    process.env.LOG_LEVEL = previous.level;
+    if (previous.slow === undefined) delete process.env.SLOW_REQUEST_MS;
+    else process.env.SLOW_REQUEST_MS = previous.slow;
+  }
+});
 
 test("plain Error returns generic 500 when NODE_ENV=production", async () => {
   await withNodeEnv("production", async () => {

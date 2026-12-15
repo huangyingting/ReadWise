@@ -1,4 +1,4 @@
-process.env.LOG_LEVEL = "error"; // silence request.start/complete logs
+process.env.LOG_LEVEL = "error"; // silence request logs
 import { test, before, beforeEach, mock } from "node:test";
 import assert from "node:assert/strict";
 import { type RouteHandler } from "./support/route";

@@ -217,6 +217,7 @@ does not import an SMTP client or hold the shared DKIM private key.
 | Env var | Default / behavior | Owner |
 | --- | --- | --- |
 | `LOG_LEVEL` | `info` | `observability.ts` |
+| `SLOW_REQUEST_MS` | `2000`; API requests at or above it also log `request.slow`; `0` turns it off | `observability.ts` |
 | `TRACING_ENABLED` | off unless truthy | `observability.ts` |
 | `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`, `OTEL_EXPORTER_OTLP_ENDPOINT` | optional OTLP endpoint; endpoint selects OTLP exporter | `observability.ts` |
 | `OTEL_SERVICE_NAME` | `readwise` | `observability.ts` |
@@ -258,7 +259,7 @@ does not import an SMTP client or hold the shared DKIM private key.
 | `apps/web/src/lib/runtime-config/dictionary.ts` | `dictionary` | `DICTIONARY_PROVIDER`, `LOCAL_DICTIONARY_DIR`, `LOCAL_DICTIONARY_LANGUAGE` |
 | `apps/web/src/lib/runtime-config/feature-flags.ts` | `isFeatureEnabled`, `isAiFeatureEnabled`, `isTtsFeatureEnabled`, `isPushFeatureEnabled`, `isScraperFeatureEnabled` | `FEATURE_AI_ENABLED`, `FEATURE_TTS_ENABLED`, `FEATURE_PUSH_ENABLED`, `FEATURE_SCRAPER_ENABLED`, `FEATURE_TODAY_SESSION_ENABLED` |
 | `apps/web/src/lib/runtime-config/oauth.ts` | `oauth` | `GOOGLE_CLIENT_*`, `AZURE_AD_*` |
-| `apps/web/src/lib/runtime-config/observability.ts` | `observability` | `LOG_LEVEL`, `TRACING_ENABLED`, `OTEL_*`, `OTEL_SERVICE_NAME`, `APP_VERSION`, `ERROR_REPORTING_PROVIDER`, `ERROR_ALERT_THRESHOLD`, `WORKER_HEARTBEAT_FILE` |
+| `apps/web/src/lib/runtime-config/observability.ts` | `observability` | `LOG_LEVEL`, `TRACING_ENABLED`, `OTEL_*`, `OTEL_SERVICE_NAME`, `APP_VERSION`, `ERROR_REPORTING_PROVIDER`, `ERROR_ALERT_THRESHOLD`, `WORKER_HEARTBEAT_FILE`, `SLOW_REQUEST_MS` |
 | `apps/web/src/lib/runtime-config/push.ts` | `push` | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` |
 | `apps/web/src/lib/runtime-config/rate-limit.ts` | `rateLimit` | `RATE_LIMIT_*`, `RATE_LIMIT_WINDOW_MS`, `RATE_LIMIT_STORE` |
 | `apps/web/src/lib/runtime-config/runtime.ts` | — (readiness only) | Composes all sections for `/api/ready`. Validates `DATABASE_URL`, `PRISMA_SCHEMA_PATH`, `NEXTAUTH_SECRET`, `NEXTAUTH_URL`. |

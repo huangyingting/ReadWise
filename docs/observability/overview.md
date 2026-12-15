@@ -255,13 +255,22 @@ fails; see
 1. The client/API response carries an **`x-request-id`** header (and the JSON
    error body includes `requestId`).
 2. Search the structured logs for that id:
-   `requestId="<id>"`. You’ll see `request.start` → `request.complete` /
-   `request.unhandled_error`, plus any `error.captured` line with the
+   `requestId="<id>"`. You’ll see `request.complete` (or
+   `request.handled_error` / `request.unhandled_error`), `request.slow` when it
+   took longer than `SLOW_REQUEST_MS`, plus any `error.captured` line with the
    **fingerprint**, **release**, **route**, and **userId**.
-3. Paste the request id into the search on **`/admin/errors`** to open its
+3. Background work keeps the same id. A job stores the request that enqueued
+   it (`Job.originRequestId`), and the worker runs the job under that request
+   id (or `job:<jobId>` when no request enqueued it) with the job id and
+   `path: "job:<TYPE>"`. The job's log lines, the `AiInvocation` rows it
+   writes, its captured errors, and any job it enqueues in turn all carry the
+   same id, so "why did this import never get a quiz?" follows from the
+   request to the job to the failing AI call. The Jobs admin page links each
+   job's request to its errors.
+4. Paste the request id into the search on **`/admin/errors`** to open its
    error group, or search the logs by **fingerprint** to see every occurrence
    and whether an `error.alert` fired.
-4. If tracing is enabled, the same request id is on the span
+5. If tracing is enabled, the same request id is on the span
    (`readwise.request_id`) — open the trace in Jaeger to see the AI/scraper
    child spans and where time was spent.
 
@@ -335,4 +344,5 @@ production data.**
 | `ERROR_REPORTING_PROVIDER` | errors | `log` | Error sink / provider selector. |
 | `ERROR_ALERT_THRESHOLD` | errors | `10` | Per-fingerprint alert threshold. |
 | `APP_VERSION` | tracing + errors | package version | Release tag. |
+| `SLOW_REQUEST_MS` | logging | `2000` | API requests at or above this many milliseconds also log `request.slow` (warning); `0` turns it off. |
 

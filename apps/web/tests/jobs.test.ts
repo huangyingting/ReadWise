@@ -59,6 +59,22 @@ test("enqueue with a dedupeKey re-enqueues a terminal job", async () => {
   assert.equal(store.size, 1);
 });
 
+test("a job enqueued during a request records the request id, including on re-enqueue", async () => {
+  const { enqueueJob, enqueueArticleProcess, JobType, JobStatus } = await import("@/lib/jobs");
+  const { runWithRequestContext } = await import("@/lib/observability/logger");
+
+  const outside = await enqueueJob(JobType.PUSH_REMINDER, { userId: "u1" });
+  assert.equal(outside.originRequestId, null, "no ambient request, no origin");
+
+  const inside = await runWithRequestContext({ requestId: "req-1" }, () => enqueueArticleProcess("a9"));
+  assert.equal(inside.originRequestId, "req-1");
+
+  store.get(inside.id)!.status = JobStatus.COMPLETED;
+  const again = await runWithRequestContext({ requestId: "req-2" }, () => enqueueArticleProcess("a9"));
+  assert.equal(again.id, inside.id);
+  assert.equal(again.originRequestId, "req-2", "a re-enqueue belongs to the request that re-enqueued it");
+});
+
 test("claimNextJob returns a runnable job and marks it locked", async () => {
   const { claimNextJob, JobStatus } = await import("@/lib/jobs");
   seed({ id: "j1", status: JobStatus.PENDING, runAfter: secondsAgo(1) });

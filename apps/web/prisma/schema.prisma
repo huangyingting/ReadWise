@@ -864,6 +864,9 @@ model Job {
   lockedAt       DateTime?
   lastError      String?
   errorHistory   Json
+  /// Request that enqueued the job (#1343); the worker runs the job under
+  /// this id so its logs, AI ledger rows, and errors correlate with it.
+  originRequestId String?
   dedupeKey      String?   @unique
   startedAt      DateTime?
   completedAt    DateTime?

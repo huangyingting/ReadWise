@@ -1,7 +1,9 @@
 import {
   claimNextJob,
+  type Job,
   type JobType,
 } from "@/lib/jobs";
+import { runWithRequestContext, type RequestContext } from "@/lib/observability/logger";
 import { sleep, isAbort } from "./sleep";
 import type { ClaimedJobExecutor } from "./claimed-execution";
 import type { WorkerActivity, WorkerLogger, JobWorkerStats } from "./types";
@@ -21,6 +23,15 @@ export type WorkerLoopDeps = {
   claimNextJob?: typeof claimNextJob;
   sleep?: typeof sleep;
 };
+
+/**
+ * The context a job runs in (#1343): the request that enqueued it, or
+ * `job:<id>` when none did, so the job's logs, AI ledger rows, and captured
+ * errors all carry one id, plus the job id. `path` names the job type.
+ */
+export function jobRequestContext(job: Pick<Job, "id" | "type" | "originRequestId">): RequestContext {
+  return { requestId: job.originRequestId ?? `job:${job.id}`, jobId: job.id, path: `job:${job.type}` };
+}
 
 function initialStats(): JobWorkerStats {
   return {
@@ -85,7 +96,7 @@ export async function runWorkerLoop(
 
       stats.claimed++;
       options.activity?.jobStarted();
-      const result = await executeClaimedJob(job);
+      const result = await runWithRequestContext(jobRequestContext(job), () => executeClaimedJob(job));
       options.activity?.jobFinished(result.outcome);
 
       switch (result.outcome) {

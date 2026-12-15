@@ -377,6 +377,33 @@ test("runWorkerLoop delegates claimed jobs and aggregates executor outcomes", as
   assert.equal(stats.retried, 0);
 });
 
+test("each job runs in the context of the request that enqueued it", async () => {
+  const { runWorkerLoop: runLoop } = await import("@/lib/worker");
+  const { getRequestContext } = await import("@/lib/observability/logger");
+  const queue = [
+    { ...job({ id: "from-request" }), originRequestId: "req-42" },
+    { ...job({ id: "scheduled", type: "PUSH_REMINDER" }), originRequestId: null },
+  ];
+  const seen: unknown[] = [];
+
+  await runLoop(
+    "worker-context",
+    async () => {
+      seen.push(getRequestContext());
+      return { outcome: "completed" };
+    },
+    { once: true },
+    silentLogger,
+    { claimNextJob: async () => (queue.shift() ?? null) as unknown as Job | null },
+  );
+
+  assert.deepEqual(seen, [
+    { requestId: "req-42", jobId: "from-request", path: "job:ARTICLE_PROCESS" },
+    { requestId: "job:scheduled", jobId: "scheduled", path: "job:PUSH_REMINDER" },
+  ]);
+  assert.equal(getRequestContext(), undefined, "the context ends with the job");
+});
+
 test("runJobWorker heartbeat loss aborts handler and skips complete/fail", async () => {
   const { JobType } = await import("@/lib/jobs");
   let heartbeatCount = 0;

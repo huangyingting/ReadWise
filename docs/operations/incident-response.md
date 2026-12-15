@@ -143,7 +143,8 @@ replaced on every deploy. Every structured log line carries `requestId`, `route`
 
 | Goal | Log filter |
 | ---- | ---------- |
-| Follow one request | `requestId="<id>"` |
+| Follow one request (and the jobs it queued) | `requestId="<id>"` |
+| Find slow requests | `message="request.slow"` |
 | Find all captured errors for a route | `message="error.captured" route="/api/v1/articles/*"` |
 | Find alert-level errors | `message="error.alert"` |
 | Find worker failures | `message="error.captured" source="worker"` |

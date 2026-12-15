@@ -28,6 +28,7 @@ import {
 import { recordApiRequest, routeGroupFromPath } from "@/lib/metrics";
 import { withSpan, setSpanAttributes, recordSpanError } from "@/lib/observability/tracing";
 import { captureError } from "@/lib/observability/errors";
+import { slowRequestMs } from "@/lib/runtime-config/observability";
 import { AUDIT_ACTIONS, auditRequestInfo, tryRecordAuditLog } from "@/lib/security/audit";
 import { checkSameOrigin, isStateChangingMethod } from "@/lib/security/csrf";
 import { readBoundedText } from "@/lib/security/request-body";
@@ -185,7 +186,6 @@ function build<B, P, Q, S extends Session | null>(
       const log = createLogger("api");
       const startedAt = Date.now();
       const routeGroup = routeGroupFromPath(url.pathname);
-      log.info("request.start");
 
       return withSpan(
         `${req.method} ${routeGroup}`,
@@ -214,6 +214,10 @@ function build<B, P, Q, S extends Session | null>(
               status: response.status,
               durationMs,
             });
+            const slowMs = slowRequestMs();
+            if (slowMs > 0 && durationMs >= slowMs) {
+              log.warn("request.slow", { routeGroup, status: response.status, durationMs, thresholdMs: slowMs });
+            }
             return withRequestId(response, requestId);
           };
 

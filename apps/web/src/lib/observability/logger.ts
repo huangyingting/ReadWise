@@ -23,6 +23,8 @@ export type RequestContext = {
   userId?: string;
   method?: string;
   path?: string;
+  /** Set while the worker runs a job (#1343). */
+  jobId?: string;
 };
 
 const storage = new AsyncLocalStorage<RequestContext>();

@@ -107,6 +107,17 @@ function JobsTable({ jobs }: { jobs: AdminJobRow[] }) {
                     {job.dedupeKey ?? job.id}
                   </span>
                 )}
+                {job.originRequestId && (
+                  <div className="text-[length:var(--text-sm)]">
+                    <Link
+                      href={`/admin/errors?window=30d&q=${encodeURIComponent(job.originRequestId)}`}
+                      className="muted hover:underline"
+                      title="Errors from the request that queued this job"
+                    >
+                      Request <code>{job.originRequestId.slice(0, 8)}</code>
+                    </Link>
+                  </div>
+                )}
               </td>
               <td>
                 <Badge variant={statusVariant(job.status)}>{job.status}</Badge>

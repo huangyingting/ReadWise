@@ -19,8 +19,8 @@ export const ERROR_TREND_DAYS = 14;
 const RECENT_OCCURRENCES = 25;
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
-/** A search that looks like (the start of) a request id or reference code. */
-const REQUEST_ID_PREFIX = /^[0-9a-f-]{6,}$/i;
+/** A search that looks like (the start of) a request id, a reference code, or a job's `job:<id>`. */
+const REQUEST_ID_PREFIX = /^(?:[0-9a-f-]{6,}|job:[\w-]+)$/i;
 
 export function isErrorWindow(value: unknown): value is ErrorWindow {
   return typeof value === "string" && value in ERROR_WINDOWS;

@@ -237,6 +237,13 @@ executeClaimedJob
    `stoppedBySignal` is set in the returned `JobWorkerStats`.
 - **Lease safety**: heartbeat loss aborts the handler scope. A stale executor
    never calls `completeJob` or `failJob` after it loses ownership.
+- **Request context**: each claimed job runs under the request id that
+   enqueued it (`Job.originRequestId`, set by `enqueueJob` from the ambient
+   request), or `job:<jobId>` when none did, plus `jobId` and
+   `path: "job:<TYPE>"` (`jobRequestContext` in
+   `apps/web/src/lib/worker/loop.ts`). Logs, `AiInvocation.requestId`,
+   captured errors, and jobs enqueued from inside the job inherit it. The Jobs
+   page shows the request under each job and links to its errors.
 - **Worker heartbeat**: `apps/web/scripts/worker.ts` starts
    `createWorkerHeartbeat` (`apps/web/src/lib/worker/heartbeat.ts`) with the
    same `workerId` that owns job locks and passes its `activity` callbacks to

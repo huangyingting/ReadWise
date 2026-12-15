@@ -951,6 +951,8 @@ const AdminJob = z.object({
   articleId: z.string().nullable(),
   feature: z.string().nullable(),
   dedupeKey: z.string().nullable(),
+  /** The request that enqueued the job (its logs, AI calls, and errors share it). */
+  originRequestId: z.string().nullable(),
   lastError: z.string().nullable(),
   runAfter: IsoDateTime,
   lockedBy: z.string().nullable(),

@@ -102,6 +102,12 @@ test("a reference code searches occurrences by request-id prefix as well as text
   assert.deepEqual(or[0], { fingerprint: { contains: "AB12CD34" } });
 });
 
+test("a job's request id is searchable too", async () => {
+  const { listErrorGroups } = await import("@/lib/observability/error-groups");
+  await listErrorGroups({ window: "30d", q: "job:clx123abc" }, NOW);
+  assert.deepEqual(calls["occurrence.findMany"]![0]!.where, { requestId: { startsWith: "job:clx123abc" } });
+});
+
 test("plain text searches do not touch occurrences", async () => {
   const { listErrorGroups } = await import("@/lib/observability/error-groups");
   await listErrorGroups({ window: "30d", q: "render_error" }, NOW);

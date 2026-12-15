@@ -3,7 +3,7 @@
  */
 import { prisma } from "@/lib/database/prisma";
 import { Prisma, JobStatus, JobType, type Job } from "@prisma/client";
-import { createLogger } from "@/lib/observability/logger";
+import { createLogger, getRequestId } from "@/lib/observability/logger";
 import { recordJobQueueEvent } from "@/lib/metrics";
 import { retryPolicyFor } from "./retry-policy";
 import { ACTIVE_STATUSES, type JobPayload, type ArticleJobPayload, type ArticleIngestPayload, type PushReminderPayload } from "./types";
@@ -117,6 +117,7 @@ async function enqueueDeduped(
         maxAttempts: base.maxAttempts,
         priority: base.priority,
         runAfter: base.runAfter,
+        originRequestId: getRequestId() ?? null,
         lastError: null,
         lockedBy: null,
         lockedAt: null,
@@ -168,6 +169,8 @@ function pendingJobData(
     maxAttempts: base.maxAttempts,
     priority: base.priority,
     runAfter: base.runAfter,
+    // The request (or job) that enqueued this one, for correlation (#1343).
+    originRequestId: getRequestId() ?? null,
     ...(dedupeKey ? { dedupeKey } : {}),
   };
 }
