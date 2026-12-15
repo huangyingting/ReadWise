@@ -13,6 +13,8 @@ import { SegmentedControl } from "@/ui/SegmentedControl";
 import { SeriesCard } from "@/ui/SeriesCard";
 import { space, useTheme } from "@/ui/theme";
 
+export { ErrorBoundary } from "@/ui/RecoveryScreen";
+
 type Section = "forYou" | "reading" | "saved" | "lists" | "series";
 
 function useDebounced(value: string, ms = 350): string {

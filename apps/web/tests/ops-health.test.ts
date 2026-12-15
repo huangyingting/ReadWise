@@ -162,6 +162,11 @@ test("the summary queries durable data and reports the worst status", async () =
   assert.deepEqual(calls["job.findFirst"]![0]!.where, { status: "PENDING", runAfter: { lte: NOW } });
   assert.deepEqual(calls["hour.aggregate"]![0]!.where, { hour: { gte: new Date("2026-12-15T11:00:00.000Z") }, group: { status: { not: "IGNORED" } } });
   assert.deepEqual(calls["ai.groupBy"]![0]!.where.status, { in: ["success", "error", "empty", "fallback"] });
+  const groupCounts = calls["group.count"]!.map((call) => call.where);
+  assert.ok(
+    groupCounts.some((where) => where.firstSeenAt && where.status === "OPEN"),
+    "only new groups still open count, so triage clears the warning",
+  );
 });
 
 test("a check whose query fails reports fail without hiding the others", async () => {

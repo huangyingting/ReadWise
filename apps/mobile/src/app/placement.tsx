@@ -4,6 +4,8 @@ import { useSubmitPlacement, usePlacementPassage } from "@/api/account";
 import { ChoiceChips } from "@/ui/ChoiceChips";
 import { AppText, Button, Card, ErrorState, LoadingState, Screen, Stack, errorMessage } from "@/ui/primitives";
 
+export { ErrorBoundary } from "@/ui/RecoveryScreen";
+
 const SEED = "B1" as const;
 
 /** A short passage with comprehension questions; the server recommends a starting level. */

@@ -5,6 +5,8 @@ import { useMarkAssignment, useMyAssignments } from "@/api/account";
 import { AppText, Badge, Button, Card, EmptyState, ErrorState, Inline, LoadingState, errorMessage } from "@/ui/primitives";
 import { space, useTheme } from "@/ui/theme";
 
+export { ErrorBoundary } from "@/ui/RecoveryScreen";
+
 const STATUS = {
   ASSIGNED: { label: "To do", tone: "neutral" },
   IN_PROGRESS: { label: "In progress", tone: "warning" },

@@ -8,6 +8,8 @@ import { API_BASE_URL } from "@/config";
 import { AppText, Badge, Button, Card, ErrorState, Inline, LoadingState, Screen, Stack, errorMessage } from "@/ui/primitives";
 import { count } from "@/lib/count";
 
+export { ErrorBoundary } from "@/ui/RecoveryScreen";
+
 export default function AccountScreen() {
   const { signOut } = useAuth();
   const me = useMe();

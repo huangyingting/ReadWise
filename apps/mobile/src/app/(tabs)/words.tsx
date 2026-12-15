@@ -9,6 +9,8 @@ import { AppText, Button, Card, Stack, TextField } from "@/ui/primitives";
 import { SegmentedControl } from "@/ui/SegmentedControl";
 import { useTheme } from "@/ui/theme";
 
+export { ErrorBoundary } from "@/ui/RecoveryScreen";
+
 type Filter = "all" | "due" | "new";
 type Collection = "words" | "highlights";
 

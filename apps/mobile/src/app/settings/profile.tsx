@@ -4,6 +4,8 @@ import { useMe } from "@/api/queries";
 import { ErrorState, LoadingState, Screen, errorMessage } from "@/ui/primitives";
 import { ProfileForm } from "@/ui/ProfileForm";
 
+export { ErrorBoundary } from "@/ui/RecoveryScreen";
+
 export default function ProfileSettingsScreen() {
   const me = useMe();
   const save = useSaveProfile("update");

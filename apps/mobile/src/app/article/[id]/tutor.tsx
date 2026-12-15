@@ -5,6 +5,8 @@ import { useAskTutor, useClearTutor, useTutorConversation } from "@/api/reader-t
 import { AppText, Button, Card, EmptyState, ErrorState, KeyboardAware, LoadingState, Stack, TextField, errorMessage } from "@/ui/primitives";
 import { space, useTheme } from "@/ui/theme";
 
+export { ErrorBoundary } from "@/ui/RecoveryScreen";
+
 export default function TutorScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { palette } = useTheme();

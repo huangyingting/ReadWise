@@ -77,11 +77,13 @@ pinned once at the root to the version this Expo SDK requires.
 
 ## Errors and recovery
 
-A screen that throws while rendering is caught by the root `ErrorBoundary`
-(`apps/mobile/src/app/_layout.tsx`): the recovery screen
-(`apps/mobile/src/ui/RecoveryScreen.tsx`) says something went wrong, offers
-**Try again** (which renders the app again), and shows a reference the learner
-can pass on. `installGlobalErrorHandler` (`apps/mobile/src/lib/error-reporting.ts`)
+Every screen re-exports the `ErrorBoundary` from
+`apps/mobile/src/ui/RecoveryScreen.tsx`, so a screen that throws while
+rendering shows the recovery screen in its place: it says something went
+wrong, offers **Try again** (which renders that screen again), and shows a
+reference the learner can pass on, while the header, back button, tabs, and
+cached data stay as they were. The root layout exports the same boundary as
+the last resort for failures in the layouts themselves. `installGlobalErrorHandler` (`apps/mobile/src/lib/error-reporting.ts`)
 reports uncaught errors before handing them to React Native's handler. Both
 report to `POST /api/v1/client-errors` with the client tag and without the
 error message; see
@@ -223,6 +225,7 @@ default.
 | `root-layout.test.tsx` | The real root layout under `renderRouter`: a signed-out launch lands on sign-in, a signed-in user is sent home, and a screen that throws shows the recovery screen until **Try again**. |
 | `profile-form.test.tsx` | Onboarding/profile form: level required, topic toggling, daily goal, error display, placement link. |
 | `error-reporting.test.tsx` | Reports carry the error class, a stack, and the client tag but never the message; once per session and capped; the global handler chains and gives fatal reports time to send; the recovery screen's reference and **Try again**. |
+| `screen-error-boundary.test.tsx` | A failing screen shows the recovery screen in place and **Try again** renders it again without remounting the app. |
 | `support-reference.test.ts` | Server errors show a reference code and 4xx do not; every request carries the client tag. |
 | `count.test.ts` | Count labels pick the singular or plural noun. |
 | `quiz-screen.test.tsx` | Quiz answers are required before checking and are sent by index; results show the score and explanations. |

@@ -13,6 +13,8 @@ import { TodayReflection } from "@/ui/TodayReflection";
 import { count } from "@/lib/count";
 import { useRefreshOnFocus } from "@/lib/use-refresh-on-focus";
 
+export { ErrorBoundary } from "@/ui/RecoveryScreen";
+
 const STEP_LABELS = { reading: "Read an article", comprehension: "Check your understanding", wordReview: "Review words" } as const;
 
 function StepRow({ label, state }: { label: string; state: "available" | "complete" | "unavailable" }) {

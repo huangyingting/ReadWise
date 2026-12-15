@@ -5,6 +5,8 @@ import { ArticleCard } from "@/ui/ArticleCard";
 import { Button, EmptyState, ErrorState, LoadingState, Screen, errorMessage } from "@/ui/primitives";
 import { space, useTheme } from "@/ui/theme";
 
+export { ErrorBoundary } from "@/ui/RecoveryScreen";
+
 export default function ReadingListScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { palette } = useTheme();

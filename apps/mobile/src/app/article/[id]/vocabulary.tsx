@@ -4,6 +4,8 @@ import { queryKeys, useSaveWord } from "@/api/queries";
 import { useArticleVocabulary } from "@/api/reader-tools";
 import { AppText, Badge, Button, Card, EmptyState, ErrorState, Inline, LoadingState, Screen, errorMessage } from "@/ui/primitives";
 
+export { ErrorBoundary } from "@/ui/RecoveryScreen";
+
 const TIER_LABELS = { top1k: "Very common", top5k: "Common", academic: "Academic" } as const;
 
 export default function VocabularyScreen() {

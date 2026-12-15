@@ -3,6 +3,8 @@ import { Stack as RouterStack, router } from "expo-router";
 import { useImportArticle } from "@/api/queries";
 import { AppText, Button, Screen, TextField, errorMessage } from "@/ui/primitives";
 
+export { ErrorBoundary } from "@/ui/RecoveryScreen";
+
 /** Adds an article from a web address to the reader's personal library. */
 export default function ImportScreen() {
   const [url, setUrl] = useState("");

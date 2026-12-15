@@ -169,7 +169,8 @@ async function checkErrors(now: Date): Promise<OpsCheck> {
       where: { hour: { gte: startOfHour(new Date(now.getTime() - HOUR_MS)) }, group: { status: notIgnored } },
       _sum: { count: true },
     }),
-    prisma.errorGroup.count({ where: { firstSeenAt: { gte: dayAgo }, status: notIgnored } }),
+    // New groups still waiting for triage; resolving or ignoring one clears the warning.
+    prisma.errorGroup.count({ where: { firstSeenAt: { gte: dayAgo }, status: ErrorGroupStatus.OPEN } }),
     prisma.errorGroup.count({ where: { status: ErrorGroupStatus.OPEN, regressedAt: { gte: dayAgo } } }),
     prisma.errorGroup.count({ where: { severity: "fatal", status: notIgnored, lastSeenAt: { gte: new Date(now.getTime() - HOUR_MS) } } }),
   ]);

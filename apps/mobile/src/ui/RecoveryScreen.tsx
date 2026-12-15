@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import type { ErrorBoundaryProps } from "expo-router";
 import { View } from "react-native";
 import { errorReference, ERROR_REFERENCE_LENGTH } from "@readwise/contracts";
 import { reportAppError } from "@/lib/error-reporting";
@@ -43,4 +44,14 @@ export function RecoveryScreen({ error, retry }: { error: Error; retry: () => Pr
       </Stack>
     </View>
   );
+}
+
+/**
+ * Every screen re-exports this as its Expo Router `ErrorBoundary`, so a screen
+ * that fails to render shows the recovery screen in place, with its header and
+ * back button, while the rest of the app stays mounted. The root layout's
+ * boundary is the last resort for failures in the layouts themselves.
+ */
+export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
+  return <RecoveryScreen error={error} retry={retry} />;
 }

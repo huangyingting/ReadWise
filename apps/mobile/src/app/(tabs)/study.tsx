@@ -5,6 +5,8 @@ import { currentCard, grade, isFinished, reveal, startReview, type ReviewState }
 import { AppText, Button, Card, EmptyState, ErrorState, Inline, LoadingState, Screen, Stack, errorMessage } from "@/ui/primitives";
 import { count } from "@/lib/count";
 
+export { ErrorBoundary } from "@/ui/RecoveryScreen";
+
 const GRADE_LABELS: Record<FlashcardGrade, string> = { again: "Again", hard: "Hard", good: "Good", easy: "Easy" };
 
 export default function StudyScreen() {

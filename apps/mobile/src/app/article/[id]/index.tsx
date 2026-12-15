@@ -26,6 +26,8 @@ import { space, useTheme } from "@/ui/theme";
 import { definitionSummary } from "@/reader/definition";
 import { WordSheet } from "@/ui/WordSheet";
 
+export { ErrorBoundary } from "@/ui/RecoveryScreen";
+
 export default function ArticleScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { palette, reader } = useTheme();

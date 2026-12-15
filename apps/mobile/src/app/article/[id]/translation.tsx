@@ -12,6 +12,8 @@ import { useReaderTextSize } from "@/reader/useReaderTextSize";
 import { AppText, Button, ErrorState, Inline, LoadingState, Stack, errorMessage } from "@/ui/primitives";
 import { space, useTheme } from "@/ui/theme";
 
+export { ErrorBoundary } from "@/ui/RecoveryScreen";
+
 export default function TranslationScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { palette, reader } = useTheme();

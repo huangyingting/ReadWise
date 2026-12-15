@@ -6,6 +6,8 @@ import { useArticleLists, useCreateList, useToggleListItem } from "@/api/collect
 import { AppText, Button, ErrorState, LoadingState, Screen, Stack, TextField, errorMessage } from "@/ui/primitives";
 import { radius, space, useTheme } from "@/ui/theme";
 
+export { ErrorBoundary } from "@/ui/RecoveryScreen";
+
 export default function ArticleListsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { palette } = useTheme();

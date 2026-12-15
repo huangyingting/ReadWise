@@ -4,6 +4,8 @@ import { useSaveProfile } from "@/api/account";
 import { AppText, Screen, errorMessage } from "@/ui/primitives";
 import { ProfileForm } from "@/ui/ProfileForm";
 
+export { ErrorBoundary } from "@/ui/RecoveryScreen";
+
 export default function OnboardingScreen() {
   const params = useLocalSearchParams<{ level?: string }>();
   const save = useSaveProfile("onboarding");

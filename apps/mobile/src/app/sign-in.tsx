@@ -3,6 +3,8 @@ import { useAuth } from "@/auth/AuthProvider";
 import { SignInError } from "@/auth/session";
 import { AppText, Button, Screen, Stack, TextField, errorMessage } from "@/ui/primitives";
 
+export { ErrorBoundary } from "@/ui/RecoveryScreen";
+
 export default function SignInScreen() {
   const { signInWithPassword, signInWithBrowser } = useAuth();
   const [email, setEmail] = useState("");

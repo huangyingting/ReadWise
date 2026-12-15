@@ -6,6 +6,8 @@ import { secureTokenStore } from "@/auth/token-store";
 import { API_BASE_URL } from "@/config";
 import { AppText, Button, Card, EmptyState, ErrorState, Inline, LoadingState, Screen, Stack, errorMessage } from "@/ui/primitives";
 
+export { ErrorBoundary } from "@/ui/RecoveryScreen";
+
 const RATES = [0.75, 1, 1.25] as const;
 
 function clock(seconds: number): string {

@@ -6,6 +6,8 @@ import { useArticleQuiz, useQuizHistory, useSubmitQuiz } from "@/api/reader-tool
 import { AppText, Badge, Button, Card, EmptyState, ErrorState, Inline, LoadingState, Screen, Stack, errorMessage } from "@/ui/primitives";
 import { radius, space, useTheme } from "@/ui/theme";
 
+export { ErrorBoundary } from "@/ui/RecoveryScreen";
+
 function Option({
   label,
   selected,

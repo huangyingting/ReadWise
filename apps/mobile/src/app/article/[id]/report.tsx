@@ -4,6 +4,8 @@ import { useReportArticle, type ReportReason } from "@/api/reader-tools";
 import { ChoiceChips } from "@/ui/ChoiceChips";
 import { AppText, Button, Screen, Stack, TextField, errorMessage } from "@/ui/primitives";
 
+export { ErrorBoundary } from "@/ui/RecoveryScreen";
+
 /** Learner-facing wording for each report reason, in display order. */
 const REPORT_REASON_OPTIONS: { value: ReportReason; label: string }[] = [
   { value: "EXTRACTION_BROKEN", label: "Text is broken or missing" },

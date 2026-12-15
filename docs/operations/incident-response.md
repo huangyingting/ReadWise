@@ -39,7 +39,7 @@ summary and counts; nothing in it carries user content.
 | Database | answers slower than 1 s | not reachable |
 | Background worker | last heartbeat over 2 minutes ago | over 10 minutes ago, or no running worker |
 | Job queue | a ready job has waited over 15 minutes, or any dead letter in 24 hours | a ready job has waited over 60 minutes, or 25+ dead letters in 24 hours |
-| Errors (not ignored) | a new or regressed group in 24 hours, or a fatal error in the last hour | 100+ errors since the start of the previous hour |
+| Errors (not ignored) | a new group still open, or a regressed one, in 24 hours, or a fatal error in the last hour | 100+ errors since the start of the previous hour |
 | Account email | an email has waited over 15 minutes, or one was not delivered in 24 hours | an email has waited over 60 minutes |
 | AI | 20%+ of at least 10 calls in the last hour failed | 50%+ failed |
 

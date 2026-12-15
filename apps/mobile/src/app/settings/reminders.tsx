@@ -14,6 +14,8 @@ import { ChoiceChips } from "@/ui/ChoiceChips";
 import { AppText, Button, Card, ErrorState, Inline, LoadingState, Screen, Stack, errorMessage } from "@/ui/primitives";
 import { useTheme } from "@/ui/theme";
 
+export { ErrorBoundary } from "@/ui/RecoveryScreen";
+
 const HOURS = [7, 8, 12, 17, 19, 21] as const;
 
 function hourLabel(hour: number): string {
