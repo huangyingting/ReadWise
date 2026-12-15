@@ -120,9 +120,21 @@ Production runs on the WebStack VM's shared native PostgreSQL, which WebStack
 backs up once a day: `pg_dumpall` of the whole instance, gzip-checked and
 uploaded with SHA-256 metadata to a private Azure Blob container (7 daily and
 16 weekly slots). This is a daily logical backup, not continuous WAL archiving
-or point-in-time recovery, so up to about a day of data can be lost. A failed
-backup only fails the systemd unit on the VM; nothing notifies anyone. The
+or point-in-time recovery, so up to about a day of data can be lost. The
 deploy pipeline does not dump before applying migrations.
+
+On the VM a failed backup only fails the systemd unit and writes to the
+journal, so `.github/workflows/backup-check.yml` watches it from outside:
+daily at 21:17 UTC (about two hours after the backup) it reads
+`last-success.json` and `systemctl is-failed webstack-backup.service` through
+Run Command, using the production deploy identity and read-only commands, and
+`scripts/backup-check.ts` keeps one open issue labelled `backup-incident` while
+the last run failed, the last success is more than 26 hours old, nothing is
+recorded, or the VM cannot be read. The issue is closed with a comment once a
+fresh backup exists. It runs when the repository variable
+`BACKUP_CHECK_ENABLED` is `true` (a manual run always checks). It reads the
+VM's status file rather than the backup storage, because the dumps hold every
+database on the VM and the ReadWise identity should not be able to read them.
 
 Check the last backup, and take one before a risky migration (for example a
 destructive change or a data rewrite), on the VM:

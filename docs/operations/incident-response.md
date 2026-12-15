@@ -80,6 +80,16 @@ a GitHub API error). To enable it:
 Close an `ops-incident` issue yourself only after the cause is gone; the next
 failing run would open a new one.
 
+### Backup incidents
+
+A separate daily check keeps one `backup-incident` issue open while WebStack's
+database backup is failing or stale (see
+[database runbooks § PostgreSQL: backup](../platform/database-runbooks.md#postgresql-backup)).
+On the VM, `sudo journalctl -u webstack-backup.service -n 100 --no-pager` shows
+why it failed and `sudo systemctl start webstack-backup.service` retries it; the
+next daily check (or a manual run of the `Backup check` workflow) closes the
+issue once `last-success.json` is fresh.
+
 ---
 
 ## Severity levels

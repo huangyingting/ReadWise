@@ -16,6 +16,23 @@
 import { pathToFileURL } from "node:url";
 
 export const INCIDENT_LABEL = "ops-incident";
+
+/** What an incident issue is about: its label, title, and where to triage it. */
+export type IncidentKind = {
+  label: string;
+  /** Issue title prefix, followed by the failing problem keys. */
+  title: string;
+  /** "health check", "backup check": used in the issue text. */
+  check: string;
+  triage: string;
+};
+
+export const OPS_INCIDENT: IncidentKind = {
+  label: INCIDENT_LABEL,
+  title: "Production health",
+  check: "health check",
+  triage: "docs/operations/incident-response.md",
+};
 const DIGEST_MARKER = /<!-- ops-health: ([^>]*) -->/;
 const PROBE_TIMEOUT_MS = 20_000;
 /** A failing probe is repeated once after this long, so a deploy's restart is not an incident. */
@@ -28,7 +45,8 @@ export type OpsSummary = { status: CheckStatus; release: string; checkedAt: stri
 /** One thing that is wrong; `key` identifies it across runs. */
 export type Problem = { key: string; detail: string };
 
-export type ProbeResult = { problems: Problem[]; warnings: Problem[]; release: string | null };
+/** `release` names the deployed release; `note` replaces that line for other checks. */
+export type ProbeResult = { problems: Problem[]; warnings: Problem[]; release: string | null; note?: string };
 
 export type Issue = { number: number; body: string | null };
 
@@ -104,6 +122,11 @@ export function lastDigest(issueBody: string | null, comments: string[]): string
   return DIGEST_MARKER.exec(issueBody ?? "")?.[1] ?? null;
 }
 
+function footer(result: ProbeResult, runUrl: string | null): string {
+  const context = result.note ?? `Release: \`${result.release ?? "unknown"}\``;
+  return `${context}${runUrl ? ` · [check run](${runUrl})` : ""}`;
+}
+
 function report(result: ProbeResult, runUrl: string | null): string {
   const lines = result.problems.map((problem) => `- **${problem.key}**: ${problem.detail}`);
   const warnings = result.warnings.map((warning) => `- ${warning.key}: ${warning.detail}`);
@@ -111,7 +134,7 @@ function report(result: ProbeResult, runUrl: string | null): string {
     ...lines,
     ...(warnings.length > 0 ? ["", "Also warning:", ...warnings] : []),
     "",
-    `Release: \`${result.release ?? "unknown"}\`${runUrl ? ` · [check run](${runUrl})` : ""}`,
+    footer(result, runUrl),
     "",
     `<!-- ops-health: ${digest(result.problems)} -->`,
   ].join("\n");
@@ -124,6 +147,7 @@ export function decideIncidentAction(
   openComments: string[],
   runUrl: string | null,
   now: Date = new Date(),
+  kind: IncidentKind = OPS_INCIDENT,
 ): IncidentAction {
   const at = now.toISOString().replace(/\.\d+Z$/, "Z");
   if (result.problems.length === 0) {
@@ -131,14 +155,14 @@ export function decideIncidentAction(
     return {
       kind: "close",
       issue: open.number,
-      body: [`Recovered: every check passed at ${at}.`, "", `Release: \`${result.release ?? "unknown"}\`${runUrl ? ` · [check run](${runUrl})` : ""}`].join("\n"),
+      body: [`Recovered: every check passed at ${at}.`, "", footer(result, runUrl)].join("\n"),
     };
   }
   if (!open) {
     return {
       kind: "open",
-      title: `Production health: ${result.problems.map((problem) => problem.key).join(", ")}`,
-      body: [`The scheduled health check found problems at ${at}.`, "", report(result, runUrl), "", "Triage: docs/operations/incident-response.md"].join("\n"),
+      title: `${kind.title}: ${result.problems.map((problem) => problem.key).join(", ")}`,
+      body: [`The scheduled ${kind.check} found problems at ${at}.`, "", report(result, runUrl), "", `Triage: ${kind.triage}`].join("\n"),
     };
   }
   if (lastDigest(open.body, openComments) === digest(result.problems)) return { kind: "none" };
@@ -153,7 +177,7 @@ export type GitHub = {
   apply: (action: IncidentAction) => Promise<void>;
 };
 
-export function gitHubClient(repository: string, token: string, fetchFn: Fetch = fetch): GitHub {
+export function gitHubClient(repository: string, token: string, fetchFn: Fetch = fetch, kind: IncidentKind = OPS_INCIDENT): GitHub {
   const api = `https://api.github.com/repos/${repository}`;
   const headers = {
     accept: "application/vnd.github+json",
@@ -169,7 +193,7 @@ export function gitHubClient(repository: string, token: string, fetchFn: Fetch =
   }
   return {
     async openIncident() {
-      const issues = (await call(`/issues?state=open&labels=${INCIDENT_LABEL}&per_page=10&sort=created&direction=desc`)) as Array<
+      const issues = (await call(`/issues?state=open&labels=${kind.label}&per_page=10&sort=created&direction=desc`)) as Array<
         Issue & { pull_request?: unknown }
       >;
       const issue = issues.find((candidate) => !candidate.pull_request);
@@ -184,10 +208,10 @@ export function gitHubClient(repository: string, token: string, fetchFn: Fetch =
         // The label is how later runs find the open incident; 422 means it exists.
         await call(
           "/labels",
-          { method: "POST", body: JSON.stringify({ name: INCIDENT_LABEL, color: "d73a4a", description: "Opened and closed by the Ops health check" }) },
+          { method: "POST", body: JSON.stringify({ name: kind.label, color: "d73a4a", description: `Opened and closed by the scheduled ${kind.check}` }) },
           422,
         );
-        await call("/issues", { method: "POST", body: JSON.stringify({ title: action.title, body: action.body, labels: [INCIDENT_LABEL] }) });
+        await call("/issues", { method: "POST", body: JSON.stringify({ title: action.title, body: action.body, labels: [kind.label] }) });
       } else if (action.kind === "comment" || action.kind === "close") {
         await call(`/issues/${action.issue}/comments`, { method: "POST", body: JSON.stringify({ body: action.body }) });
         if (action.kind === "close") {
