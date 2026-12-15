@@ -1,4 +1,6 @@
 import { Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import { useAudioPlayer, useAudioPlayerStatus } from "expo-audio";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { DictionaryEntry } from "@readwise/contracts";
 import { AppText, Badge, Button, ErrorState, Inline, LoadingState, Stack } from "./primitives";
@@ -14,6 +16,33 @@ export function definitionSummary(entry: DictionaryEntry | undefined): { explana
     explanation: meaning && definition ? `(${meaning.partOfSpeech}) ${definition.definition}` : undefined,
     example: definition?.example ?? undefined,
   };
+}
+
+/** Plays the dictionary's pronunciation recording; keyed by URL so each word gets its own player. */
+function PronunciationButton({ uri }: { uri: string }) {
+  const { palette } = useTheme();
+  const player = useAudioPlayer({ uri });
+  const status = useAudioPlayerStatus(player);
+  return (
+    <Inline>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Play pronunciation"
+        hitSlop={10}
+        onPress={() => {
+          void player.seekTo(0);
+          player.play();
+        }}
+      >
+        <Ionicons name={status.playing ? "volume-high" : "volume-medium-outline"} size={24} color={palette.primaryText} />
+      </Pressable>
+      {status.error ? (
+        <AppText variant="caption" tone="danger">
+          Could not play the pronunciation.
+        </AppText>
+      ) : null}
+    </Inline>
+  );
 }
 
 export function WordSheet({
@@ -54,7 +83,12 @@ export function WordSheet({
             <AppText variant="title">{word ?? ""}</AppText>
             {entry?.frequencyTier ? <Badge label={TIER_LABELS[entry.frequencyTier]} tone="primary" /> : null}
           </Inline>
-          {entry?.phonetic ? <AppText muted>{entry.phonetic}</AppText> : null}
+          {entry?.phonetic || entry?.audioUrl ? (
+            <Inline>
+              {entry.phonetic ? <AppText muted>{entry.phonetic}</AppText> : null}
+              {entry.audioUrl ? <PronunciationButton key={entry.audioUrl} uri={entry.audioUrl} /> : null}
+            </Inline>
+          ) : null}
           {entry?.lookedUp && entry.lookedUp.toLowerCase() !== (word ?? "").toLowerCase() ? (
             <AppText variant="caption" muted>
               from {entry.lookedUp}

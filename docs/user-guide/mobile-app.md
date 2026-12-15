@@ -57,7 +57,8 @@ grade it **Again**, **Hard**, **Good**, or **Easy**, as on the website (see
 
 ## Read an article
 
-Tap an article to read it. Tap any word for its definition and **Save word**.
+Tap an article to read it. Tap any word for its definition, tap the speaker to hear
+it pronounced, and **Save word**.
 The bookmark saves the article, and the **⋯** button opens the reading tools.
 
 | The reader | Reading tools |
