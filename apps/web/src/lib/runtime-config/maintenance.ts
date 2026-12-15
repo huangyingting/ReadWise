@@ -7,29 +7,31 @@ import {
 } from "./env";
 
 const RETENTION_WORKER_ENV = "RETENTION_WORKER_SECRET";
+const OPS_HEALTH_ENV = "OPS_HEALTH_SECRET";
 const MIN_SECRET_LENGTH = 32;
 
-export type RetentionWorkerConfig = {
+/** A bearer secret for a scheduled-workflow hook under `/api/*`. */
+export type BearerSecretConfig = {
   secret: string;
 };
 
-function readRetentionWorkerConfig(): RetentionWorkerConfig | null {
-  const secret = envValue(RETENTION_WORKER_ENV);
+/** Kept for existing callers; the retention hook's secret. */
+export type RetentionWorkerConfig = BearerSecretConfig;
+
+function readBearerSecret(env: string): BearerSecretConfig | null {
+  const secret = envValue(env);
   if (!secret || secret.length < MIN_SECRET_LENGTH) return null;
   return { secret };
 }
 
-export const retentionWorkerConfig: FeatureConfig<RetentionWorkerConfig> =
-  defineFeatureConfig(readRetentionWorkerConfig);
-
-export function inspectRetentionWorkerConfig(): ConfigCheckReport {
-  const secret = envValue(RETENTION_WORKER_ENV);
+function inspectBearerSecret(env: string, tooShortCode: string): ConfigCheckReport {
+  const secret = envValue(env);
   if (!secret) {
     return {
       status: "unconfigured",
       configured: false,
       required: false,
-      env: [RETENTION_WORKER_ENV],
+      env: [env],
       missing: [],
       issues: [],
     };
@@ -39,14 +41,14 @@ export function inspectRetentionWorkerConfig(): ConfigCheckReport {
       status: "degraded",
       configured: false,
       required: false,
-      env: [RETENTION_WORKER_ENV],
+      env: [env],
       missing: [],
       issues: [
         issue(
           "warning",
-          "retention_worker_secret_too_short",
-          "RETENTION_WORKER_SECRET must contain at least 32 characters.",
-          [RETENTION_WORKER_ENV],
+          tooShortCode,
+          `${env} must contain at least ${MIN_SECRET_LENGTH} characters.`,
+          [env],
         ),
       ],
     };
@@ -55,8 +57,23 @@ export function inspectRetentionWorkerConfig(): ConfigCheckReport {
     status: "configured",
     configured: true,
     required: false,
-    env: [RETENTION_WORKER_ENV],
+    env: [env],
     missing: [],
     issues: [],
   };
+}
+
+export const retentionWorkerConfig: FeatureConfig<RetentionWorkerConfig> =
+  defineFeatureConfig(() => readBearerSecret(RETENTION_WORKER_ENV));
+
+export function inspectRetentionWorkerConfig(): ConfigCheckReport {
+  return inspectBearerSecret(RETENTION_WORKER_ENV, "retention_worker_secret_too_short");
+}
+
+/** Secret for `GET /api/ops/health`, called by the scheduled `Ops health` workflow (#1342). */
+export const opsHealthConfig: FeatureConfig<BearerSecretConfig> =
+  defineFeatureConfig(() => readBearerSecret(OPS_HEALTH_ENV));
+
+export function inspectOpsHealthConfig(): ConfigCheckReport {
+  return inspectBearerSecret(OPS_HEALTH_ENV, "ops_health_secret_too_short");
 }

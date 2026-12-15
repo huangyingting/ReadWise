@@ -169,6 +169,13 @@ deployment workflow injects it into the web container, while
 daily request. `/api/ready` reports this optional worker configuration
 independently.
 
+Generate a third secret the same way for the operations health probe and store
+it as the repository secret `OPS_HEALTH_SECRET`. The deployment workflow
+injects it into the web container, and `.github/workflows/ops-health.yml` uses
+it to read `GET /api/ops/health` every ten minutes once the repository
+variables `OPS_HEALTH_URL` and `OPS_HEALTH_ENABLED=true` are set (see
+[incident response](./incident-response.md#scheduled-ops-health-check-and-incident-issues)).
+
 All participating webapps send from `noreply@genisisiq.com` through the shared
 sender. Keep its `vibewatch202610._domainkey.genisisiq.com` DKIM record, the
 single apex SPF record for legitimate mailbox providers, and the apex DMARC
@@ -291,7 +298,8 @@ curl --fail https://readwise.genisisiq.com/api/ready
 ```
 
 Check that both containers report `healthy` (`docker ps`); the worker turns
-healthy after its first heartbeat. Then verify password sign-in, `/dashboard`, one reader article, `/settings`,
+healthy after its first heartbeat. `/admin/operations` should show every check
+`OK` (a new release may show warnings for errors first seen in it). Then verify password sign-in, `/dashboard`, one reader article, `/settings`,
 `/admin/invitations`, and `/admin/jobs` with the appropriate accounts. Optional providers may report
 `degraded`; required configuration, PostgreSQL connectivity, and migration
 status must report healthy.

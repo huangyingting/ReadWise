@@ -55,6 +55,7 @@ flowchart TD
 | Analytics | `/admin/analytics`, `/admin/analytics/ai`, `/api/v1/admin/analytics/**`, `/api/v1/admin/ai/usage` | `analytics.view` | Product analytics, AI ledger, processing health, exports. |
 | Security | `/admin/security`, `/api/v1/admin/security/events`, `/api/v1/admin/audit-logs` | `security.view` | Security events and durable audit log reads. |
 | Metrics/SLO | `/api/v1/admin/metrics`, `/api/v1/admin/slo` | `security.view` | Prometheus-style metrics and SLO evaluation. |
+| Operations health | `/admin/operations`, `GET /api/ops/health` (bearer `OPS_HEALTH_SECRET`) | `operations.view` | Database, worker heartbeat, job queue, errors, account email, and AI checks ([incident response](./incident-response.md#detection-the-operations-health-summary)). |
 | Errors | `/admin/errors`, `/admin/errors/[id]`, `/api/v1/admin/errors/**` | `operations.view` | Captured error groups: trend, recent occurrences, search by request id, resolve / ignore / reopen. |
 
 Admin pages are rendered inside `apps/web/src/app/admin/layout.tsx`, which requires admin

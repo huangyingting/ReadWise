@@ -671,6 +671,15 @@ export const ADMIN_OPERATIONS_ROUTES: RouteProfile[] = [
   },
 
   {
+    id: "admin-operations",
+    subsystem: "admin",
+    session: "admin",
+    path: "/admin/operations",
+    heading: "Operations health",
+    expectedText: /Background worker/i,
+  },
+
+  {
     id: "admin-errors",
     subsystem: "admin",
     session: "admin",
@@ -780,6 +789,7 @@ const ORIGINAL_ROUTE_ORDER = [
   "admin-deleted-articles",
   "admin-organizations",
   "admin-organization-detail",
+  "admin-operations",
   "admin-errors",
   "admin-security",
   "admin-series",
@@ -804,8 +814,8 @@ export const SCENARIOS: Scenario[] = ROUTES.flatMap((route) =>
   caseId: `audit-case-${String(index + 1).padStart(3, "0")}`,
 }));
 
-if (SCENARIOS.length !== 600) {
-  throw new Error(`UI audit must register exactly 600 scenarios; got ${SCENARIOS.length}`);
+if (SCENARIOS.length !== 610) {
+  throw new Error(`UI audit must register exactly 610 scenarios; got ${SCENARIOS.length}`);
 }
 
 function regexSource(value: string | RegExp): string {
@@ -1240,6 +1250,9 @@ async function assertRouteBehavior(page: Page, profile: RouteProfile): Promise<v
       });
       break;
     }
+    case "admin-operations":
+      await expect(page.getByText("Job queue").first()).toBeVisible();
+      break;
     case "admin-errors":
       await expect(page.getByLabel("Time window").first()).toBeVisible();
       break;

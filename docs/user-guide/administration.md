@@ -2,7 +2,7 @@
 type: "guide"
 status: "current"
 last_updated: "2026-12-15"
-description: "For administrators: the admin area's dashboard and analytics, article management and moderation, content sources, people (members, invitations, organizations), content reports, background jobs, errors, and security."
+description: "For administrators: the admin area's dashboard and analytics, article management and moderation, content sources, people (members, invitations, organizations), operations health, content reports, background jobs, errors, and security."
 ---
 
 # Administration
@@ -96,6 +96,13 @@ page (see [Teaching with ReadWise](./teaching.md)).
 ![Organizations](./admin-organizations.png)
 
 ## Operations
+
+**Health** answers "is the site working?" at a glance: the database, the
+background worker, the job queue, errors, account email, and AI each show
+**OK**, **Warning**, or **Failing** with a short explanation and a link to the
+page with the details.
+
+![Operations health](./admin-operations.png)
 
 **Reports** collects problems reported with articles, such as broken text or a
 wrong level. Filter by status, then **Resolve** or **Dismiss** each report.

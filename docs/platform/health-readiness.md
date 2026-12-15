@@ -128,6 +128,7 @@ Optional providers are evaluated independently:
 | Account Admission | `ACCOUNT_ADMISSION_MODE`; account-mail queueing is also checked in public mode | Invalid modes fail closed and block auth readiness; public mode without the configured workflow reports degraded. |
 | Storage | `MEDIA_STORAGE` plus backend-specific values | Local default works without cloud credentials; Azure degrades when credentials are missing. |
 | Retention maintenance | `RETENTION_WORKER_SECRET` | Without it, `POST /api/maintenance/retention` cannot be called by the scheduled workflow; a secret shorter than the minimum length reports degraded. |
+| Operations health probe | `OPS_HEALTH_SECRET` | Without it, `GET /api/ops/health` answers 503 and the scheduled `Ops health` check cannot read the summary; a secret shorter than the minimum length reports degraded. |
 | Scraper | `SCRAPER_MAX_BYTES`, `SCRAPER_TIMEOUT_MS`, `SCRAPER_HTML_NORMALIZE` | All optional tuning; unset values use built-in defaults. |
 
 Optional providers report:

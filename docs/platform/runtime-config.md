@@ -224,6 +224,7 @@ does not import an SMTP client or hold the shared DKIM private key.
 | `ERROR_REPORTING_PROVIDER` | `log` | `observability.ts` |
 | `ERROR_ALERT_THRESHOLD` | `10` | `observability.ts` |
 | `WORKER_HEARTBEAT_FILE` | `/tmp/readwise-worker-heartbeat` | `observability.ts` |
+| `OPS_HEALTH_SECRET` | unset; bearer secret (32+ characters) for `GET /api/ops/health` | `maintenance.ts` |
 | `TRUSTED_PROXY_HEADER`, `TRUSTED_PROXY_LIST`, `TRUSTED_PROXY_HOPS` | optional trusted client-IP strategies | `security.ts` |
 | `CSRF_ALLOWED_ORIGINS` | empty; `NEXTAUTH_URL`/`APP_URL`/`NEXT_PUBLIC_APP_URL` origins are always trusted | `security.ts` |
 | `CSRF_ENFORCE` | on unless `false`/`0`/`off`/`no` | `security.ts` |

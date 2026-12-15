@@ -21,7 +21,7 @@ import {
   inspectAccountAdmissionConfig,
   inspectEmailDeliveryConfig,
 } from "./account-admission";
-import { inspectRetentionWorkerConfig } from "./maintenance";
+import { inspectOpsHealthConfig, inspectRetentionWorkerConfig } from "./maintenance";
 import { aiServicesIdentityEnv, azureAuthMode, decodeCertificatePem } from "./azure-auth";
 
 const SUPPORTED_SPEECH_OUTPUT_FORMATS = new Set([
@@ -307,6 +307,7 @@ function validateRuntimeSections() {
   const email = inspectEmailDeliveryConfig();
   const accountAdmission = inspectAccountAdmissionConfig();
   const retentionMaintenance = inspectRetentionWorkerConfig();
+  const opsHealth = inspectOpsHealthConfig();
   const admissionError = accountAdmission.issues.find(
     (item) => item.severity === "error",
   );
@@ -333,6 +334,7 @@ function validateRuntimeSections() {
       email,
       accountAdmission,
       retentionMaintenance,
+      opsHealth,
       storage,
       scraper,
     },

@@ -104,6 +104,7 @@ export const GET = createPublicHandler({}, async () => {
           accountAdmission: config.optional.accountAdmission.status,
           retentionMaintenance:
             config.optional.retentionMaintenance.status,
+          opsHealth: config.optional.opsHealth.status,
           storage: config.optional.storage.status,
         },
       },

@@ -1,0 +1,42 @@
+name: Ops health
+
+# Checks production from outside the VM every ten minutes and keeps one
+# `ops-incident` issue open while something fails (scripts/ops-health.ts).
+# Off unless the repository variable OPS_HEALTH_ENABLED is `true`; a manual
+# run always checks.
+
+on:
+  schedule:
+    # Every ten minutes, offset from the hour to avoid cron congestion.
+    - cron: "3-59/10 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: ops-health
+  cancel-in-progress: false
+
+jobs:
+  check:
+    if: >-
+      github.event_name == 'workflow_dispatch'
+      || vars.OPS_HEALTH_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: scripts
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+      - name: Check production health
+        env:
+          OPS_HEALTH_URL: ${{ vars.OPS_HEALTH_URL }}
+          OPS_HEALTH_SECRET: ${{ secrets.OPS_HEALTH_SECRET }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node --experimental-strip-types --no-warnings scripts/ops-health.ts

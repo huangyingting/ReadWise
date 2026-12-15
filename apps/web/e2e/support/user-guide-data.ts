@@ -752,6 +752,10 @@ async function seedAdmin(): Promise<void> {
     ],
   });
   await seedErrorGroups();
+  // A worker that has just reported in, for the Operations page.
+  await prisma.workerHeartbeat.create({
+    data: { id: "demo-worker", hostname: "worker-1", release: "0.1.0", startedAt: daysAgo(1, 6), lastBeatAt: new Date(), lastJobAt: new Date(), jobsCompleted: 42, jobsFailed: 1 },
+  });
   await prisma.accountInvitation.create({
     data: {
       email: "new.teacher@example.com",

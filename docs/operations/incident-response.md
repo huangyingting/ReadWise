@@ -27,6 +27,61 @@ flowchart TD
 ```
 ---
 
+## Detection: the operations health summary
+
+`getOpsHealthSummary()` (`apps/web/src/lib/observability/ops-health.ts`)
+answers "is production working?" from durable data, so it is the same before
+and after a deploy. Each check reports `ok`, `warn`, or `fail` with a one-line
+summary and counts; nothing in it carries user content.
+
+| Check | Warn | Fail |
+| --- | --- | --- |
+| Database | answers slower than 1 s | not reachable |
+| Background worker | last heartbeat over 2 minutes ago | over 10 minutes ago, or no running worker |
+| Job queue | a ready job has waited over 15 minutes, or any dead letter in 24 hours | a ready job has waited over 60 minutes, or 25+ dead letters in 24 hours |
+| Errors (not ignored) | a new or regressed group in 24 hours, or a fatal error in the last hour | 100+ errors since the start of the previous hour |
+| Account email | an email has waited over 15 minutes, or one was not delivered in 24 hours | an email has waited over 60 minutes |
+| AI | 20%+ of at least 10 calls in the last hour failed | 50%+ failed |
+
+A check whose query fails reports `fail` rather than hiding the rest. The
+summary is shown on **`/admin/operations`** (capability `operations.view`),
+with links to Jobs, Errors, Invitations, and AI usage, and returned to the
+scheduled check by the bearer-authenticated `GET /api/ops/health`
+(`OPS_HEALTH_SECRET`; `503` until configured, `401` for a wrong token, always
+`200` with the summary otherwise).
+
+### Scheduled `Ops health` check and incident issues
+
+`.github/workflows/ops-health.yml` runs `scripts/ops-health.ts` every ten
+minutes from GitHub's runners, outside the VM, so a full outage is still
+noticed:
+
+1. It probes the public `/api/ready` and the authenticated summary. A probe
+   that fails is repeated once a minute later, so a deploy's restart is not an
+   incident.
+2. Every `fail` (and a failing probe) is a problem; `warn` checks are listed
+   but never open an incident.
+3. It keeps **one open issue labelled `ops-incident`**: opened when problems
+   appear, commented when the set of problems changes, and closed with a
+   comment once every check passes. GitHub's issue notifications are the alert;
+   no other service is needed.
+
+The run fails only when the check itself cannot run (missing configuration or
+a GitHub API error). To enable it:
+
+1. Generate a secret (`openssl rand -base64 48`) and store it as the
+   repository secret `OPS_HEALTH_SECRET`; the deploy workflow injects it into
+   the web container. Deploy once.
+2. Set the repository variables `OPS_HEALTH_URL` (the site origin, for
+   example `https://readwise.genisisiq.com`) and `OPS_HEALTH_ENABLED=true`.
+3. Run the workflow manually once (manual runs ignore `OPS_HEALTH_ENABLED`) and
+   check its log: one `FAIL`/`WARN` line per problem and the incident action.
+
+Close an `ops-incident` issue yourself only after the cause is gone; the next
+failing run would open a new one.
+
+---
+
 ## Severity levels
 
 | Level | Definition | Response target | Example |
@@ -49,6 +104,9 @@ Escalate immediately when:
 Follow this sequence for every incident regardless of severity.
 
 ### 1. Confirm the signal
+
+Start with **`/admin/operations`**: it shows which part is failing (database,
+worker, queue, errors, email, AI). For SLO detail:
 
 ```
 GET /api/v1/admin/slo       # current SLI values, objective, status per key

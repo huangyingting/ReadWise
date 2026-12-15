@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-12-15T04:34:07.320Z",
-  "routeCount": 190,
-  "methodCount": 241,
+  "generatedAt": "2026-12-15T04:58:57.797Z",
+  "routeCount": 191,
+  "methodCount": 242,
   "routes": [
     {
       "path": "/api/account-mail/tick",
@@ -109,6 +109,27 @@
           "notes": [
             "bearer token required"
           ],
+          "successStatus": 200,
+          "responseKeys": null,
+          "queryParamNames": null,
+          "bodyFieldNames": null
+        }
+      ]
+    },
+    {
+      "path": "/api/ops/health",
+      "file": "src/app/api/ops/health/route.ts",
+      "runtime": "default",
+      "methods": [
+        {
+          "method": "GET",
+          "authMode": "public",
+          "capability": null,
+          "hasBodySchema": false,
+          "hasParamsSchema": false,
+          "hasQuerySchema": false,
+          "responseFormat": "json",
+          "notes": [],
           "successStatus": 200,
           "responseKeys": null,
           "queryParamNames": null,

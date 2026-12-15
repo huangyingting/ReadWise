@@ -211,7 +211,7 @@ Admin UI sections use capabilities rather than raw role checks:
 | `/admin/jobs` | `jobs.manage` |
 | `/admin/analytics` and `/admin/analytics/ai` | `analytics.view` |
 | `/admin/security` | `security.view` |
-| `/admin/errors` | `operations.view` |
+| `/admin/operations`, `/admin/errors` | `operations.view` |
 
 The shell (sidebar, user menu, mobile More sheet, and command palette) offers
 the **Admin** entry to every role with `admin.access` (`canOpenAdmin` in

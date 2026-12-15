@@ -56,6 +56,7 @@ export type RuntimeConfigReport = {
     email: ConfigCheckReport;
     accountAdmission: ConfigCheckReport;
     retentionMaintenance: ConfigCheckReport;
+    opsHealth: ConfigCheckReport;
     storage: ConfigCheckReport;
     scraper: ConfigCheckReport;
   };

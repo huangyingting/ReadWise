@@ -241,6 +241,15 @@ occurrences, and Resolve / Ignore / Reopen. The same data is served by
 Retention maintenance deletes occurrences and hourly counts older than 30 days
 and groups not seen for 90 days (area `errors`).
 
+### Alerting
+
+New, regressed, fatal, and bursts of errors feed the **operations health
+summary** (`ops-health.ts`) next to the worker heartbeat, job queue, email
+outbox, and AI failure rate. The scheduled `Ops health` workflow reads it from
+outside the VM and keeps one `ops-incident` GitHub issue open while a check
+fails; see
+[incident response](../operations/incident-response.md#detection-the-operations-health-summary).
+
 ### Investigating an error: request id → logs → trace
 
 1. The client/API response carries an **`x-request-id`** header (and the JSON
