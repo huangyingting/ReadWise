@@ -33,6 +33,8 @@ Below the title:
   vocabulary and quiz as a worksheet. Teachers also get an answer key and an
   oral fluency passage.
 - **Set as today's article** makes this article your [Today](./dashboard-and-today.md#today) article.
+- On a phone, **Offline**, **Cite**, **Print**, and **Set as today's article**
+  are under **More**, so the article starts on the first screen.
 - The level badge (for example **B1**), the reading time, and tags such as
   **#Science**, which open other articles with the same tag.
 

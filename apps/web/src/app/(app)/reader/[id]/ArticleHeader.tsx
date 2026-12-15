@@ -18,6 +18,7 @@ import { articleCitationSource, formatAllCitations } from "@/lib/reader/citation
 import ReaderBookmarkCluster from "@/components/reader/ReaderBookmarkCluster";
 import OfflineDownloadButton from "@/components/reader/OfflineDownloadButton";
 import SetTodayArticleButton from "@/components/library/SetTodayArticleButton";
+import ReaderMoreActions from "@/components/reader/ReaderMoreActions";
 
 type Props = {
   article: Pick<
@@ -119,26 +120,30 @@ function ArticleMeta({
       {/* M10 bookmark split-pill (segment A toggle + segment B list picker) */}
       <ReaderBookmarkCluster articleId={article.id} initialSaved={isBookmarked} />
 
-      {/* #117 offline download button */}
-      <OfflineDownloadButton articleId={article.id} />
+      {/* Secondary actions: inline on wider screens, behind "More" on phones
+          so the article text starts on the first screen (#1338). */}
+      <ReaderMoreActions>
+        {/* #117 offline download button */}
+        <OfflineDownloadButton articleId={article.id} />
 
-      {/* #1306 — citations (MLA/APA/Chicago) and printable classroom packets. */}
-      <CitationButton citations={formatAllCitations(articleCitationSource(article))} />
-      <Link
-        href={`/reader/${encodeURIComponent(article.id)}/print`}
-        className={buttonVariants({ variant: "outline", size: "sm" })}
-      >
-        <Printer size={13} aria-hidden />
-        Print
-      </Link>
+        {/* #1306 — citations (MLA/APA/Chicago) and printable classroom packets. */}
+        <CitationButton citations={formatAllCitations(articleCitationSource(article))} />
+        <Link
+          href={`/reader/${encodeURIComponent(article.id)}/print`}
+          className={buttonVariants({ variant: "outline", size: "sm" })}
+        >
+          <Printer size={13} aria-hidden />
+          Print
+        </Link>
 
-      {/* Today Session v1.1 (#805) — set this readable article as today's primary. */}
-      {setTodayEnabled ? (
-        <SetTodayArticleButton
-          articleId={article.id}
-          articleTitle={article.title}
-        />
-      ) : null}
+        {/* Today Session v1.1 (#805) — set this readable article as today's primary. */}
+        {setTodayEnabled ? (
+          <SetTodayArticleButton
+            articleId={article.id}
+            articleTitle={article.title}
+          />
+        ) : null}
+      </ReaderMoreActions>
     </div>
   );
 }
