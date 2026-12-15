@@ -1,14 +1,17 @@
+import { useCallback } from "react";
 import { RefreshControl, ScrollView } from "react-native";
+import { useQueryClient } from "@tanstack/react-query";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import type { Today } from "@readwise/contracts";
 import { useMyAssignments } from "@/api/account";
-import { useStats, useToday } from "@/api/queries";
+import { queryKeys, useInProgress, useStats, useToday } from "@/api/queries";
 import { ArticleCard } from "@/ui/ArticleCard";
 import { AppText, Badge, Button, Card, EmptyState, ErrorState, Inline, KeyboardAware, LoadingState, Stack, errorMessage } from "@/ui/primitives";
 import { space, useTheme } from "@/ui/theme";
 import { TodayReflection } from "@/ui/TodayReflection";
 import { count } from "@/lib/count";
+import { useRefreshOnFocus } from "@/lib/use-refresh-on-focus";
 
 const STEP_LABELS = { reading: "Read an article", comprehension: "Check your understanding", wordReview: "Review words" } as const;
 
@@ -21,8 +24,13 @@ function StepRow({ label, state }: { label: string; state: "available" | "comple
   );
 }
 
+/** How many in-progress articles Today lists (the Library's Reading section has the rest). */
+const CONTINUE_READING_MAX = 3;
+
 function TodayPlan({ today }: { today: Today }) {
   const primary = today.primaryArticle;
+  const reading = useInProgress();
+  const continueReading = (reading.data?.items ?? []).filter((article) => article.id !== primary?.id).slice(0, CONTINUE_READING_MAX);
   return (
     <Stack gap={4}>
       <Card>
@@ -51,6 +59,16 @@ function TodayPlan({ today }: { today: Today }) {
       ) : null}
       {today.steps.wordReview.state === "available" ? (
         <Button label={`Review ${count(today.steps.wordReview.targetCount, "word")}`} variant="secondary" onPress={() => router.navigate("/study")} />
+      ) : null}
+      {continueReading.length > 0 ? (
+        <Stack gap={2}>
+          <AppText variant="label" muted>
+            Continue reading
+          </AppText>
+          {continueReading.map((article) => (
+            <ArticleCard key={article.id} article={article} />
+          ))}
+        </Stack>
       ) : null}
       {today.backups.length > 0 ? (
         <Stack gap={2}>
@@ -86,9 +104,20 @@ function AssignmentsCard() {
 
 export default function TodayScreen() {
   const { palette } = useTheme();
+  const queryClient = useQueryClient();
   const today = useToday();
   const stats = useStats();
   const refreshing = today.isRefetching || stats.isRefetching;
+  const refetchToday = today.refetch;
+  const refetchStats = stats.refetch;
+  // Coming back from the reader: refresh the plan, streak, and in-progress list.
+  useRefreshOnFocus(
+    useCallback(() => {
+      void refetchToday();
+      void refetchStats();
+      void queryClient.invalidateQueries({ queryKey: queryKeys.inProgress });
+    }, [refetchToday, refetchStats, queryClient]),
+  );
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: palette.bg }} edges={["top"]}>

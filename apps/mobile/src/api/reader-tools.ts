@@ -5,12 +5,13 @@
  * article.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { endpoints, type REPORT_REASONS } from "@readwise/contracts";
+import { endpoints, type DIFFICULTY_VOTES, type REPORT_REASONS } from "@readwise/contracts";
 import { useApi } from "@/auth/AuthProvider";
 import { deviceTimezone, localDate } from "@/lib/local-date";
 import { queryKeys } from "./queries";
 
 export type ReportReason = (typeof REPORT_REASONS)[number];
+export type DifficultyVote = (typeof DIFFICULTY_VOTES)[number];
 
 export function useArticleQuiz(articleId: string) {
   const api = useApi();
@@ -109,5 +110,15 @@ export function useReportArticle(articleId: string) {
       api.call(endpoints.reportContent, {
         body: { articleId, reason, ...(note.trim() ? { note: note.trim() } : {}) },
       }),
+  });
+}
+
+/** "How was the difficulty?"; also completes Today's comprehension step for today's article. */
+export function useVoteDifficulty(articleId: string) {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (vote: DifficultyVote) => api.call(endpoints.voteArticleDifficulty, { params: { id: articleId }, body: { vote } }),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: queryKeys.today }),
   });
 }

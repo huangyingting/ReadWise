@@ -33,11 +33,13 @@ of your level? Tap **Not sure?** to take a short placement check.
 | ![Today](./mobile-today.png) | ![Library](./mobile-library.png) | ![Words](./mobile-words.png) |
 
 - **Today:** your streak and today's progress, assignments to do, today's
-  three steps, today's article, and a button to review due words. After you
+  three steps, today's article, **Continue reading** (other articles you are
+  part-way through), and a button to review due words. After you
   read today's article, an optional **Bonus: reflect on your reading** card
   lets you write one sentence and save it as the note of one of your
   highlights in the article.
-- **Library:** search, plus **For you**, **Saved**, **Lists**, and **Series**.
+- **Library:** search, plus **For you**, **Reading** (articles you started but
+  have not finished), **Saved**, **Lists**, and **Series**.
   Tap **Import** to add an article from a link.
 - **Study:** flashcard review of your due words.
 - **Words:** your saved words (filter by **All**, **Due**, or **New**, or
@@ -80,6 +82,14 @@ setting), and the **⋯** button opens the reading tools.
 | Key words | Translation |
 | --- | --- |
 | ![Key words](./mobile-key-words.png) | ![A translated article](./mobile-translate.png) |
+
+### When you finish
+
+When you reach the end of an article, a panel asks **How was the difficulty?**
+(**Too easy**, **Just right**, or **Too hard**; your answer tunes your
+recommendations and counts as Today's check), offers **Check understanding**
+for the article's quiz, and suggests your **Next** article. Close it with
+**×**.
 
 ### Read at an easier level
 

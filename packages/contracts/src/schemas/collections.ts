@@ -49,6 +49,11 @@ export const BookmarkedIds = z.object({
 });
 export const ProgressLookup = z.object({ progress: z.record(z.string(), ArticleProgress) });
 
+/** How many in-progress articles to return (1–20, default 10). */
+export const InProgressQuery = z.object({ limit: clampedIntQuery(1, 20, 10) });
+/** Articles the caller started but has not finished, most recently read first, each with its progress. */
+export const InProgressArticles = z.object({ items: z.array(ArticleSummary) });
+
 // ---- series -----------------------------------------------------------------
 
 export const SeriesEnrollmentStatus = z.enum(["active", "paused", "completed"]);

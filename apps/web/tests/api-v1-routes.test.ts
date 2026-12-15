@@ -125,6 +125,13 @@ before(() => {
     namedExports: {
       getProgressSummaries: async (_userId: string, ids: string[]) =>
         ids.includes("a1") ? { a1: { percent: 50, completed: false } } : {},
+      listInProgressArticles: async (userId: string, limit: number) => {
+        record("in-progress", userId, limit);
+        return [
+          { article: listing("a2"), progress: { percent: 60, completed: false } },
+          { article: listing("a3"), progress: { percent: 5, completed: false } },
+        ].slice(0, limit);
+      },
     },
   });
   mock.module("@/lib/reader/route-guard", {
@@ -419,6 +426,23 @@ test("GET /api/v1/articles/{id}?level= returns that level's text and headline", 
   assert.deepEqual(levelRequests, ["A2", "C1"]);
 
   assert.equal((await send(GET, "/api/v1/articles/a1?level=Z9", {}, { id: "a1" })).status, 400);
+});
+
+test("GET /api/v1/progress/in-progress lists the caller's unfinished articles with progress", async () => {
+  const { GET } = await import("@/app/api/v1/progress/in-progress/route");
+  calls = [];
+  const res = await send(GET, "/api/v1/progress/in-progress");
+  assert.equal(res.status, 200);
+  assert.deepEqual(res.body.items.map((item: { id: string }) => item.id), ["a2", "a3"]);
+  assert.deepEqual(res.body.items[0].progress, { percent: 60, completed: false });
+  assert.deepEqual(calls.at(-1), ["in-progress", "user-1", 10], "the caller's own progress, ten by default");
+  const one = await send(GET, "/api/v1/progress/in-progress?limit=1");
+  assert.equal(one.body.items.length, 1);
+  await send(GET, "/api/v1/progress/in-progress?limit=500");
+  assert.equal(calls.at(-1)?.[2], 20, "clamped to twenty");
+  authState = "unauth";
+  assert.equal((await send(GET, "/api/v1/progress/in-progress")).status, 401);
+  authState = "ok";
 });
 
 test("PUT /api/v1/articles/{id}/progress records progress via the shared use case", async () => {

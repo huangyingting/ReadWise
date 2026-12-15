@@ -3,7 +3,7 @@
  * here so mutations can invalidate exactly what they change.
  */
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { endpoints, type FlashcardGrade, type Level, type ReadingLevelKey } from "@readwise/contracts";
+import { endpoints, type ArticleSummary, type FlashcardGrade, type Level, type ReadingLevelKey } from "@readwise/contracts";
 import { useApi } from "@/auth/AuthProvider";
 import { deviceTimezone, localDate } from "@/lib/local-date";
 
@@ -14,6 +14,7 @@ export const queryKeys = {
   feed: (level: Level | null) => ["feed", level] as const,
   search: (q: string) => ["articles", q] as const,
   bookmarks: ["bookmarks"] as const,
+  inProgress: ["progress", "in-progress"] as const,
   article: (id: string) => ["article", id] as const,
   /** Under `article`, so invalidating that key refreshes every level. */
   articleText: (id: string, level: ReadingLevelKey | null) => ["article", id, "text", level ?? "default"] as const,
@@ -57,15 +58,23 @@ export function useStats() {
   return useQuery({ queryKey: queryKeys.stats, queryFn: () => api.call(endpoints.getStats, {}) });
 }
 
-export function useFeed(level: Level | null) {
+export function useFeed(level: Level | null, enabled = true) {
   const api = useApi();
   return useInfiniteQuery({
+    enabled,
     queryKey: queryKeys.feed(level),
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam }) =>
       api.call(endpoints.getFeed, { query: { cursor: pageParam, level: level ?? undefined } }),
     getNextPageParam: nextPage,
   });
+}
+
+/** The learner's next unfinished feed article after this one (loaded only when asked for). */
+export function useNextArticle(currentId: string, enabled: boolean): ArticleSummary | null {
+  const feed = useFeed(null, enabled);
+  const items = feed.data?.pages.flatMap((page) => page.items) ?? [];
+  return items.find((item) => item.id !== currentId && !item.progress?.completed) ?? null;
 }
 
 export function useArticleSearch(q: string) {
@@ -97,6 +106,15 @@ export function useBookmarks() {
     queryFn: ({ pageParam }) => api.call(endpoints.listBookmarks, { query: { cursor: pageParam } }),
     getNextPageParam: nextPage,
   });
+}
+
+/**
+ * Articles the learner started but has not finished, most recent first.
+ * Screens refetch it when they gain focus instead of after every progress save.
+ */
+export function useInProgress() {
+  const api = useApi();
+  return useQuery({ queryKey: queryKeys.inProgress, queryFn: () => api.call(endpoints.listInProgress, { query: {} }) });
 }
 
 /** The article at a reading level; null asks for the caller's default (an assignment's level, else the original). */

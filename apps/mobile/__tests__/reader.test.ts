@@ -6,8 +6,10 @@ import { readerPalettes } from "@/ui/theme";
 
 describe("parseReaderMessage", () => {
   test("accepts and clamps progress", () => {
-    expect(parseReaderMessage('{"type":"progress","percent":42.4}')).toEqual({ type: "progress", percent: 42 });
-    expect(parseReaderMessage('{"type":"progress","percent":140}')).toEqual({ type: "progress", percent: 100 });
+    expect(parseReaderMessage('{"type":"progress","percent":42.4}')).toEqual({ type: "progress", percent: 42, initial: false });
+    expect(parseReaderMessage('{"type":"progress","percent":140}')).toEqual({ type: "progress", percent: 100, initial: false });
+    expect(parseReaderMessage('{"type":"progress","percent":0,"initial":true}')).toEqual({ type: "progress", percent: 0, initial: true });
+    expect(parseReaderMessage('{"type":"progress","percent":0,"initial":"yes"}')).toEqual({ type: "progress", percent: 0, initial: false });
     expect(parseReaderMessage('{"type":"progress","percent":"10"}')).toBeNull();
   });
 

@@ -62,7 +62,7 @@ const READER_SCRIPT = `
   };
   window.addEventListener("load", function () {
     if (initial > 0 && initial < 100) window.scrollTo(0, (maxScroll() * initial) / 100);
-    post({ type: "progress", percent: percent() });
+    post({ type: "progress", percent: percent(), initial: true });
   });
   var queued = false;
   window.addEventListener("scroll", function () {

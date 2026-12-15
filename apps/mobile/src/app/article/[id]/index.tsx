@@ -5,15 +5,18 @@ import { WebView, type WebViewMessageEvent } from "react-native-webview";
 import { Ionicons } from "@expo/vector-icons";
 import * as Crypto from "expo-crypto";
 import { Stack, router, useLocalSearchParams } from "expo-router";
-import { useArticle, useLookupWord, useSaveProgress, useSaveWord, useSetBookmark } from "@/api/queries";
+import { useArticle, useLookupWord, useNextArticle, useSaveProgress, useSaveWord, useSetBookmark } from "@/api/queries";
+import { useVoteDifficulty } from "@/api/reader-tools";
 import { handleReaderNavigation } from "@/reader/navigation";
 import { createProgressReporter } from "@/reader/progress";
 import { buildReaderDocument } from "@/reader/reader-document";
 import { parseReaderMessage } from "@/reader/reader-messages";
 import { fontSizeScript } from "@/reader/text-size";
 import { useReaderTextSize } from "@/reader/useReaderTextSize";
+import { useEndOfArticle } from "@/reader/useEndOfArticle";
 import { useReaderHighlights } from "@/reader/useReaderHighlights";
 import { ActionSheet } from "@/ui/ActionSheet";
+import { EndOfArticlePanel } from "@/ui/EndOfArticlePanel";
 import { HighlightSheet } from "@/ui/HighlightSheet";
 import { ReadingLevelBar } from "@/ui/ReadingLevelBar";
 import { SelectionBar } from "@/ui/SelectionBar";
@@ -41,6 +44,9 @@ export default function ArticleScreen() {
   const inject = useCallback((script: string) => webView.current?.injectJavaScript(script), []);
   const highlights = useReaderHighlights(id, shownLevel, inject);
   const textSize = useReaderTextSize();
+  const end = useEndOfArticle();
+  const voteDifficulty = useVoteDifficulty(id);
+  const next = useNextArticle(id, end.visible);
   const [textSizeOpen, setTextSizeOpen] = useState(false);
   // The document is built once at the stored size; later changes resize it in place.
   const initialFontPx = textSize.initialFontPx;
@@ -86,6 +92,7 @@ export default function ArticleScreen() {
     if (!message) return;
     if (message.type === "progress") {
       reporter.current?.report(message.percent);
+      end.onProgress(message.percent, message.initial);
       return;
     }
     if (message.type === "selection") {
@@ -182,6 +189,18 @@ export default function ArticleScreen() {
       />
       {highlights.selection && !highlights.open ? (
         <SelectionBar saving={highlights.creating} error={highlights.createError} onHighlight={highlights.highlightSelection} />
+      ) : null}
+      {end.visible && !highlights.selection && !highlights.open ? (
+        <EndOfArticlePanel
+          vote={voteDifficulty.variables ?? null}
+          voting={voteDifficulty.isPending}
+          voteError={voteDifficulty.isError ? errorMessage(voteDifficulty.error, "Could not save your rating.") : null}
+          onVote={(vote) => voteDifficulty.mutate(vote)}
+          onCheckUnderstanding={() => router.push({ pathname: "/article/[id]/quiz", params: { id } })}
+          next={next}
+          onNext={(article) => router.push({ pathname: "/article/[id]", params: { id: article.id } })}
+          onClose={end.dismiss}
+        />
       ) : null}
       <HighlightSheet
         highlight={highlights.open}

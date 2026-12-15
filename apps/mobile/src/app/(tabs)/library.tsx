@@ -2,7 +2,8 @@ import { useEffect, useState, type ReactElement } from "react";
 import { router } from "expo-router";
 import { FlatList, RefreshControl, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useArticleSearch, useBookmarks, useFeed } from "@/api/queries";
+import { useArticleSearch, useBookmarks, useFeed, useInProgress } from "@/api/queries";
+import { useRefreshOnFocus } from "@/lib/use-refresh-on-focus";
 import { useReadingLists, useSeries, useSetEnrollment } from "@/api/collections";
 import { ArticleCard } from "@/ui/ArticleCard";
 import { PagedList } from "@/ui/PagedList";
@@ -12,7 +13,7 @@ import { SegmentedControl } from "@/ui/SegmentedControl";
 import { SeriesCard } from "@/ui/SeriesCard";
 import { space, useTheme } from "@/ui/theme";
 
-type Section = "forYou" | "saved" | "lists" | "series";
+type Section = "forYou" | "reading" | "saved" | "lists" | "series";
 
 function useDebounced(value: string, ms = 350): string {
   const [debounced, setDebounced] = useState(value);
@@ -74,6 +75,9 @@ export default function LibraryScreen() {
   const lists = useReadingLists();
   const series = useSeries();
   const enrollment = useSetEnrollment();
+  const reading = useInProgress();
+  // Progress changes while reading; refresh the list whenever the tab is shown again.
+  useRefreshOnFocus(reading.refetch);
 
   const header = (
     <Stack gap={4}>
@@ -98,6 +102,7 @@ export default function LibraryScreen() {
           onChange={setSection}
           options={[
             { value: "forYou", label: "For you" },
+            { value: "reading", label: "Reading" },
             { value: "saved", label: "Saved" },
             { value: "lists", label: "Lists" },
             { value: "series", label: "Series" },
@@ -108,7 +113,19 @@ export default function LibraryScreen() {
   );
 
   let content: ReactElement;
-  if (!q && section === "lists") {
+  if (!q && section === "reading") {
+    content = (
+      <CollectionList
+        query={reading}
+        items={reading.data?.items ?? []}
+        header={header}
+        renderItem={(article) => <ArticleCard article={article} />}
+        emptyTitle="Nothing in progress"
+        emptyDescription="Articles you start reading appear here, so you can pick up where you left off."
+        errorFallback="Could not load the articles you are reading."
+      />
+    );
+  } else if (!q && section === "lists") {
     content = (
       <CollectionList
         query={lists}

@@ -14,7 +14,8 @@ export type HighlightAnchor = {
 
 export type ReaderMessage =
   | { type: "word"; word: string; sentence: string | null }
-  | { type: "progress"; percent: number }
+  /** `initial` marks the report sent when the page loads (not the learner scrolling). */
+  | { type: "progress"; percent: number; initial: boolean }
   | { type: "selection"; anchor: HighlightAnchor | null }
   | { type: "highlight"; id: string };
 
@@ -55,7 +56,7 @@ export function parseReaderMessage(raw: string): ReaderMessage | null {
   if (message.type === "progress") {
     const percent = message.percent;
     if (typeof percent !== "number" || !Number.isFinite(percent)) return null;
-    return { type: "progress", percent: Math.min(100, Math.max(0, Math.round(percent))) };
+    return { type: "progress", percent: Math.min(100, Math.max(0, Math.round(percent))), initial: message.initial === true };
   }
 
   if (message.type === "selection") {
