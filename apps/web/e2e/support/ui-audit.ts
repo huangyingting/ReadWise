@@ -188,12 +188,15 @@ export const PUBLIC_AUTH_ONBOARDING_ROUTES: RouteProfile[] = [
   },
 
   {
+    // A signed-in learner opening the landing page is sent to their default
+    // landing, Today (src/proxy.ts → defaultLandingPath, #799).
     id: "marketing-home-reader",
     subsystem: "marketing",
     session: "reader",
     path: "/",
-    heading: "Real news. Real English. Real progress.",
-    expectedText: /Continue Reading/i,
+    expectedPathname: "/today",
+    heading: "Today",
+    expectedText: /Your article for today|Today.s steps/i,
   },
 
   {
@@ -1037,7 +1040,8 @@ async function assertRouteBehavior(page: Page, profile: RouteProfile): Promise<v
       break;
     case "signin-anon":
       await page.getByRole("link", { name: "Back to home" }).click();
-      await expect(page).toHaveURL(/\/$/);
+      // The landing page may be compiled on first visit under `next dev`.
+      await expect(page).toHaveURL(/\/$/, { timeout: UI_AUDIT_ASYNC_CONTENT_TIMEOUT_MS });
       break;
     case "signin-error-anon":
       await expect(
@@ -1045,7 +1049,8 @@ async function assertRouteBehavior(page: Page, profile: RouteProfile): Promise<v
       ).toBeVisible();
       break;
     case "marketing-home-reader":
-      await expect(page.getByRole("link", { name: /Continue Reading/i }).first()).toBeVisible();
+      await expect(page).toHaveURL(/\/today$/);
+      await expect(page.getByRole("link", { name: /Start reading/i }).first()).toBeVisible();
       break;
     case "onboarding-new-reader":
     case "dashboard-new-reader-redirect":

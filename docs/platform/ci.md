@@ -1,7 +1,7 @@
 ---
 type: "testing"
 status: "current"
-last_updated: "2026-12-14"
+last_updated: "2026-12-15"
 description: "Documents CI quality gates, production container builds, native coverage, the mobile app job, test tiers, isolated Playwright configuration, UI audit sharding/artifacts, generated-doc drift checks, and release-readiness automation."
 ---
 
@@ -92,7 +92,9 @@ to a few seconds, so the signal clarity is worth the small extra cost.
   does not gate PRs.
 - **Full UI audit is opt-in outside the nightly.** The 560-case audit runs on the
   nightly schedule and on manual `workflow_dispatch` only when `full_ui_audit` is
-  set to true. CI splits it into four shards.
+  set to true. CI splits it into four shards (`npm run test:e2e:ui-audit:full`,
+  scenarios in `apps/web/e2e/support/ui-audit.ts`). A failing night opens a
+  `nightly-failure` issue (see [Failure summaries](#failure-summaries)).
 
 ### E2E blocking decision (explicit)
 
@@ -336,6 +338,10 @@ See [API catalog](./api-catalog.md) for the full catalog reference and
   to the run summary (`$GITHUB_STEP_SUMMARY`) — a green checklist on success or a
   table highlighting which gate failed. It is informational (always exits 0); the
   individual jobs remain the gating checks.
+- The **Nightly failure tracker** job runs only on the nightly schedule. While any
+  nightly job fails (the full UI audit runs nowhere else), it keeps one open issue
+  labelled `nightly-failure`, commenting with the failing jobs and run link each
+  failing night, and closes it on the first night everything passes.
 - The **Build** job adds a failure-only diagnosis note to the summary with the most
   common causes (including the `.next` race below) and the exact local reproduction
   steps.
