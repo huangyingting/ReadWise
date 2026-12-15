@@ -64,7 +64,7 @@ grade it **Again**, **Hard**, **Good**, or **Easy**, as on the website (see
 
 Tap an article to read it. Tap any word for its definition, tap the speaker to hear
 it pronounced, and **Save word**.
-The bookmark saves the article, the **T** button changes the text size (**Small**,
+The bookmark saves the article, the **Aa** button changes the text size (**Small**,
 **Default**, **Large**, or **Largest**; sizes follow your phone's text size
 setting), and the **⋯** button opens the reading tools.
 

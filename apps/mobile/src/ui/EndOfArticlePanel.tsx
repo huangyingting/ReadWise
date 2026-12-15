@@ -13,7 +13,11 @@ const VOTES: { value: DifficultyVote; label: string }[] = [
   { value: "too_hard", label: "Too hard" },
 ];
 
-/** Shown when the learner reaches the end of an article: rate it, check understanding, or read on. */
+/**
+ * Shown when the learner reaches the end of an article: rate it, check
+ * understanding, or read on. It sits below the reader (not over it), so the
+ * reader shrinks and the article's last lines stay readable.
+ */
 export function EndOfArticlePanel({
   vote,
   voting,
@@ -37,7 +41,7 @@ export function EndOfArticlePanel({
   const insets = useSafeAreaInsets();
   return (
     <View
-      style={[styles.panel, { bottom: insets.bottom + space[4], backgroundColor: palette.surfaceRaised, borderColor: palette.border }]}
+      style={[styles.panel, { marginBottom: insets.bottom + space[3], backgroundColor: palette.surfaceRaised, borderColor: palette.border }]}
       accessibilityLabel="Finished the article"
     >
       <Stack gap={3}>
@@ -69,5 +73,5 @@ export function EndOfArticlePanel({
 }
 
 const styles = StyleSheet.create({
-  panel: { position: "absolute", left: space[4], right: space[4], padding: space[4], borderRadius: radius.lg, borderWidth: 1 },
+  panel: { marginHorizontal: space[4], marginTop: space[2], padding: space[4], borderRadius: radius.lg, borderWidth: 1 },
 });
