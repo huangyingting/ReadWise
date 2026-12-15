@@ -9,6 +9,8 @@ import {
 import { type AuthState, sessionAuthExports } from "./support/auth-mock";
 
 // Mutable auth state
+import { ANALYTICS_EVENT_TYPES } from "@/lib/analytics/events/catalog";
+let events: unknown[] = [];
 let authState: AuthState = "ok";
 
 // Mutable lib return values
@@ -23,6 +25,15 @@ before(() => {
     namedExports: sessionAuthExports(() => authState),
   });
 
+  mock.module("@/lib/analytics/events", {
+    namedExports: {
+      ANALYTICS_EVENT_TYPES,
+      recordEvent: async () => undefined,
+      recordEventOncePerArticle: async (input: unknown) => {
+        events.push(input);
+      },
+    },
+  });
   mock.module("@/lib/translation/sentence-translation", {
     namedExports: {
       translateSentence: async () => translateSentenceResult,
@@ -53,6 +64,7 @@ before(() => {
 });
 
 beforeEach(() => {
+  events = [];
   authState = "ok";
   supportedLang = true;
   translateSentenceResult = { translation: "Hola mundo", fallback: false };
@@ -80,6 +92,8 @@ test("POST translate-sentence returns translation and fallback flag", async () =
   assert.equal(body.translation, "Hola mundo");
   assert.equal(body.fallback, false);
   assert.ok(res.headers.get("x-request-id"));
+  // Metadata only: never the sentence (#1346).
+  assert.deepEqual(events, [{ type: "translation_use", articleId: "a1", properties: { kind: "sentence", lang: "es" } }]);
 });
 
 test("POST translate-sentence returns fallback:true when AI unavailable", async () => {

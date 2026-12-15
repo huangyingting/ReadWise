@@ -1,7 +1,7 @@
 ---
 type: "design"
 status: "current"
-last_updated: "2026-12-14"
+last_updated: "2026-12-15"
 description: "Documents the append-only product analytics event stream, retention helpers, and privacy boundaries. Captures current event schemas, sanitizer behavior, dashboard/export rules, and metadata-only constraints."
 ---
 
@@ -84,6 +84,7 @@ stream.
 | `anonymousId` | string?    | Pre-auth / device id when there is no user                       |
 | `articleId`   | string?    | Plain id (not an FK)                                              |
 | `sessionId`   | string?    | Optional app/session correlation id                              |
+| `client`      | string?    | `web`, `ios`, `android`, or `other`, from the request context; null outside a request (the worker) |
 | `properties`  | Json       | Small, flat, non-sensitive metadata; stamped with `_v`           |
 | `occurredAt`  | DateTime   | When the event happened (defaults to now)                        |
 | `createdAt`   | DateTime   | When the row was written                                         |
@@ -99,14 +100,14 @@ Defined in `ANALYTICS_EVENT_TYPES` (`apps/web/src/lib/analytics/events/catalog.t
 | --------------------- | --------------------------------------------- | ---------------------------------------- |
 | `onboarding_start`    | A user begins onboarding                      | —                                        |
 | `onboarding_complete` | Onboarding profile is finished                | `{ level }`                              |
-| `article_view`        | An article reader page is opened              | `{ category, difficulty }`               |
+| `article_view`        | An article is opened in the web reader or the app | `{ category, difficulty }`           |
 | `progress_complete`   | A reader reaches the completion threshold     | `{ percent }`                            |
 | `lookup`              | A dictionary word lookup runs                 | `{ found }`                              |
 | `save_word`           | A word is saved to the study list             | `{ hasArticle }`                         |
-| `quiz_start`          | A comprehension quiz is started               | —                                        |
+| `quiz_start`          | A comprehension quiz is opened                | `{ level }`                              |
 | `quiz_complete`       | A quiz attempt is submitted                   | `{ scorePct, correctCount, total }`      |
-| `translation_use`     | A translation is requested                    | `{ lang }`                               |
-| `tutor_use`           | The AI tutor is used                          | —                                        |
+| `translation_use`     | An article or sentence translation is requested | `{ kind, lang }`                       |
+| `tutor_use`           | The AI tutor is asked a question              | `{ fallback }`                           |
 | `offline_save`        | An article is saved for offline reading       | —                                        |
 | `import`              | A user imports an article                     | `{ via }`                                |
 | `study_review`        | A study/flashcard review is graded            | `{ grade }`                              |
@@ -162,7 +163,11 @@ best-effort and non-blocking, so it never changes the outcome of the action:
 | Event                 | Call site                                                     |
 | --------------------- | ------------------------------------------------------------ |
 | `onboarding_complete` | `POST /api/v1/me/onboarding`                                       |
-| `article_view`        | reader page `apps/web/src/app/(app)/reader/[id]/page.tsx`             |
+| `article_view`        | web: reader page loader `apps/web/src/lib/reader/page-loader.ts`; app: `GET /api/v1/articles/{id}` (the web reader never calls it, so nothing is counted twice) |
+| `quiz_start`          | `POST /api/v1/articles/{id}/quiz` (the quiz is loaded)        |
+| `translation_use`     | `POST /api/v1/articles/{id}/translation` and `POST /api/v1/articles/{id}/sentence-translation` |
+| `tutor_use`           | `POST /api/v1/articles/{id}/tutor`                            |
+| `offline_save`        | `GET /api/v1/articles/{id}/offline` (the offline copy is downloaded) |
 | `progress_complete`   | `PUT /api/v1/articles/[id]/progress` (when completion crossed)   |
 | `lookup`              | `POST /api/v1/dictionary`                                    |
 | `save_word`           | `POST /api/v1/words`                                         |
@@ -177,9 +182,14 @@ best-effort and non-blocking, so it never changes the outcome of the action:
 | `today_skip`          | `skipTodaySession` (`POST /api/v1/today/skip`, on actual skip)  |
 | `today_article_selected` | `setTodayPrimaryArticle` (`PUT /api/v1/today/article`, on a user-selected override) |
 
-Other types (`onboarding_start`, `quiz_start`, `translation_use`, `tutor_use`,
-`offline_save`) are part of the v1 vocabulary and can be wired at their call
-sites without a schema change.
+The API-emitted `article_view`, `quiz_start`, `translation_use`, `tutor_use`,
+and `offline_save` go through `recordEventOncePerArticle`: one event per
+learner, article, and type every 30 minutes, so an app refetching on return to
+the foreground does not inflate them. `onboarding_start` is in the vocabulary
+but not yet emitted.
+
+Every event records the calling `client` from the request context (#1346):
+the web app is `web`; the app names its platform in `x-readwise-client`.
 
 ### Today Session funnel (#802)
 
@@ -225,7 +235,11 @@ content, definitions, notes, prompts, or PII.
   retention cohorts, with time-range (`days`) and segment (`level`, `topic`)
   filters. Segments resolve matching `userId`s from `Profile` (topic interests
   are stored as a JSON string array, filtered in TS).
-- `/admin/analytics` (gated `analytics.view`) renders these views with
+- `getPlatformBreakdown` (`apps/web/src/lib/analytics/queries/platform.ts`)
+  compares web and app: active learners and key events per `client`; events
+  from before clients were recorded count as "Unknown".
+- `/admin/analytics` (gated `analytics.view`) renders these views (including
+  the "Web and app" table) with
   time-range + segment controls and CSV/JSON export
   (`GET /api/v1/admin/analytics/export`).
 - `/admin/analytics/ai` (gated `analytics.view`) renders AI cost / volume /

@@ -1,5 +1,6 @@
 import { endpoints } from "@readwise/contracts";
 import { defineV1Route } from "@/lib/api/define-route";
+import { ANALYTICS_EVENT_TYPES, recordEventOncePerArticle } from "@/lib/analytics/events";
 import { readingMinutesFor } from "@/lib/article-library";
 import { requireReadableArticle } from "@/lib/reader/route-guard";
 import { offlineArticleSnapshot } from "@/lib/reader/offline-article";
@@ -12,6 +13,7 @@ import { offlineArticleSnapshot } from "@/lib/reader/offline-article";
 export const GET = defineV1Route(endpoints.getOfflineArticle, async ({ params, session }) => {
   const { article } = await requireReadableArticle(params.id, session.user);
   const { sanitizedHtml, version } = offlineArticleSnapshot(article);
+  await recordEventOncePerArticle({ type: ANALYTICS_EVENT_TYPES.offlineSave, articleId: article.id });
   return {
     id: article.id,
     title: article.title,

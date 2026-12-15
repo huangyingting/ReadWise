@@ -186,8 +186,13 @@ before(() => {
     namedExports: {
       ANALYTICS_EVENT_TYPES: {
         progressComplete: "progress_complete",
+        quizStart: "quiz_start",
+        translationUse: "translation_use",
       },
       recordEvent: async (input: unknown) => {
+        eventCalls.push(input);
+      },
+      recordEventOncePerArticle: async (input: unknown) => {
         eventCalls.push(input);
       },
     },
@@ -301,6 +306,7 @@ test("POST translate returns the translation result", async () => {
   const res = await POST(jsonReq({ lang: "es" }), ctx());
   assert.equal(res.status, 200);
   assert.equal((await res.json()).content, "Hola");
+  assert.deepEqual(eventCalls.at(-1), { type: "translation_use", articleId: "a1", properties: { kind: "article", lang: "es" } });
 });
 
 test("POST translate rejects an unsupported language", async () => {
@@ -308,6 +314,7 @@ test("POST translate rejects an unsupported language", async () => {
   const { POST } = (await import("@/app/api/v1/articles/[id]/translation/route")) as { POST: RouteHandler };
   const res = await POST(jsonReq({ lang: "zz" }), ctx());
   assert.equal(res.status, 400);
+  assert.equal(eventCalls.length, 0, "a rejected request records nothing");
 });
 
 test("POST translate returns 404 when the article is missing", async () => {
@@ -354,6 +361,7 @@ test("POST quiz returns questions", async () => {
   const res = await POST(jsonReq({}), ctx());
   assert.equal(res.status, 200);
   assert.equal((await res.json()).questions.length, 1);
+  assert.deepEqual(eventCalls.at(-1), { type: "quiz_start", articleId: "a1", properties: { level: "original" } });
 });
 
 // ---- vocabulary context erasure ---------------------------------------

@@ -14,8 +14,8 @@
  *   - NON-FK REFERENCES. `userId`/`articleId` are plain string identifiers
  *     (NOT foreign keys) so an event survives user or article deletion and
  *     never cascades.
- *   - REQUEST-AWARE. `userId` defaults from the logger's request-scoped context
- *     so call sites don't have to thread it.
+ *   - REQUEST-AWARE. `userId` and `client` (web, ios, android) default from the
+ *     logger's request-scoped context so call sites don't have to thread them.
  */
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/database/prisma";
@@ -29,6 +29,7 @@ const logger = createLogger("analytics");
 
 const MAX_TYPE_LEN = 80;
 const MAX_ID_LEN = 200;
+const CLIENTS = new Set(["web", "ios", "android", "other"]);
 
 /** Metadata-only event input. No free-text content is ever accepted. */
 export type AnalyticsEventInput = {
@@ -38,6 +39,8 @@ export type AnalyticsEventInput = {
   anonymousId?: string | null;
   articleId?: string | null;
   sessionId?: string | null;
+  /** Calling client; defaults from the request context (#1346). */
+  client?: string | null;
   /** Small, non-sensitive metadata only (sanitized before persistence). */
   properties?: Record<string, unknown> | null;
   /** When the event happened (defaults to now). */
@@ -65,6 +68,11 @@ function resolveUserId(inputUserId: string | null | undefined): string | null {
   );
 }
 
+function resolveClient(inputClient: string | null | undefined): string | null {
+  const client = inputClient ?? getRequestContext()?.client ?? null;
+  return client && CLIENTS.has(client) ? client : null;
+}
+
 /**
  * Persists one product analytics event (best-effort, metadata only). Never
  * throws — a write failure must never break the emitting user action. No-op
@@ -86,6 +94,7 @@ export async function recordEvent(
         anonymousId: normalizeOptionalId(input.anonymousId),
         articleId: normalizeOptionalId(input.articleId),
         sessionId: normalizeOptionalId(input.sessionId),
+        client: resolveClient(input.client),
         properties: sanitizeEventProperties(input.properties) as Prisma.InputJsonValue,
         ...(input.occurredAt ? { occurredAt: input.occurredAt } : {}),
       },
@@ -97,4 +106,39 @@ export async function recordEvent(
       machineReason: "analytics_write_failed",
     });
   }
+}
+
+/** Window in which repeats of a "use" event by one learner on one article count once. */
+export const ONCE_PER_ARTICLE_MS = 30 * 60_000;
+
+/**
+ * Records a "use" event at most once per learner, article, and
+ * {@link ONCE_PER_ARTICLE_MS} (#1346), so an app that refetches an article or
+ * quiz when it returns to the foreground does not inflate the count. Same
+ * guarantees as {@link recordEvent}: best-effort and never throws.
+ */
+export async function recordEventOncePerArticle(
+  input: AnalyticsEventInput & { articleId: string },
+  client: AnalyticsClient = prisma,
+  now: Date = new Date(),
+): Promise<void> {
+  if (!analyticsEnabled()) return;
+  const userId = resolveUserId(input.userId);
+  try {
+    if (userId) {
+      const recent = await client.analyticsEvent.findFirst({
+        where: {
+          type: normalizeEventType(input.type),
+          userId,
+          articleId: input.articleId,
+          occurredAt: { gte: new Date(now.getTime() - ONCE_PER_ARTICLE_MS) },
+        },
+        select: { id: true },
+      });
+      if (recent) return;
+    }
+  } catch {
+    // A failed lookup still records the event.
+  }
+  await recordEvent({ ...input, userId }, client);
 }

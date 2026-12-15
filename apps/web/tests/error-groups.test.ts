@@ -174,6 +174,7 @@ test("errors Next.js reports while rendering are captured with their route and d
   }
   assert.equal(captured[0]!.message, "render_error");
   assert.equal(captured[0]!.route, "/read/[id]");
+  assert.equal(captured[0]!.requestId, "123", "the digest shown on the error page is the searchable reference");
   assert.equal(captured[0]!.source, "server");
   assert.deepEqual(captured[0]!.extra, { digest: "123", routeType: "render", renderSource: "react-server-components" });
   assert.equal(captured[1]!.message, "request_error");

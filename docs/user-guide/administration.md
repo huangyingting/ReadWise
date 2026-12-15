@@ -26,6 +26,12 @@ role allows.
 
 ![Analytics](./admin-analytics.png)
 
+**Web and app** on the same page compares the web app with the iPhone and
+Android apps: active learners and how often they read, look up and save words,
+translate, use the tutor, take quizzes, and review.
+
+![Web and app usage](./admin-analytics-platforms.png)
+
 ## Content
 
 **Articles** lists the library. Search and filter it, and open an article to

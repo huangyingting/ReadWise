@@ -163,3 +163,52 @@ test("resolveSegmentUserIds filters profiles by level and topic", async () => {
   const both = await resolveSegmentUserIds({ level: "B1", topic: "science" }, client as never);
   assert.deepEqual(both, ["u1"]);
 });
+
+test("computePlatformBreakdown compares web and app learners and events", async () => {
+  const { computePlatformBreakdown } = await import("@/lib/analytics/queries/platform");
+  const rows = computePlatformBreakdown(
+    [
+      { client: "web", userId: "u1" },
+      { client: "web", userId: "u2" },
+      { client: "android", userId: "u1" },
+      { client: null, userId: "u3" },
+      { client: "web", userId: null },
+    ],
+    [
+      { client: "web", type: "article_view", count: 5 },
+      { client: "android", type: "article_view", count: 2 },
+      { client: "android", type: "tutor_use", count: 1 },
+      { client: "web", type: "today_session_viewed", count: 9 },
+      { client: "beos", type: "lookup", count: 3 },
+    ],
+  );
+  assert.deepEqual(
+    rows.map((row) => [row.client, row.label, row.activeLearners, row.events.article_view, row.events.tutor_use, row.events.lookup]),
+    [
+      ["web", "Web", 2, 5, 0, 0],
+      ["android", "Android app", 1, 2, 1, 0],
+      ["unknown", "Unknown", 1, 0, 0, 3],
+    ],
+  );
+  assert.deepEqual(computePlatformBreakdown([], []), []);
+});
+
+test("getPlatformBreakdown groups by client within the range and segment", async () => {
+  const { getPlatformBreakdown } = await import("@/lib/analytics/queries");
+  const calls: Array<{ by: string[]; where: unknown }> = [];
+  const client = {
+    analyticsEvent: {
+      groupBy: async (args: { by: string[]; where: unknown }) => {
+        calls.push(args);
+        return args.by.includes("userId")
+          ? [{ client: "ios", userId: "u1" }]
+          : [{ client: "ios", type: "article_view", _count: { _all: 3 } }];
+      },
+    },
+  };
+  const rows = await getPlatformBreakdown({ client: client as never, since: new Date("2026-06-01"), segment: { level: "B1" }, resolveSegment: async () => ["u1"] });
+  assert.deepEqual(rows.map((row) => [row.client, row.activeLearners, row.events.article_view]), [["ios", 1, 3]]);
+  assert.deepEqual(calls.map((call) => call.by), [["client", "userId"], ["client", "type"]]);
+  assert.deepEqual(calls[0]!.where, { occurredAt: { gte: new Date("2026-06-01") }, userId: { in: ["u1"] } });
+  assert.deepEqual(await getPlatformBreakdown({ client: client as never, segment: { level: "C2" }, resolveSegment: async () => [] }), []);
+});

@@ -1107,6 +1107,9 @@ model AnalyticsEvent {
   anonymousId String?
   articleId   String?
   sessionId   String?
+  /// Calling client (#1346), controlled: "web" | "ios" | "android" | "other";
+  /// null for events written outside a request (the worker).
+  client      String?
   properties  Json     @default("{}")
   occurredAt  DateTime @default(now())
   createdAt   DateTime @default(now())

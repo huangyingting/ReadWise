@@ -3,6 +3,7 @@ process.env.LOG_LEVEL = "error";
 import { test, before, beforeEach, mock } from "node:test";
 import assert from "node:assert/strict";
 import { ApiError } from "@/lib/api/api-error";
+import { ANALYTICS_EVENT_TYPES } from "@/lib/analytics/events/catalog";
 import { type AuthState, fullAuthExports } from "./support/auth-mock";
 import type { RouteHandler } from "./support/route";
 
@@ -38,6 +39,13 @@ const savedWord = {
 before(() => {
   mock.module("@/lib/api/auth", { namedExports: fullAuthExports(() => authState) });
   mock.module("@/lib/database/prisma", { namedExports: { prisma: {} } });
+  mock.module("@/lib/analytics/events", {
+    namedExports: {
+      ANALYTICS_EVENT_TYPES,
+      recordEvent: async () => undefined,
+      recordEventOncePerArticle: async (input: unknown) => record("event", input),
+    },
+  });
   mock.module("@/lib/account-admission", {
     namedExports: {
       enforceAccountAdmissionRateLimit: async (_req: Request, email?: string) => record("rateLimit", email ?? null),
@@ -91,6 +99,7 @@ before(() => {
         return { articles: [listing("a2")], hasMore: false };
       },
       isBookmarked: async () => true,
+      readingMinutesFor: () => 4,
       setBookmark: async (_userId: string, articleId: string, bookmarked: boolean) =>
         articleId === "missing" ? { ok: false, status: 404, error: "Article not found" } : { ok: true, bookmarked },
       listBookmarkedArticles: async (_userId: string, page: unknown) => {
@@ -398,6 +407,11 @@ test("GET /api/v1/articles/{id} returns sanitized HTML with progress and saved s
   assert.equal(res.body.sourceUrl, "https://bbc.test/a1");
   assert.equal("reason" in res.body, false);
   assert.equal(res.body.headline, res.body.title);
+  assert.deepEqual(
+    calls.filter(([name]) => name === "event").map(([, input]) => (input as { type: string; articleId: string }).type + ":" + (input as { articleId: string }).articleId),
+    ["article_view:a1"],
+    "an app article open is counted (#1346)",
+  );
   assert.deepEqual(res.body.readingLevel, {
     key: "original",
     locked: false,
@@ -407,6 +421,18 @@ test("GET /api/v1/articles/{id} returns sanitized HTML with progress and saved s
     ],
   });
   assert.equal((await send(GET, "/api/v1/articles/nope", {}, { id: "nope" })).status, 404);
+});
+
+test("GET /api/v1/articles/{id}/offline records an offline save", async () => {
+  const { GET } = await import("@/app/api/v1/articles/[id]/offline/route");
+  calls = [];
+  const res = await send(GET, "/api/v1/articles/a1/offline", {}, { id: "a1" });
+  assert.equal(res.status, 200);
+  assert.equal(res.body.readingMinutes, 4);
+  assert.deepEqual(
+    calls.filter(([name]) => name === "event").map(([, input]) => input),
+    [{ type: "offline_save", articleId: "a1" }],
+  );
 });
 
 test("GET /api/v1/articles/{id}?level= returns that level's text and headline", async () => {

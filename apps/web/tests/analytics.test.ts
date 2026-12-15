@@ -16,6 +16,8 @@ let created: CreatedRecord[] = [];
 let failWrite = false;
 let deleteManyArgs: unknown[] = [];
 let deleteManyCount = 0;
+let recentEvent: { id: string } | null = null;
+let findFirstArgs: Array<{ where: Record<string, unknown> }> = [];
 
 before(() => {
   mock.module("@/lib/database/prisma", {
@@ -26,6 +28,10 @@ before(() => {
             if (failWrite) throw new Error("simulated analytics write failure");
             created.push(args.data);
             return { id: "evt-1", ...args.data };
+          },
+          findFirst: async (args: { where: Record<string, unknown> }) => {
+            findFirstArgs.push(args);
+            return recentEvent;
           },
           deleteMany: async (args: unknown) => {
             deleteManyArgs.push(args);
@@ -42,6 +48,8 @@ beforeEach(() => {
   failWrite = false;
   deleteManyArgs = [];
   deleteManyCount = 0;
+  recentEvent = null;
+  findFirstArgs = [];
 });
 
 after(() => {
@@ -185,4 +193,45 @@ test("deleteEventsForUser is a no-op for an empty id", async () => {
   const removed = await deleteEventsForUser("");
   assert.equal(removed, 0);
   assert.equal(deleteManyArgs.length, 0);
+});
+
+test("recordEvent tags the calling client from the request context (#1346)", async () => {
+  const { recordEvent } = await import("@/lib/analytics/events");
+  const { runWithRequestContext } = await import("@/lib/observability/logger");
+  await runWithRequestContext({ requestId: "r1", userId: "u1", client: "android", appVersion: "1.0.0" }, () =>
+    recordEvent({ type: "lookup" }),
+  );
+  await runWithRequestContext({ requestId: "r2", client: "desktop" }, () => recordEvent({ type: "lookup" }));
+  await recordEvent({ type: "lookup" });
+  await recordEvent({ type: "lookup", client: "ios" });
+  assert.deepEqual(
+    created.map((row) => [row.userId, row.client]),
+    [
+      ["u1", "android"],
+      [null, null],
+      [null, null],
+      [null, "ios"],
+    ],
+    "an unknown client value is not stored",
+  );
+});
+
+test("recordEventOncePerArticle records a use once per learner, article, and half hour", async () => {
+  const { recordEventOncePerArticle, ONCE_PER_ARTICLE_MS } = await import("@/lib/analytics/events");
+  const now = new Date("2026-12-15T12:00:00.000Z");
+  await recordEventOncePerArticle({ type: "quiz_start", userId: "u1", articleId: "a1" }, undefined, now);
+  assert.equal(created.length, 1);
+  assert.deepEqual(findFirstArgs[0]!.where, {
+    type: "quiz_start",
+    userId: "u1",
+    articleId: "a1",
+    occurredAt: { gte: new Date(now.getTime() - ONCE_PER_ARTICLE_MS) },
+  });
+
+  recentEvent = { id: "evt-0" };
+  await recordEventOncePerArticle({ type: "quiz_start", userId: "u1", articleId: "a1" }, undefined, now);
+  assert.equal(created.length, 1, "a repeat inside the window is skipped");
+
+  await recordEventOncePerArticle({ type: "quiz_start", articleId: "a1" }, undefined, now);
+  assert.equal(created.length, 2, "without a learner there is nothing to de-duplicate against");
 });

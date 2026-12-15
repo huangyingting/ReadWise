@@ -1,6 +1,7 @@
 import { endpoints } from "@readwise/contracts";
 import { ApiError } from "@/lib/api/handler";
 import { defineV1Route } from "@/lib/api/define-route";
+import { ANALYTICS_EVENT_TYPES, recordEventOncePerArticle } from "@/lib/analytics/events";
 import { askTutor, clearTutor, getTutorMessages } from "@/lib/ai/tutor";
 import { requireReadableArticle, requireReadableArticleForAI } from "@/lib/reader/route-guard";
 
@@ -14,6 +15,8 @@ export const POST = defineV1Route(endpoints.askTutor, async ({ params, body, ses
   const { context } = await requireReadableArticleForAI(params.id, session.user);
   const result = await askTutor(session.user.id, params.id, body.question, context, body.paragraphContext ?? undefined);
   if (!result) throw new ApiError(404, "Article not found");
+  // Metadata only: never the question or the answer.
+  await recordEventOncePerArticle({ type: ANALYTICS_EVENT_TYPES.tutorUse, articleId: params.id, properties: { fallback: result.fallback === true } });
   return result;
 });
 

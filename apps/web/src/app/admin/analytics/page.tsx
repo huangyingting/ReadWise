@@ -5,7 +5,9 @@ import { requireCapability } from "@/lib/auth/session";
 import { CAPABILITIES } from "@/lib/access/rbac";
 import {
   getAnalyticsOverview,
+  getPlatformBreakdown,
   getRetentionCohorts,
+  PLATFORM_EVENTS,
   resolveTimeRange,
   TIME_RANGE_PRESETS,
   parseAnalyticsQuery,
@@ -87,9 +89,10 @@ export default async function AdminAnalyticsPage({
 
   const { since, until, days: resolvedDays } = resolveTimeRange(days);
 
-  const [overview, cohorts] = await Promise.all([
+  const [overview, cohorts, platforms] = await Promise.all([
     getAnalyticsOverview({ since, until, segment }),
     getRetentionCohorts({ weeks: RETENTION_COHORT_WEEKS, segment }),
+    getPlatformBreakdown({ since, until, segment }),
   ]);
 
   const funnelBuckets = toFunnelBuckets(overview.funnel);
@@ -223,6 +226,36 @@ export default async function AdminAnalyticsPage({
           <BarChart title="Feature usage" buckets={featureBuckets} />
         </div>
       </div>
+
+      <SectionHeading>Web and app</SectionHeading>
+      {platforms.length === 0 ? (
+        <p className="muted m-0">No activity in this range.</p>
+      ) : (
+        <AdminTableWrap ariaLabel="Usage by platform (scrollable)">
+          <thead>
+            <tr>
+              <th>Platform</th>
+              <th>Active learners</th>
+              {PLATFORM_EVENTS.map((event) => (
+                <th key={event.key}>{event.label}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {platforms.map((row) => (
+              <tr key={row.client}>
+                <td>{row.label}</td>
+                <td>{row.activeLearners}</td>
+                {PLATFORM_EVENTS.map((event) => (
+                  <td key={event.key} className="muted">
+                    {row.events[event.key]}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </AdminTableWrap>
+      )}
 
       <SectionHeading>Weekly retention cohorts</SectionHeading>
       <RetentionTable cohorts={cohorts} />

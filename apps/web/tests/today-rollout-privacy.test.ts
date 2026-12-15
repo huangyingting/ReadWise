@@ -300,6 +300,8 @@ describe("Today analytics payloads are metadata-only", () => {
     "anonymousId",
     "articleId",
     "sessionId",
+    // Controlled platform tag ("web" | "ios" | "android" | "other"), never content.
+    "client",
     "occurredAt",
     "properties",
   ]);

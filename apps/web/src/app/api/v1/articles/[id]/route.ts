@@ -1,5 +1,6 @@
 import { endpoints } from "@readwise/contracts";
 import { defineV1Route } from "@/lib/api/define-route";
+import { ANALYTICS_EVENT_TYPES, recordEventOncePerArticle } from "@/lib/analytics/events";
 import { toArticleSummary } from "@/lib/api/mappers";
 import { isBookmarked, toListingArticle } from "@/lib/article-library";
 import { resolveReaderLevel } from "@/lib/article-levels/variants";
@@ -20,6 +21,13 @@ export const GET = defineV1Route(endpoints.getArticle, async ({ params, query, s
     isBookmarked(session.user.id, article.id),
     resolveReaderLevel({ articleId: article.id, userId: session.user.id, requested: query.level }),
   ]);
+  // The app opens articles here; the web reader records its views in the page
+  // loader and never calls this endpoint, so nothing is counted twice (#1346).
+  await recordEventOncePerArticle({
+    type: ANALYTICS_EVENT_TYPES.articleView,
+    articleId: article.id,
+    properties: { category: article.category, difficulty: article.difficulty },
+  });
   const variant = level.variant;
   return {
     ...toArticleSummary(toListingArticle(article), progress[article.id] ?? null),

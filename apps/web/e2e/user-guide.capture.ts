@@ -386,6 +386,8 @@ test("administration", async ({ browser }) => {
     await visit(page, url);
     await shoot(page, name);
   }
+  await scrollTo(page, page.getByRole("heading", { name: "Web and app" }), 140);
+  await shoot(page, "admin-analytics-platforms");
 });
 
 test("phone browser", async ({ browser }) => {

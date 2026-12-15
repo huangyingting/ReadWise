@@ -752,6 +752,7 @@ async function seedAdmin(): Promise<void> {
     ],
   });
   await seedErrorGroups();
+  await seedAnalyticsEvents();
   // A worker that has just reported in, for the Operations page.
   await prisma.workerHeartbeat.create({
     data: { id: "demo-worker", hostname: "worker-1", release: "0.1.0", startedAt: daysAgo(1, 6), lastBeatAt: new Date(), lastJobAt: new Date(), jobsCompleted: 42, jobsFailed: 1 },
@@ -810,6 +811,35 @@ async function seedErrorGroups(): Promise<void> {
       },
     });
   }
+}
+
+/** A few weeks of product events from web and app learners, for the Analytics page. */
+async function seedAnalyticsEvents(): Promise<void> {
+  const learners: { userId: string; client: string; days: number[] }[] = [
+    { userId: DEMO_USERS.learner.id, client: "web", days: [1, 2, 3, 5, 8, 9, 12] },
+    { userId: "demo-student-kenji", client: "android", days: [1, 2, 4, 6, 9] },
+    { userId: "demo-student-sofia", client: "ios", days: [2, 3, 7] },
+    { userId: "demo-student-amara", client: "web", days: [4, 11] },
+    { userId: "demo-student-lucas", client: "android", days: [3] },
+  ];
+  const articles = ["demo-bees", "demo-tea", "demo-night-train", "demo-rooftops"];
+  const data: { type: string; userId: string; client: string; articleId?: string; occurredAt: Date }[] = [];
+  for (const { userId, client, days } of learners) {
+    data.push({ type: "onboarding_complete", userId, client, occurredAt: daysAgo(days.at(-1)! + 1, 8) });
+    days.forEach((day, index) => {
+      const articleId = articles[index % articles.length]!;
+      const at = (hour: number) => daysAgo(day, hour);
+      data.push({ type: "article_view", userId, client, articleId, occurredAt: at(9) });
+      data.push({ type: "lookup", userId, client, articleId, occurredAt: at(10) });
+      if (index % 2 === 1 || client === "ios") data.push({ type: "progress_complete", userId, client, articleId, occurredAt: at(11) });
+      if (index % 2 === 0) data.push({ type: "save_word", userId, client, articleId, occurredAt: at(10) });
+      if (index % 3 === 0) data.push({ type: "translation_use", userId, client, articleId, occurredAt: at(11) });
+      if (client !== "web" || index % 2 === 1) data.push({ type: "quiz_complete", userId, client, articleId, occurredAt: at(12) });
+      if (index > 0) data.push({ type: "study_review", userId, client, occurredAt: at(18) });
+      if (index === 1) data.push({ type: "tutor_use", userId, client, articleId, occurredAt: at(13) });
+    });
+  }
+  await prisma.analyticsEvent.createMany({ data: data.map((event) => ({ ...event, properties: {} })) });
 }
 
 async function seedNewcomer(): Promise<void> {

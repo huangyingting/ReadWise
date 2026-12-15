@@ -10,6 +10,7 @@ import type { AnalyticsSegment, SegmentResolver } from "@/lib/analytics/queries/
 import { resolveSegmentUserIds } from "@/lib/analytics/queries/segments";
 import { type EventUserStat, computeOverview, type AnalyticsOverview } from "@/lib/analytics/queries/overview";
 import { computeRetentionCohorts, startOfUtcWeek, WEEK_MS, type RetentionCohort } from "@/lib/analytics/queries/retention";
+import { computePlatformBreakdown, type PlatformRow } from "@/lib/analytics/queries/platform";
 
 type GroupClient = Pick<typeof prisma, "analyticsEvent">;
 type AnalyticsEventGroup = {
@@ -98,6 +99,26 @@ export async function getAnalyticsOverview(
     ...computeOverview(toEventUserStats(rows)),
     segmentUserCount: userIds === null ? null : userIds.length,
   };
+}
+
+/**
+ * Active learners and key events per platform (web, iPhone, Android) within
+ * the range/segment (#1346). Two groupBys; the database does the dedup.
+ */
+export async function getPlatformBreakdown(opts: OverviewOpts = {}): Promise<PlatformRow[]> {
+  const client = opts.client ?? prisma;
+  const resolve = opts.resolveSegment ?? ((s: AnalyticsSegment) => resolveSegmentUserIds(s));
+  const userIds = await resolveSegment(opts.segment, resolve);
+  if (hasEmptySegment(userIds)) return [];
+  const where = buildWhere(opts, userIds);
+  const [users, events] = await Promise.all([
+    client.analyticsEvent.groupBy({ by: ["client", "userId"], where }),
+    client.analyticsEvent.groupBy({ by: ["client", "type"], where, _count: { _all: true } }),
+  ]);
+  return computePlatformBreakdown(
+    users.map((row) => ({ client: row.client, userId: row.userId })),
+    events.map((row) => ({ client: row.client, type: row.type, count: row._count._all })),
+  );
 }
 
 export type RetentionOpts = {

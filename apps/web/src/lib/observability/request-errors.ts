@@ -23,6 +23,9 @@ export function captureRequestError(error: unknown, context: RequestErrorContext
     source: "server",
     machineReason: MACHINE_REASON[context.routeType] ?? "request_error",
     route: context.routePath,
+    // Pages have no request id; the digest is what the error page shows as its
+    // "Error ref", so it becomes the occurrence's searchable id.
+    requestId: digest,
     extra: { digest, routeType: context.routeType, renderSource: context.renderSource },
   });
 }

@@ -15,8 +15,10 @@ import {
 } from "./support/route";
 import { type AuthState, sessionAuthExports } from "./support/auth-mock";
 import { makeArticlePrisma, makePrisma } from "./support/prisma-mock";
+import { ANALYTICS_EVENT_TYPES } from "@/lib/analytics/events/catalog";
 
 // --- mutable auth state -------------------------------------------------
+let events: unknown[] = [];
 let authState: AuthState = "ok";
 
 // --- mutable lib state --------------------------------------------------
@@ -43,6 +45,15 @@ before(() => {
     },
   });
 
+  mock.module("@/lib/analytics/events", {
+    namedExports: {
+      ANALYTICS_EVENT_TYPES,
+      recordEvent: async () => undefined,
+      recordEventOncePerArticle: async (input: unknown) => {
+        events.push(input);
+      },
+    },
+  });
   mock.module("@/lib/ai/tutor", {
     namedExports: {
       MAX_QUESTION_LENGTH: 1000,
@@ -56,6 +67,7 @@ before(() => {
 });
 
 beforeEach(() => {
+  events = [];
   authState = "ok";
   articleExists = true;
   tutorMessages = [];
@@ -125,6 +137,8 @@ test("POST tutor happy path: returns answer + fallback:false + messages (200)", 
   assert.equal(body.fallback, false);
   assert.equal(body.answer, "The article is about science.");
   assert.equal(body.messages.length, 2);
+  // Metadata only: never the question or the answer (#1346).
+  assert.deepEqual(events, [{ type: "tutor_use", articleId: "a1", properties: { fallback: false } }]);
 });
 
 test("POST tutor returns fallback:true when AI is unavailable", async () => {
