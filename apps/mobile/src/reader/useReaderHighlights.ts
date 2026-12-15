@@ -4,7 +4,7 @@
  * highlight sheet (colour, note, flashcard, delete).
  */
 import { useEffect, useState } from "react";
-import type { ArticleHighlight } from "@readwise/contracts";
+import type { ArticleHighlight, ReadingLevelKey } from "@readwise/contracts";
 import {
   useAddHighlightToFlashcards,
   useArticleHighlights,
@@ -19,21 +19,22 @@ import type { HighlightAnchor } from "./reader-messages";
 
 const NO_HIGHLIGHTS: ArticleHighlight[] = [];
 
-export function useReaderHighlights(articleId: string, inject: (script: string) => void) {
-  const list = useArticleHighlights(articleId);
-  const create = useCreateHighlight(articleId);
+export function useReaderHighlights(articleId: string, level: ReadingLevelKey, inject: (script: string) => void) {
+  const list = useArticleHighlights(articleId, level);
+  const create = useCreateHighlight(articleId, level);
   const update = useUpdateHighlight();
   const remove = useDeleteHighlight();
   const addCard = useAddHighlightToFlashcards();
-  const [loaded, setLoaded] = useState(false);
+  // Counts document loads: switching levels reloads the web view, which then needs repainting.
+  const [loads, setLoads] = useState(0);
   const [selection, setSelection] = useState<HighlightAnchor | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const [cards, setCards] = useState<Record<string, "created" | "existing">>({});
   const highlights = list.data?.highlights ?? NO_HIGHLIGHTS;
 
   useEffect(() => {
-    if (loaded) inject(highlightPaintScript(highlights));
-  }, [loaded, highlights, inject]);
+    if (loads > 0) inject(highlightPaintScript(highlights));
+  }, [loads, highlights, inject]);
 
   // A just-created highlight is shown from the create response until the list refetches.
   const created = create.data?.highlight;
@@ -47,8 +48,8 @@ export function useReaderHighlights(articleId: string, inject: (script: string) 
   }
 
   return {
-    /** Call once the WebView has loaded, so painting can start. */
-    onLoaded: () => setLoaded(true),
+    /** Call whenever the web view finishes loading a document, so its highlights are painted. */
+    onLoaded: () => setLoads((count) => count + 1),
     selection,
     onSelection: (anchor: HighlightAnchor | null) => {
       setSelection(anchor);

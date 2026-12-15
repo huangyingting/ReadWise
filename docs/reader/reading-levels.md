@@ -79,6 +79,7 @@ level unless regenerating. Audits record ids, level, and metrics — never text.
 
 | Method + path | Who |
 | --- | --- |
+| `GET /api/v1/articles/[id]?level=` | Readers of the article: the text and headline at a level, the level shown (`readingLevel.key`, honoring an assignment lock; an unavailable level falls back to the original), and the level options with the recommended one (the mobile reader's level bar) |
 | `GET /api/v1/articles/[id]/levels` | Readers of the article (assignment form) |
 | `PUT /api/v1/admin/articles/[id]/levels/[level]` `{ title, text }` | `content.moderate` |
 | `DELETE /api/v1/admin/articles/[id]/levels/[level]` | `content.moderate` |

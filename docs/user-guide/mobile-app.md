@@ -81,6 +81,14 @@ setting), and the **⋯** button opens the reading tools.
 | --- | --- |
 | ![Key words](./mobile-key-words.png) | ![A translated article](./mobile-translate.png) |
 
+### Read at an easier level
+
+When an article has easier versions, a bar above the text lists them, for
+example **A2**, **B1**, and **Original**; the level that matches yours is
+marked **For you**. Tap a level to read it. Highlights belong to the level you
+made them at. If your teacher assigned the article at a level, the bar shows
+that level instead.
+
 ### Highlight and take notes
 
 Press and hold a word to select it, drag the handles to select more, then tap
@@ -98,7 +106,7 @@ on the website too, and highlights you made on the website appear in the app.
 
 ## What is on the website only
 
-Some features are not in the app yet: highlighting the easier reading levels,
-sharing a highlight with your teacher, pronunciation practice, offline
+Some features are not in the app yet: sharing a highlight with your teacher,
+pronunciation practice, offline
 downloads, and notifications on your phone. Reminders you turn on in the app
 arrive as browser notifications.

@@ -1,6 +1,6 @@
 /** Hooks for reading lists, curated series, and highlights. */
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { endpoints } from "@readwise/contracts";
+import { endpoints, type ReadingLevelKey } from "@readwise/contracts";
 import type { HighlightAnchor } from "@/reader/reader-messages";
 import type { HighlightColor } from "@/ui/theme";
 import { useApi } from "@/auth/AuthProvider";
@@ -88,21 +88,21 @@ export function useHighlights() {
   });
 }
 
-/** The caller's highlights on the article's original text. */
-export function useArticleHighlights(articleId: string) {
+/** The caller's highlights on one reading level of the article (highlights never cross levels). */
+export function useArticleHighlights(articleId: string, level: ReadingLevelKey = "original") {
   const api = useApi();
   return useQuery({
-    queryKey: queryKeys.articleHighlights(articleId),
-    queryFn: () => api.call(endpoints.listArticleHighlights, { params: { id: articleId } }),
+    queryKey: queryKeys.articleHighlights(articleId, level),
+    queryFn: () => api.call(endpoints.listArticleHighlights, { params: { id: articleId }, query: { level } }),
   });
 }
 
-export function useCreateHighlight(articleId: string) {
+export function useCreateHighlight(articleId: string, level: ReadingLevelKey) {
   const api = useApi();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (input: HighlightAnchor & { color: HighlightColor }) =>
-      api.call(endpoints.createArticleHighlight, { params: { id: articleId }, body: input }),
+      api.call(endpoints.createArticleHighlight, { params: { id: articleId }, query: { level }, body: input }),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: queryKeys.highlights }),
   });
 }

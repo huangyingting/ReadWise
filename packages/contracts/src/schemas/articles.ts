@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { Cursor, IsoDateTime, Level, LocalDate, Timezone, page } from "./common.ts";
+import { Cursor, IsoDateTime, Level, LocalDate, ReadingLevelKey, Timezone, page } from "./common.ts";
 
 export const ArticleProgress = z.object({
   /** Furthest scroll position reached, 0–100. */
@@ -29,11 +29,38 @@ export type ArticleSummary = z.infer<typeof ArticleSummary>;
 export const ArticlePage = page(ArticleSummary);
 export type ArticlePage = z.infer<typeof ArticlePage>;
 
+/** One reading level an article can be read at. */
+export const ReadingLevelOption = z.object({
+  key: ReadingLevelKey,
+  /** Display label, e.g. "A2 · ~600L" or "Original". */
+  label: z.string(),
+  /** Matches the caller's English level. */
+  recommended: z.boolean(),
+});
+export type ReadingLevelOption = z.infer<typeof ReadingLevelOption>;
+
+/** The reading level shown and the levels the article offers. */
+export const ArticleReadingLevel = z.object({
+  /** The level the returned HTML is at. */
+  key: ReadingLevelKey,
+  /** A teacher's assignment fixes the level; other choices are ignored. */
+  locked: z.boolean(),
+  /** Easiest first, then "original"; empty for single-level articles. */
+  options: z.array(ReadingLevelOption),
+});
+export type ArticleReadingLevel = z.infer<typeof ArticleReadingLevel>;
+
+/** `?level=` for an article: absent shows the caller's default (an assignment's level, else the original). */
+export const ArticleQuery = z.object({ level: ReadingLevelKey.optional() });
+
 /** An article ready to read: sanitized HTML plus the caller's state. */
 export const ArticleDetail = ArticleSummary.omit({ reason: true }).extend({
   sourceUrl: z.string().nullable(),
-  /** Sanitized article HTML (safe to render). */
+  /** Sanitized article HTML at `readingLevel.key` (safe to render). */
   html: z.string(),
+  /** Headline at the shown level (the article title for the original). */
+  headline: z.string(),
+  readingLevel: ArticleReadingLevel,
   bookmarked: z.boolean(),
 });
 export type ArticleDetail = z.infer<typeof ArticleDetail>;

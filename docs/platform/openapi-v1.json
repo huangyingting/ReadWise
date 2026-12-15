@@ -1576,7 +1576,7 @@
     "/api/v1/articles/{id}": {
       "get": {
         "operationId": "getArticle",
-        "summary": "An article ready to read, with the caller's progress and saved state.",
+        "summary": "An article ready to read at a reading level, with the caller's progress and saved state.",
         "security": [
           {
             "bearerAuth": []
@@ -1594,6 +1594,21 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 200
+            }
+          },
+          {
+            "name": "level",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "A2",
+                "B1",
+                "B2",
+                "C1",
+                "original"
+              ]
             }
           }
         ],
@@ -1711,6 +1726,63 @@
                     "html": {
                       "type": "string"
                     },
+                    "headline": {
+                      "type": "string"
+                    },
+                    "readingLevel": {
+                      "type": "object",
+                      "properties": {
+                        "key": {
+                          "type": "string",
+                          "enum": [
+                            "A2",
+                            "B1",
+                            "B2",
+                            "C1",
+                            "original"
+                          ]
+                        },
+                        "locked": {
+                          "type": "boolean"
+                        },
+                        "options": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "key": {
+                                "type": "string",
+                                "enum": [
+                                  "A2",
+                                  "B1",
+                                  "B2",
+                                  "C1",
+                                  "original"
+                                ]
+                              },
+                              "label": {
+                                "type": "string"
+                              },
+                              "recommended": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "key",
+                              "label",
+                              "recommended"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "key",
+                        "locked",
+                        "options"
+                      ],
+                      "additionalProperties": false
+                    },
                     "bookmarked": {
                       "type": "boolean"
                     }
@@ -1728,6 +1800,8 @@
                     "progress",
                     "sourceUrl",
                     "html",
+                    "headline",
+                    "readingLevel",
                     "bookmarked"
                   ],
                   "additionalProperties": false

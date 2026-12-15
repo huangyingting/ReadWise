@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, View } from "react-native";
+import type { ReadingLevelKey } from "@readwise/contracts";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
 import { Ionicons } from "@expo/vector-icons";
 import * as Crypto from "expo-crypto";
@@ -14,6 +15,7 @@ import { useReaderTextSize } from "@/reader/useReaderTextSize";
 import { useReaderHighlights } from "@/reader/useReaderHighlights";
 import { ActionSheet } from "@/ui/ActionSheet";
 import { HighlightSheet } from "@/ui/HighlightSheet";
+import { ReadingLevelBar } from "@/ui/ReadingLevelBar";
 import { SelectionBar } from "@/ui/SelectionBar";
 import { TextSizeSheet } from "@/ui/TextSizeSheet";
 import { ErrorState, LoadingState, Screen, errorMessage } from "@/ui/primitives";
@@ -23,7 +25,10 @@ import { WordSheet, definitionSummary } from "@/ui/WordSheet";
 export default function ArticleScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { palette, reader } = useTheme();
-  const article = useArticle(id);
+  // null = the server's default level (an assignment's lock, else the original).
+  const [level, setLevel] = useState<ReadingLevelKey | null>(null);
+  const article = useArticle(id, level);
+  const shownLevel = article.data?.readingLevel.key ?? "original";
   const saveProgress = useSaveProgress(id);
   const setBookmark = useSetBookmark(id);
   const lookup = useLookupWord();
@@ -34,7 +39,7 @@ export default function ArticleScreen() {
   const nonce = useMemo(() => Crypto.randomUUID().replace(/-/g, ""), []);
   const webView = useRef<{ injectJavaScript: (script: string) => void } | null>(null);
   const inject = useCallback((script: string) => webView.current?.injectJavaScript(script), []);
-  const highlights = useReaderHighlights(id, inject);
+  const highlights = useReaderHighlights(id, shownLevel, inject);
   const textSize = useReaderTextSize();
   const [textSizeOpen, setTextSizeOpen] = useState(false);
   // The document is built once at the stored size; later changes resize it in place.
@@ -55,9 +60,9 @@ export default function ArticleScreen() {
 
   const html = useMemo(() => {
     if (!article.data || initialFontPx === null) return null;
-    const { title, author, source, html: body } = article.data;
+    const { headline, author, source, html: body } = article.data;
     return buildReaderDocument({
-      title,
+      title: headline,
       byline: [author, source].filter(Boolean).join(" · ") || null,
       html: body,
       initialPercent: article.data.progress?.percent ?? 0,
@@ -65,10 +70,10 @@ export default function ArticleScreen() {
       nonce,
       fontSize: initialFontPx,
     });
-    // Rebuild only when the article or theme changes, not on progress refetches
+    // Rebuild only when the article, its level, or the theme changes, not on progress refetches
     // or text-size changes (those are injected).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [article.data?.id, reader, nonce, initialFontPx]);
+  }, [article.data?.id, shownLevel, reader, nonce, initialFontPx]);
 
   const fontPx = textSize.fontPx;
   useEffect(() => {
@@ -146,6 +151,7 @@ export default function ArticleScreen() {
   return (
     <>
       {header}
+      {article.data ? <ReadingLevelBar readingLevel={article.data.readingLevel} onChange={setLevel} /> : null}
       <WebView
         ref={(view) => {
           webView.current = view;

@@ -26,6 +26,7 @@ const highlight = (overrides: Partial<ArticleHighlight> = {}): ArticleHighlight 
 
 type MutateOptions = { onSuccess?: (result: unknown) => void };
 const mutation = () => ({ mutate: jest.fn(), reset: jest.fn(), isPending: false, isError: false, error: null, data: undefined });
+const levelCalls: unknown[] = [];
 const mocks = {
   list: { data: { highlights: [] as ArticleHighlight[] } },
   create: mutation(),
@@ -35,8 +36,14 @@ const mocks = {
 };
 
 jest.mock("@/api/collections", () => ({
-  useArticleHighlights: () => mocks.list,
-  useCreateHighlight: () => mocks.create,
+  useArticleHighlights: (...args: unknown[]) => {
+    levelCalls.push(["list", ...args]);
+    return mocks.list;
+  },
+  useCreateHighlight: (...args: unknown[]) => {
+    levelCalls.push(["create", ...args]);
+    return mocks.create;
+  },
   useUpdateHighlight: () => mocks.update,
   useDeleteHighlight: () => mocks.remove,
   useAddHighlightToFlashcards: () => mocks.addCard,
@@ -50,10 +57,26 @@ beforeEach(() => {
 });
 
 describe("useReaderHighlights", () => {
+  test("uses the reading level for listing and creating", async () => {
+    levelCalls.length = 0;
+    await renderHook(() => useReaderHighlights("a1", "A2", jest.fn()));
+    expect(levelCalls).toContainEqual(["list", "a1", "A2"]);
+    expect(levelCalls).toContainEqual(["create", "a1", "A2"]);
+  });
+
+  test("repaints after every document load (a level switch reloads the web view)", async () => {
+    const inject = jest.fn();
+    mocks.list = { data: { highlights: [highlight()] } };
+    const { result } = await renderHook(() => useReaderHighlights("a1", "original", inject));
+    await act(async () => result.current.onLoaded());
+    await act(async () => result.current.onLoaded());
+    expect(inject).toHaveBeenCalledTimes(2);
+  });
+
   test("paints the highlights once the WebView has loaded, and again when they change", async () => {
     const inject = jest.fn();
     mocks.list = { data: { highlights: [highlight()] } };
-    const { result, rerender } = await renderHook(() => useReaderHighlights("a1", inject));
+    const { result, rerender } = await renderHook(() => useReaderHighlights("a1", "original", inject));
     expect(inject).not.toHaveBeenCalled();
     await act(async () => result.current.onLoaded());
     expect(inject).toHaveBeenLastCalledWith(highlightPaintScript([highlight()]));
@@ -66,7 +89,7 @@ describe("useReaderHighlights", () => {
     const inject = jest.fn();
     const created = highlight({ id: "hl-new", quote: "fan their" });
     mocks.create.mutate.mockImplementation((_input: unknown, options: MutateOptions) => options.onSuccess?.({ highlight: created }));
-    const { result, rerender } = await renderHook(() => useReaderHighlights("a1", inject));
+    const { result, rerender } = await renderHook(() => useReaderHighlights("a1", "original", inject));
     await act(async () => result.current.onSelection(anchor));
     await act(async () => result.current.highlightSelection());
     expect(mocks.create.mutate).toHaveBeenCalledWith({ ...anchor, color: "yellow" }, expect.anything());
@@ -83,7 +106,7 @@ describe("useReaderHighlights", () => {
     mocks.list = { data: { highlights: [open] } };
     mocks.addCard.mutate.mockImplementation((_id: string, options: MutateOptions) => options.onSuccess?.({ created: true }));
     mocks.remove.mutate.mockImplementation((_id: string, options: MutateOptions) => options.onSuccess?.({ ok: true }));
-    const { result } = await renderHook(() => useReaderHighlights("a1", jest.fn()));
+    const { result } = await renderHook(() => useReaderHighlights("a1", "original", jest.fn()));
     await act(async () => result.current.openHighlight("hl-1"));
     expect(result.current.open).toEqual(open);
 
@@ -99,7 +122,7 @@ describe("useReaderHighlights", () => {
   });
 
   test("ignores a tap on a highlight it does not know", async () => {
-    const { result } = await renderHook(() => useReaderHighlights("a1", jest.fn()));
+    const { result } = await renderHook(() => useReaderHighlights("a1", "original", jest.fn()));
     await act(async () => result.current.openHighlight("missing"));
     expect(result.current.open).toBeNull();
   });

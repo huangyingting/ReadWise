@@ -2,8 +2,8 @@
  * React Query hooks over the `/api/v1` contract. Query keys are centralised
  * here so mutations can invalidate exactly what they change.
  */
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { endpoints, type FlashcardGrade, type Level } from "@readwise/contracts";
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { endpoints, type FlashcardGrade, type Level, type ReadingLevelKey } from "@readwise/contracts";
 import { useApi } from "@/auth/AuthProvider";
 import { deviceTimezone, localDate } from "@/lib/local-date";
 
@@ -15,11 +15,13 @@ export const queryKeys = {
   search: (q: string) => ["articles", q] as const,
   bookmarks: ["bookmarks"] as const,
   article: (id: string) => ["article", id] as const,
+  /** Under `article`, so invalidating that key refreshes every level. */
+  articleText: (id: string, level: ReadingLevelKey | null) => ["article", id, "text", level ?? "default"] as const,
   words: (filter: "all" | "due" | "new", q: string) => ["words", filter, q] as const,
   flashcards: ["flashcards"] as const,
   highlights: ["highlights"] as const,
   /** Under `highlights`, so invalidating that key refreshes the reader too. */
-  articleHighlights: (articleId: string) => ["highlights", "article", articleId] as const,
+  articleHighlights: (articleId: string, level: ReadingLevelKey) => ["highlights", "article", articleId, level] as const,
   lists: ["lists"] as const,
   list: (id: string) => ["lists", id] as const,
   articleLists: (articleId: string) => ["article", articleId, "lists"] as const,
@@ -97,11 +99,14 @@ export function useBookmarks() {
   });
 }
 
-export function useArticle(id: string) {
+/** The article at a reading level; null asks for the caller's default (an assignment's level, else the original). */
+export function useArticle(id: string, level: ReadingLevelKey | null = null) {
   const api = useApi();
   return useQuery({
-    queryKey: queryKeys.article(id),
-    queryFn: () => api.call(endpoints.getArticle, { params: { id } }),
+    queryKey: queryKeys.articleText(id, level),
+    queryFn: () => api.call(endpoints.getArticle, { params: { id }, query: level ? { level } : {} }),
+    // Switching levels keeps the current text on screen until the new level arrives.
+    placeholderData: keepPreviousData,
   });
 }
 

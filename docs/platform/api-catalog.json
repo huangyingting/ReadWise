@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-13T23:06:29.631Z",
+  "generatedAt": "2026-12-15T00:12:08.919Z",
   "routeCount": 187,
   "methodCount": 237,
   "routes": [
@@ -2279,7 +2279,7 @@
           "capability": null,
           "hasBodySchema": false,
           "hasParamsSchema": true,
-          "hasQuerySchema": false,
+          "hasQuerySchema": true,
           "responseFormat": "json",
           "notes": [
             "contract: getArticle"
@@ -2289,18 +2289,22 @@
             "author",
             "bookmarked",
             "category",
+            "headline",
             "heroImage",
             "html",
             "id",
             "level",
             "progress",
             "publishedAt",
+            "readingLevel",
             "readingMinutes",
             "source",
             "sourceUrl",
             "title"
           ],
-          "queryParamNames": null,
+          "queryParamNames": [
+            "level"
+          ],
           "bodyFieldNames": null
         }
       ]

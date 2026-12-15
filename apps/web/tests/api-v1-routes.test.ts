@@ -9,6 +9,7 @@ import type { RouteHandler } from "./support/route";
 let authState: AuthState = "ok";
 let todayEnabled = true;
 let calls: Array<[string, ...unknown[]]> = [];
+let levelRequests: unknown[] = [];
 const record = (name: string, ...args: unknown[]) => calls.push([name, ...args]);
 
 const listing = (id: string) => ({
@@ -131,6 +132,21 @@ before(() => {
       requireReadableArticle: async (id: string) => {
         if (id !== "a1") throw new ApiError(404, "Article not found");
         return { article, context: {} };
+      },
+    },
+  });
+  mock.module("@/lib/article-levels/variants", {
+    namedExports: {
+      // a1 has an A2 version; the stub mirrors resolveReaderLevel's fallback to the original.
+      resolveReaderLevel: async (input: { requested: unknown }) => {
+        levelRequests.push(input.requested);
+        const options = [
+          { levelKey: "A2", label: "A2 · ~600L", recommended: true },
+          { levelKey: "original", label: "Original", recommended: false },
+        ];
+        return input.requested === "A2"
+          ? { level: "A2", locked: false, options, variant: { content: "<p>Easy hi</p>", title: "Easy title" } }
+          : { level: "original", locked: false, options, variant: null };
       },
     },
   });
@@ -374,7 +390,35 @@ test("GET /api/v1/articles/{id} returns sanitized HTML with progress and saved s
   assert.equal(res.body.bookmarked, true);
   assert.equal(res.body.sourceUrl, "https://bbc.test/a1");
   assert.equal("reason" in res.body, false);
+  assert.equal(res.body.headline, res.body.title);
+  assert.deepEqual(res.body.readingLevel, {
+    key: "original",
+    locked: false,
+    options: [
+      { key: "A2", label: "A2 · ~600L", recommended: true },
+      { key: "original", label: "Original", recommended: false },
+    ],
+  });
   assert.equal((await send(GET, "/api/v1/articles/nope", {}, { id: "nope" })).status, 404);
+});
+
+test("GET /api/v1/articles/{id}?level= returns that level's text and headline", async () => {
+  const { GET } = await import("@/app/api/v1/articles/[id]/route");
+  levelRequests = [];
+  const easy = await send(GET, "/api/v1/articles/a1?level=A2", {}, { id: "a1" });
+  assert.equal(easy.status, 200);
+  assert.equal(easy.body.html, "<p>Easy hi</p>");
+  assert.equal(easy.body.headline, "Easy title");
+  assert.equal(easy.body.readingLevel.key, "A2");
+
+  // A level the article does not have falls back to the original.
+  const missing = await send(GET, "/api/v1/articles/a1?level=C1", {}, { id: "a1" });
+  assert.equal(missing.status, 200);
+  assert.equal(missing.body.readingLevel.key, "original");
+  assert.equal(missing.body.html, "<p>Hi</p>");
+  assert.deepEqual(levelRequests, ["A2", "C1"]);
+
+  assert.equal((await send(GET, "/api/v1/articles/a1?level=Z9", {}, { id: "a1" })).status, 400);
 });
 
 test("PUT /api/v1/articles/{id}/progress records progress via the shared use case", async () => {

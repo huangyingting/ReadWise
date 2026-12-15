@@ -9,6 +9,7 @@ import { TokenRequest, TokenResponse } from "../schemas/auth.ts";
 import { Me } from "../schemas/me.ts";
 import {
   ArticleDetail,
+  ArticleQuery,
   ArticlePage,
   ArticlesQuery,
   ImportBody,
@@ -103,8 +104,9 @@ export const coreEndpoints = {
     method: "GET",
     path: "/api/v1/articles/{id}",
     auth: "user",
-    summary: "An article ready to read, with the caller's progress and saved state.",
+    summary: "An article ready to read at a reading level, with the caller's progress and saved state.",
     params: IdParams,
+    query: ArticleQuery,
     response: ArticleDetail,
   }),
   saveProgress: defineEndpoint({
