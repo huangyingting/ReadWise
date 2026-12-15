@@ -17,6 +17,7 @@ let failWrite = false;
 let deleteManyArgs: unknown[] = [];
 let deleteManyCount = 0;
 let recentEvent: { id: string } | null = null;
+let failLookup = false;
 let findFirstArgs: Array<{ where: Record<string, unknown> }> = [];
 
 before(() => {
@@ -30,6 +31,7 @@ before(() => {
             return { id: "evt-1", ...args.data };
           },
           findFirst: async (args: { where: Record<string, unknown> }) => {
+            if (failLookup) throw new Error("lookup failed");
             findFirstArgs.push(args);
             return recentEvent;
           },
@@ -50,6 +52,7 @@ beforeEach(() => {
   deleteManyCount = 0;
   recentEvent = null;
   findFirstArgs = [];
+  failLookup = false;
 });
 
 after(() => {
@@ -216,6 +219,23 @@ test("recordEvent tags the calling client from the request context (#1346)", asy
   );
 });
 
+test("events from page renders (Next server, no request context) belong to the web app", async () => {
+  const { recordEvent } = await import("@/lib/analytics/events");
+  const { runWithRequestContext } = await import("@/lib/observability/logger");
+  process.env.NEXT_RUNTIME = "nodejs";
+  try {
+    await recordEvent({ type: "article_view", userId: "u1" });
+    await runWithRequestContext({ requestId: "job:j1", jobId: "j1" }, () => recordEvent({ type: "article_view" }));
+  } finally {
+    delete process.env.NEXT_RUNTIME;
+  }
+  assert.deepEqual(
+    created.map((row) => row.client),
+    ["web", null],
+    "a job has a context without a client, so it is not counted as web",
+  );
+});
+
 test("recordEventOncePerArticle records a use once per learner, article, and half hour", async () => {
   const { recordEventOncePerArticle, ONCE_PER_ARTICLE_MS } = await import("@/lib/analytics/events");
   const now = new Date("2026-12-15T12:00:00.000Z");
@@ -234,4 +254,19 @@ test("recordEventOncePerArticle records a use once per learner, article, and hal
 
   await recordEventOncePerArticle({ type: "quiz_start", articleId: "a1" }, undefined, now);
   assert.equal(created.length, 2, "without a learner there is nothing to de-duplicate against");
+});
+
+test("recordEventOncePerArticle still records when the repeat lookup fails, and respects the kill switch", async () => {
+  const { recordEventOncePerArticle } = await import("@/lib/analytics/events");
+  failLookup = true;
+  await recordEventOncePerArticle({ type: "tutor_use", userId: "u1", articleId: "a1" });
+  assert.equal(created.length, 1, "a failed lookup records the event rather than losing it");
+
+  process.env.ANALYTICS_ENABLED = "0";
+  try {
+    await recordEventOncePerArticle({ type: "tutor_use", userId: "u1", articleId: "a2" });
+  } finally {
+    process.env.ANALYTICS_ENABLED = "1";
+  }
+  assert.equal(created.length, 1, "nothing is recorded while analytics is off");
 });

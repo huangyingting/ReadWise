@@ -6,7 +6,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { QueryClient, QueryClientProvider, focusManager } from "@tanstack/react-query";
 import { ApiError } from "@readwise/contracts";
 import { AuthProvider, useAuth } from "@/auth/AuthProvider";
-import { installGlobalErrorHandler } from "@/lib/error-reporting";
+import { installGlobalErrorHandler, installRejectionTracker } from "@/lib/error-reporting";
 import { LoadingState } from "@/ui/primitives";
 import { useTheme } from "@/ui/theme";
 
@@ -20,6 +20,7 @@ const withHeader = { headerShown: true, headerBackTitle: "Back" } as const;
 
 // Uncaught JavaScript errors are reported before the default handler runs (#1345).
 installGlobalErrorHandler();
+installRejectionTracker();
 
 /**
  * Last resort for failures in the layouts themselves; each screen exports its

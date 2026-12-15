@@ -68,8 +68,16 @@ function resolveUserId(inputUserId: string | null | undefined): string | null {
   );
 }
 
+/**
+ * The calling client: explicit, else the request context's (API routes set it;
+ * jobs have none). Without any request context inside the Next server, the
+ * event comes from a page render or server action, which only the web app
+ * makes. The worker and CLI scripts run outside Next and record no client.
+ */
 function resolveClient(inputClient: string | null | undefined): string | null {
-  const client = inputClient ?? getRequestContext()?.client ?? null;
+  const context = getRequestContext();
+  const inNextServer = process.env.NEXT_RUNTIME === "nodejs";
+  const client = inputClient ?? context?.client ?? (!context && inNextServer ? "web" : null);
   return client && CLIENTS.has(client) ? client : null;
 }
 

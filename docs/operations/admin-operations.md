@@ -581,7 +581,7 @@ caches and enqueues an `AI_REBUILD` job. The audit log records the action.
 
 Member support actions (`support.assist` capability) include:
 
-- `admin.member.revoke_sessions` — revokes all active sessions.
+- `admin.member.revoke_sessions` — revokes all active web sessions and app device tokens.
 - `admin.member.export` — exports member data.
 - `admin.member.repair` — resets user-owned state (e.g. broken reading
   progress or assignment state).
@@ -953,7 +953,7 @@ Operationally:
 
 Support operators with `support.assist` capability can:
 
-- **Revoke sessions**: immediately signs out all devices.
+- **Revoke sessions**: immediately signs out all browsers and the phone app (web sessions and app device tokens).
 - **Export data**: generates a GDPR-compliant data export.
 - **Repair**: resets broken user-owned state (reading progress, assignment
   state).

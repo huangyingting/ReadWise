@@ -12,7 +12,7 @@
 import { CLIENT_HEADER, endpoints } from "@readwise/contracts";
 import { API_BASE_URL, clientTag } from "@/config";
 
-export type ErrorSource = "app.render" | "app.uncaught" | "app.fatal";
+export type ErrorSource = "app.render" | "app.uncaught" | "app.fatal" | "app.rejection";
 
 const MAX_REPORTS = 20;
 const STACK_MAX_LENGTH = 8000;
@@ -92,6 +92,27 @@ export function installGlobalErrorHandler(
     const wait = new Promise((resolve) => setTimeout(resolve, FATAL_REPORT_WAIT_MS));
     void Promise.race([report, wait]).finally(() => previous(error, isFatal));
   });
+}
+
+type RejectionTracker = {
+  enablePromiseRejectionTracker?: (options: { allRejections: boolean; onUnhandled: (id: number, error: unknown) => void }) => void;
+};
+
+/**
+ * Reports unhandled promise rejections, which React Native's global handler
+ * never sees. Release builds only: in development React Native installs its
+ * own tracker for the yellow-box warnings, and this would replace it.
+ */
+export function installRejectionTracker(
+  hermes: RejectionTracker | undefined = (globalThis as { HermesInternal?: RejectionTracker }).HermesInternal,
+  isDev: boolean = typeof __DEV__ !== "undefined" && __DEV__,
+): boolean {
+  if (isDev || !hermes?.enablePromiseRejectionTracker) return false;
+  hermes.enablePromiseRejectionTracker({
+    allRejections: true,
+    onUnhandled: (_id, error) => void reportAppError(error, "app.rejection"),
+  });
+  return true;
 }
 
 /** Lets a test install the handler again. */

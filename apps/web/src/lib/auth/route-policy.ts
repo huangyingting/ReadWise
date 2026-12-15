@@ -40,6 +40,18 @@ export const SESSION_COOKIES = [
   "__Secure-next-auth.session-token",
 ] as const;
 
+/** The NextAuth session token a request carries, or null (no cookie). */
+export function sessionTokenFromRequest(req: Request): string | null {
+  const cookies = (req.headers.get("cookie") ?? "").split(";");
+  for (const name of SESSION_COOKIES) {
+    for (const cookie of cookies) {
+      const [key, ...value] = cookie.trim().split("=");
+      if (key === name && value.length > 0) return decodeURIComponent(value.join("="));
+    }
+  }
+  return null;
+}
+
 const ROOT_MATCHER = "/";
 
 function subtreeMatcher(prefix: ProtectedPrefix): `${ProtectedPrefix}/:path*` {

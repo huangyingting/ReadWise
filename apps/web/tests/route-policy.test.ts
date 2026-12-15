@@ -231,3 +231,12 @@ test("server external packages include platform SDKs and the Node-only classifie
     "Natural must be externalized so unused optional native classifiers are not bundled",
   );
 });
+
+test("sessionTokenFromRequest reads either NextAuth session cookie", async () => {
+  const { sessionTokenFromRequest } = await import("@/lib/auth/route-policy");
+  const withCookie = (cookie?: string) => new Request("http://test/", cookie ? { headers: { cookie } } : {});
+  assert.equal(sessionTokenFromRequest(withCookie("theme=dark; next-auth.session-token=abc-123; x=1")), "abc-123");
+  assert.equal(sessionTokenFromRequest(withCookie("__Secure-next-auth.session-token=sec%3D1")), "sec=1");
+  assert.equal(sessionTokenFromRequest(withCookie("next-auth.csrf-token=zzz")), null);
+  assert.equal(sessionTokenFromRequest(withCookie()), null);
+});

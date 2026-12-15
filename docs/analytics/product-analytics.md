@@ -190,6 +190,8 @@ but not yet emitted.
 
 Every event records the calling `client` from the request context (#1346):
 the web app is `web`; the app names its platform in `x-readwise-client`.
+Events recorded while the Next server renders a page or runs a server action
+(no request context) are `web`; events from the worker have no client.
 
 ### Today Session funnel (#802)
 

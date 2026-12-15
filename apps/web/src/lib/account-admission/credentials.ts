@@ -131,10 +131,18 @@ export async function resetPassword(input: {
   return outcome;
 }
 
+/**
+ * Adds or changes the account password. Changing an existing password signs
+ * the account out everywhere else (other browsers and app devices), keeping
+ * only the session or device token the change came from, since a password is
+ * usually changed because another device should lose access.
+ */
 export async function setPasswordForUser(input: {
   userId: string;
   currentPassword?: string;
   password: string;
+  /** The caller's own session, which stays signed in. */
+  keep?: { sessionToken?: string | null; deviceToken?: string | null };
 }) {
   const user = await prisma.user.findUnique({
     where: { id: input.userId },
@@ -195,8 +203,23 @@ export async function setPasswordForUser(input: {
       where: { id: user.id },
       data: { emailVerified: user.emailVerified ?? now },
     }),
+    ...(user.passwordCredential ? signOutOtherSessions(user.id, input.keep) : []),
   ]);
   return { userId: user.id, created: !user.passwordCredential };
+}
+
+function signOutOtherSessions(
+  userId: string,
+  keep: { sessionToken?: string | null; deviceToken?: string | null } = {},
+) {
+  return [
+    prisma.session.deleteMany({
+      where: { userId, ...(keep.sessionToken ? { sessionToken: { not: keep.sessionToken } } : {}) },
+    }),
+    prisma.deviceSession.deleteMany({
+      where: { userId, ...(keep.deviceToken ? { tokenHash: { not: hashOpaqueToken(keep.deviceToken) } } : {}) },
+    }),
+  ];
 }
 
 export async function listAuthenticationMethods(userId: string) {

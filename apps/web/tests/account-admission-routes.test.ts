@@ -220,8 +220,17 @@ test("authentication methods are listed and a password can be added", async () =
   assert.deepEqual(await (await GET(ctx())).json(), { hasPassword: true, providers: ["admin-1"] });
 
   const body = { currentPassword: "old secure password", password: "a new secure password" };
-  assert.deepEqual(await (await PUT(ctx({ body }))).json(), { ok: true, created: true });
-  assert.deepEqual(calls.at(-1), ["setPasswordForUser", { userId: "admin-1", ...body }]);
+  const fromBrowser = new Request("http://test/api/v1/account/password", { headers: { cookie: "next-auth.session-token=this-browser" } });
+  assert.deepEqual(await (await PUT(ctx({ body, req: fromBrowser }))).json(), { ok: true, created: true });
+  // The browser the change came from stays signed in; every other session is signed out.
+  assert.deepEqual(calls.at(-1), [
+    "setPasswordForUser",
+    { userId: "admin-1", ...body, keep: { sessionToken: "this-browser", deviceToken: null } },
+  ]);
+
+  const fromApp = new Request("http://test/api/v1/account/password", { headers: { authorization: "Bearer rwd_this_phone" } });
+  await PUT(ctx({ body, req: fromApp }));
+  assert.deepEqual((calls.at(-1)![1] as { keep: unknown }).keep, { sessionToken: null, deviceToken: "rwd_this_phone" });
 });
 
 test("admins list and create invitations in invitation-only mode with an audited link", async () => {

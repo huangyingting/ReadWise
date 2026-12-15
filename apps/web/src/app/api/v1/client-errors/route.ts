@@ -29,13 +29,14 @@ type ScrubbedClientErrorReport = {
 const CLIENT_SOURCE_FALLBACK = "window";
 
 /**
- * The app reports render, uncaught, and fatal errors (#1345) as their own
- * groups; everything else is a generic client error.
+ * The app reports render, uncaught, fatal, and unhandled-rejection errors
+ * (#1345) as their own groups; everything else is a generic client error.
  */
 const MACHINE_REASON_BY_SOURCE: Record<string, string> = {
   "app.render": "app_render_error",
   "app.uncaught": "app_uncaught_error",
   "app.fatal": "app_fatal_error",
+  "app.rejection": "app_unhandled_rejection",
 };
 
 /**

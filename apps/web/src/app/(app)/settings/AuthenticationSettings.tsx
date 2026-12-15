@@ -72,7 +72,7 @@ export default function AuthenticationSettings({
       setMessage(
         result.created
           ? "Password sign-in is now enabled."
-          : "Your password was changed.",
+          : "Your password was changed. Other browsers and devices were signed out.",
       );
       formElement.reset();
     } catch (requestError) {

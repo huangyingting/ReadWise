@@ -1,7 +1,7 @@
 ---
 type: "reference"
 status: "current"
-last_updated: "2026-12-14"
+last_updated: "2026-12-15"
 description: "Documents invitation-only and public account admission, password registration and recovery, encrypted GitHub Actions email queueing, explicit social-account linking, admin invitation operations, bootstrap, rate limits, and retention."
 ---
 
@@ -150,7 +150,7 @@ arguments or output.
 | `POST /api/v1/auth/invitation` | Public | Inspect a token through a masked, secret-free invitation view. |
 | `POST /api/account-mail/tick` | Worker bearer secret (outside `/api/v1`) | Check configuration, atomically claim up to ten encrypted-outbox messages, or acknowledge a claimed message. |
 | `GET /api/v1/account/auth-methods` | Session | List password presence and linked provider names. |
-| `PUT /api/v1/account/password` | Session | Add or change the current User's Password Credential. |
+| `PUT /api/v1/account/password` | Session | Add or change the current User's Password Credential. Changing an existing password deletes every other web session and app device token, keeping the caller's. |
 | `GET`, `POST /api/v1/admin/invitations` | `members.manage` | List or create Account Invitations. |
 | `POST /api/v1/admin/invitations/{id}/rotate` | `members.manage` | Invalidate the old token and issue a new one. |
 | `DELETE /api/v1/admin/invitations/{id}` | `members.manage` | Revoke a pending invitation. |

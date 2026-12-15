@@ -1,7 +1,7 @@
 ---
 type: "guide"
 status: "current"
-last_updated: "2026-12-14"
+last_updated: "2026-12-15"
 description: "Change your level, topics, and goals; retake the placement; choose theme and narration; join a class; manage your password and linked accounts, review reminders, and export or delete your data."
 ---
 
@@ -47,7 +47,9 @@ Enter the code your teacher shared to join their class; see
 
 **Account** shows your name, email, and role. **Sign-in methods** lets you set
 or change your password and, when your site offers Google or Microsoft sign-in,
-connect those accounts so you can sign in with them too.
+connect those accounts so you can sign in with them too. Changing your password
+signs you out of every other browser and of the phone app, so a device you no
+longer trust loses access; the browser you changed it in stays signed in.
 
 ## Notifications
 

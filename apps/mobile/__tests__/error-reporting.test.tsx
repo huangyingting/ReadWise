@@ -3,6 +3,7 @@ import { ApiError, CLIENT_HEADER } from "@readwise/contracts";
 import {
   FATAL_REPORT_WAIT_MS,
   installGlobalErrorHandler,
+  installRejectionTracker,
   reportAppError,
   resetErrorReporting,
   resetGlobalErrorHandler,
@@ -110,4 +111,18 @@ test("a server error keeps its own request's reference", async () => {
   expect(screen.getByText("Reference: 5e5e5e5e")).toBeOnTheScreen();
   await waitFor(() => expect(sent).toHaveLength(1));
   expect(screen.getByText("Reference: 5e5e5e5e")).toBeOnTheScreen();
+});
+
+test("unhandled promise rejections are reported in release builds only", async () => {
+  let onUnhandled: ((id: number, error: unknown) => void) | undefined;
+  const hermes = { enablePromiseRejectionTracker: jest.fn((options: { onUnhandled: (id: number, error: unknown) => void }) => (onUnhandled = options.onUnhandled)) };
+  expect(installRejectionTracker(hermes, true)).toBe(false);
+  expect(hermes.enablePromiseRejectionTracker).not.toHaveBeenCalled();
+  expect(installRejectionTracker(undefined, false)).toBe(false);
+
+  expect(installRejectionTracker(hermes, false)).toBe(true);
+  onUnhandled!(1, boom("rejected"));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(sent[0]!.body.source).toBe("app.rejection");
+  expect(sent[0]!.body.message).toBe("TypeError");
 });

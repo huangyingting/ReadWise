@@ -69,13 +69,14 @@ cookies, authorization headers, or profile data to the client report body.
 
 ## Mobile app
 
-The app reports three kinds of error (#1345), each its own error group:
+The app reports four kinds of error (#1345), each its own error group:
 
 | `source` | When | Machine reason | Severity |
 | --- | --- | --- | --- |
 | `app.render` | A screen throws while rendering; the root error boundary shows the recovery screen. | `app_render_error` | error |
 | `app.uncaught` | A non-fatal uncaught JavaScript error reaches the global handler. | `app_uncaught_error` | error |
 | `app.fatal` | A fatal uncaught error; the report gets up to 1.5 seconds before the default handler ends the app. | `app_fatal_error` | fatal |
+| `app.rejection` | A promise rejection nobody handled (release builds; React Native's global handler never sees these). | `app_unhandled_rejection` | error |
 
 The app sends the error's class name as `message` (kept as the group name
 when it is a standard JavaScript error class such as `TypeError`; anything

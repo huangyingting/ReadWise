@@ -33,14 +33,16 @@ import type { DomainResult } from "@/lib/utils/result";
 
 type AuditFactory<T> = (result: T) => AuditRequestInput;
 
-type RevokeClient = Pick<typeof prisma, "user" | "session">;
+type RevokeClient = Pick<typeof prisma, "user" | "session" | "deviceSession">;
 
 const MEMBER_EXISTS_SELECT = { id: true } as const;
 
 /**
- * Revokes (deletes) every `Session` row for the member, signing them out of all
- * devices. With the database session strategy this is real server-side
- * revocation, not just a cookie clear. Audited via the supplied factory.
+ * Signs the member out everywhere: deletes every web `Session` row and every
+ * app `DeviceSession` (bearer token), so neither a browser nor the phone app
+ * stays signed in. With database sessions this is real server-side revocation,
+ * not just a cookie clear. `revoked` counts both. Audited via the supplied
+ * factory.
  */
 export async function revokeMemberSessions(
   userId: string,
@@ -53,11 +55,15 @@ export async function revokeMemberSessions(
   });
   if (!user) return { ok: false, error: "Not found", status: 404 };
 
-  const result = await client.session.deleteMany({ where: { userId } });
+  const [web, devices] = await Promise.all([
+    client.session.deleteMany({ where: { userId } }),
+    client.deviceSession.deleteMany({ where: { userId } }),
+  ]);
+  const revoked = web.count + devices.count;
   if (audit) {
-    await recordAuditFromRequest(audit({ revoked: result.count }));
+    await recordAuditFromRequest(audit({ revoked }));
   }
-  return { ok: true, revoked: result.count };
+  return { ok: true, revoked };
 }
 
 /**

@@ -21,6 +21,7 @@ import {
 } from "@/lib/account-admission/invitations";
 import { listAuthenticationMethods } from "@/lib/account-admission/credentials";
 import { verifyPassword } from "@/lib/account-admission/passwords";
+import { hashOpaqueToken } from "@/lib/account-admission/tokens";
 import {
   acknowledgeAccountMail,
   claimAccountMail,
@@ -344,6 +345,35 @@ test("authenticated social-only users can add a Password Credential once", { ski
     }),
     /current password/i,
   );
+});
+
+test("changing a password signs out every other browser and device, keeping the caller's", { skip: !enabled }, async () => {
+  const userId = id("pw_change");
+  const email = `${userId}@example.invalid`;
+  await prisma.user.create({ data: { id: userId, email, role: "Reader" } });
+  await setPasswordForUser({ userId, password: PASSWORD });
+  const expires = new Date(Date.now() + 86_400_000);
+  const web = ["web-here", "web-elsewhere"].map((name) => `${userId}-${name}`);
+  for (const sessionToken of web) await prisma.session.create({ data: { userId, sessionToken, expires } });
+  const devices = ["rwd_phone_here", "rwd_tablet_elsewhere"].map((token) => `${token}_${userId}`);
+  for (const token of devices) {
+    await prisma.deviceSession.create({
+      data: { userId, tokenHash: hashOpaqueToken(token), name: "Phone", platform: "android", expiresAt: expires },
+    });
+  }
+
+  // From a browser: that browser stays signed in, everything else is signed out.
+  await setPasswordForUser({ userId, currentPassword: PASSWORD, password: "a second secure password", keep: { sessionToken: web[0] } });
+  assert.deepEqual((await prisma.session.findMany({ where: { userId }, select: { sessionToken: true } })).map((row) => row.sessionToken), [web[0]]);
+  assert.equal(await prisma.deviceSession.count({ where: { userId } }), 0);
+
+  // From the app: that device stays signed in, the browser is signed out.
+  await prisma.deviceSession.create({
+    data: { userId, tokenHash: hashOpaqueToken(devices[0]!), name: "Phone", platform: "android", expiresAt: expires },
+  });
+  await setPasswordForUser({ userId, currentPassword: "a second secure password", password: "a third secure password", keep: { deviceToken: devices[0] } });
+  assert.equal(await prisma.session.count({ where: { userId } }), 0);
+  assert.equal(await prisma.deviceSession.count({ where: { userId } }), 1);
 });
 
 test("Account Invitation creation validates input and refuses duplicate grants", { skip: !enabled }, async () => {

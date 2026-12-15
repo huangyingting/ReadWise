@@ -146,15 +146,21 @@ test("getMemberDetail returns null for a missing user", async () => {
   assert.equal(detail, null);
 });
 
-test("revokeMemberSessions deletes sessions and audits", async () => {
+test("revokeMemberSessions signs the member out of browsers and the app, and audits", async () => {
   const { revokeMemberSessions } = await loadSupportCommands();
-  let deletedFor: string | null = null;
+  const deletedFor: string[] = [];
   const client = {
     user: { findUnique: async () => ({ id: "u1" }) },
     session: {
       deleteMany: async (args: { where: { userId: string } }) => {
-        deletedFor = args.where.userId;
+        deletedFor.push(`session:${args.where.userId}`);
         return { count: 4 };
+      },
+    },
+    deviceSession: {
+      deleteMany: async (args: { where: { userId: string } }) => {
+        deletedFor.push(`device:${args.where.userId}`);
+        return { count: 2 };
       },
     },
   };
@@ -163,8 +169,8 @@ test("revokeMemberSessions deletes sessions and audits", async () => {
     ({ revoked }) => ({ action: "admin.member.revoke_sessions", revoked } as never),
     client as never,
   );
-  assert.deepEqual(result, { ok: true, revoked: 4 });
-  assert.equal(deletedFor, "u1");
+  assert.deepEqual(result, { ok: true, revoked: 6 });
+  assert.deepEqual(deletedFor.sort(), ["device:u1", "session:u1"], "app device tokens are revoked too");
   assert.equal(auditCalls.at(-1)?.action, "admin.member.revoke_sessions");
 });
 
@@ -173,6 +179,7 @@ test("revokeMemberSessions returns 404 for a missing user", async () => {
   const client = {
     user: { findUnique: async () => null },
     session: { deleteMany: async () => ({ count: 0 }) },
+    deviceSession: { deleteMany: async () => ({ count: 0 }) },
   };
   const result = await revokeMemberSessions("nope", undefined, client as never);
   assert.deepEqual(result, { ok: false, error: "Not found", status: 404 });

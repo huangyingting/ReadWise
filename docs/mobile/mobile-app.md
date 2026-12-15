@@ -84,8 +84,9 @@ wrong, offers **Try again** (which renders that screen again), and shows a
 reference the learner can pass on, while the header, back button, tabs, and
 cached data stay as they were. The root layout exports the same boundary as
 the last resort for failures in the layouts themselves. `installGlobalErrorHandler` (`apps/mobile/src/lib/error-reporting.ts`)
-reports uncaught errors before handing them to React Native's handler. Both
-report to `POST /api/v1/client-errors` with the client tag and without the
+reports uncaught errors before handing them to React Native's handler, and
+`installRejectionTracker` reports unhandled promise rejections in release builds.
+All of them report to `POST /api/v1/client-errors` with the client tag and without the
 error message; see
 [client-error reporting](../observability/client-error-reporting.md#mobile-app).
 

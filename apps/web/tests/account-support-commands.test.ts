@@ -142,13 +142,14 @@ test("revokeMemberSessions deletes sessions via an injected client and audits", 
         return { count: 3 };
       },
     },
+    deviceSession: { deleteMany: async () => ({ count: 1 }) },
   };
   const result = await revokeMemberSessions(
     "u1",
     ({ revoked }) => ({ action: "admin.member.revoke_sessions", revoked } as never),
     client as never,
   );
-  assert.deepEqual(result, { ok: true, revoked: 3 });
+  assert.deepEqual(result, { ok: true, revoked: 4 }, "web sessions and app device tokens");
   assert.equal(deletedFor, "u1");
   assert.equal(auditCalls.at(-1)?.action, "admin.member.revoke_sessions");
 });
@@ -158,6 +159,7 @@ test("revokeMemberSessions returns 404 when the member is unknown", async () => 
   const client = {
     user: { findUnique: async () => null },
     session: { deleteMany: async () => ({ count: 0 }) },
+    deviceSession: { deleteMany: async () => ({ count: 0 }) },
   };
   const result = await revokeMemberSessions("nope", undefined, client as never);
   assert.deepEqual(result, { ok: false, error: "Not found", status: 404 });
@@ -169,6 +171,7 @@ test("revokeMemberSessions skips the audit when no factory is provided", async (
   const client = {
     user: { findUnique: async () => ({ id: "u1" }) },
     session: { deleteMany: async () => ({ count: 2 }) },
+    deviceSession: { deleteMany: async () => ({ count: 0 }) },
   };
   const result = await revokeMemberSessions("u1", undefined, client as never);
   assert.deepEqual(result, { ok: true, revoked: 2 });

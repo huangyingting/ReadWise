@@ -51,6 +51,7 @@ behind an edge-safe export.
 | File | Purpose |
 | --- | --- |
 | `apps/web/src/instrumentation.ts` | Guard Node.js-only observability instrumentation. |
+| `apps/web/src/lib/analytics/events/writer.ts` | Attribute events recorded during page renders (no request context inside the Next server) to the web app. |
 
 ### 3. `NEXT_PUBLIC_*` — public client-side display and metadata
 
