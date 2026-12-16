@@ -6,7 +6,7 @@
     "@expo/vector-icons": "^15.0.2",
     "@readwise/contracts": "*",
     "@tanstack/react-query": "^5.108.7",
-    "expo": "~59.0.0",
+    "expo": "~59.0.2",
     "expo-application": "~59.0.0",
     "expo-asset": "~59.0.0",
     "expo-audio": "~59.0.1",
