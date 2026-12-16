@@ -2,9 +2,10 @@
  * React Query hooks over the `/api/v1` contract. Query keys are centralised
  * here so mutations can invalidate exactly what they change.
  */
-import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData, type QueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData, type QueryClient, type QueryKey } from "@tanstack/react-query";
 import {
   endpoints,
+  type ArticleProgress,
   type ArticleSummary,
   type EndpointOutput,
   type FlashcardGrade,
@@ -183,10 +184,34 @@ export function useFlashcards() {
   return useQuery({ queryKey: queryKeys.flashcards, queryFn: () => api.call(endpoints.getFlashcards, {}) });
 }
 
-/** What shows an article's progress: its cards everywhere, and today's article. */
-const PROGRESS_SHOWN_IN = [queryKeys.inProgress, ["feed"], queryKeys.bookmarks, queryKeys.lists, queryKeys.series, queryKeys.today];
-/** What finishing an article also changes: the streak and today's count, and assignments. */
-const COMPLETION_SHOWN_IN = [queryKeys.stats, queryKeys.assignments];
+/** Lists whose cards show an article's progress, patched in place after a save. */
+const CARD_LISTS: readonly QueryKey[] = [["feed"], ["articles"], queryKeys.bookmarks, queryKeys.lists, queryKeys.inProgress, queryKeys.today];
+/** What finishing an article changes beyond its cards: the streak, assignments, series, and the in-progress list it leaves. */
+const COMPLETION_SHOWN_IN = [queryKeys.today, queryKeys.inProgress, queryKeys.stats, queryKeys.assignments, queryKeys.series];
+
+/** `value` with the progress of every card for `articleId` replaced (unchanged parts keep their identity). */
+function withCardProgress(value: unknown, articleId: string, progress: ArticleProgress): unknown {
+  if (Array.isArray(value)) {
+    const next = value.map((item) => withCardProgress(item, articleId, progress));
+    return next.some((item, index) => item !== value[index]) ? next : value;
+  }
+  if (value === null || typeof value !== "object") return value;
+  const object = value as Record<string, unknown>;
+  if (object.id === articleId && "progress" in object && "title" in object) return { ...object, progress };
+  let changed = false;
+  const next: Record<string, unknown> = {};
+  for (const [key, child] of Object.entries(object)) {
+    next[key] = withCardProgress(child, articleId, progress);
+    if (next[key] !== child) changed = true;
+  }
+  return changed ? next : value;
+}
+
+/** Whether the cached in-progress list already shows the article (a first save adds it). */
+function inProgressHolds(queryClient: QueryClient, articleId: string): boolean {
+  return withCardProgress(queryClient.getQueryData(queryKeys.inProgress), articleId, { percent: 0, completed: false }) !==
+    queryClient.getQueryData(queryKeys.inProgress);
+}
 
 export function useSaveProgress(articleId: string) {
   const api = useApi();
@@ -198,13 +223,27 @@ export function useSaveProgress(articleId: string) {
         body: { percent, timezone: deviceTimezone(), localDate: localDate() },
       }),
     onSuccess: (progress) => {
+      const newlyInProgress = !progress.completed && !inProgressHolds(queryClient, articleId);
+      // The cards everywhere show the new position at once, without refetching those lists
+      // (a paged feed would be downloaded again page by page).
+      // A patch is not a fetch: each list keeps its fetch time, so what it cannot show still refreshes.
+      for (const queryKey of CARD_LISTS) {
+        for (const query of queryClient.getQueryCache().findAll({ queryKey })) {
+          queryClient.setQueryData(query.queryKey, (data: unknown) => withCardProgress(data, articleId, progress), {
+            updatedAt: query.state.dataUpdatedAt,
+          });
+        }
+      }
       // Keep the cached text's position current, so reopening the article starts where the learner left off.
       queryClient.setQueriesData<ArticleText>({ queryKey: [...queryKeys.article(articleId), "text"] }, (article) =>
         article ? { ...article, progress } : article,
       );
-      // Today, the library, and the streak refresh when they are next shown
-      // (see ./refresh.ts), not on every save while the learner keeps reading.
-      markLearningChanged(progress.completed ? [...PROGRESS_SHOWN_IN, ...COMPLETION_SHOWN_IN] : PROGRESS_SHOWN_IN);
+      // What the cards cannot show refreshes when its tab is next shown (see
+      // ./refresh.ts): Today's plan, a newly started or finished article's place
+      // in the in-progress list, and on finishing the streak, assignments, and series.
+      markLearningChanged(
+        progress.completed ? COMPLETION_SHOWN_IN : newlyInProgress ? [queryKeys.today, queryKeys.inProgress] : [queryKeys.today],
+      );
       // Except the first article finished today: it cancels today's reading reminder now.
       if (progress.completed && queryClient.getQueryData<Stats>(queryKeys.stats)?.todayProgress === 0) {
         void queryClient.invalidateQueries({ queryKey: queryKeys.stats });

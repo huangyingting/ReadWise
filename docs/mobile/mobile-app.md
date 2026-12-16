@@ -92,14 +92,15 @@ draw each frame once:
   or highlights) and searches once typing pauses. Feed pages after the first
   are the largest the contract allows (24), so scrolling fetches less often.
 - Mutations update the cache in place where they can (a bookmark, an
-  article's progress, its list membership and the "saved" flag that follows
+  article's progress on its card in every cached list, its list membership and the "saved" flag that follows
   from it, highlights created, recoloured, annotated, or deleted, and a
   removed word, and a submitted quiz attempt) and
   otherwise invalidate what they change.
 - Reading saves progress as the learner moves on and a review grades card after
   card, so those only record which queries learning changed
-  (`apps/mobile/src/api/refresh.ts`): progress the article cards and today's
-  article, finishing also the stats and assignments, a grade Today's plan and
+  (`apps/mobile/src/api/refresh.ts`): progress Today's plan (and the
+  in-progress list when an article starts), finishing also the in-progress
+  list, stats, assignments, and series, a grade Today's plan and
   the stats, a quiz Today's plan and assignments, a difficulty vote Today's
   plan. Each tab, when it is shown again, refetches what was fetched
   before such a change plus whatever is stale; data
@@ -280,6 +281,7 @@ default.
 | `list-toggle.test.tsx` | Adding or removing an article from a list updates its membership and saved flag in place, without refetching the article or its tools. |
 | `tutor-screen.test.tsx` | When the AI tutor is unavailable, its explanation is shown instead of nothing. |
 | `word-cache.test.tsx` | Saving or removing a word marks every article's key words stale without touching the article text. |
+| `progress-cache.test.tsx` | A progress save updates the article's card in every cached list without refetching them, and refreshes the in-progress list only when an article starts or finishes. |
 | `quiz-cache.test.tsx` | A submitted quiz attempt goes to the front of the cached history, and Today and assignments refresh when Today is next shown. |
 | `refresh-on-return.test.ts` | Returning to a tab costs no network unless learning changed or data is stale, refetches only on-screen data, and refreshes once per change; pull to refresh on a paged list fetches only the first page. |
 | `study-session.test.ts` | Review state transitions and the saved-definition format. |
