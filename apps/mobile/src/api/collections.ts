@@ -26,7 +26,15 @@ export function useCreateList() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (name: string) => api.call(endpoints.createReadingList, { body: { name } }),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: queryKeys.lists }),
+    onSuccess: ({ list }) => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.lists });
+      // A new list holds no article yet: add it to every cached membership, so a
+      // lists sheet shows it (and can check it) without refetching.
+      queryClient.setQueriesData<ArticleListMembership>(
+        { predicate: ({ queryKey }) => queryKey[0] === "article" && queryKey[2] === "lists" },
+        (membership) => (membership ? { lists: [...membership.lists, { ...list, hasArticle: false }] } : membership),
+      );
+    },
   });
 }
 
@@ -64,17 +72,28 @@ export function useToggleListItem(articleId: string) {
       // "saved" flag (in any list) from it, rather than invalidating everything
       // cached for the article: that re-downloaded the open article's text and
       // marked its generated key words and quiz for regeneration.
-      const membership = queryClient.setQueryData<ArticleListMembership>(queryKeys.articleLists(articleId), (current) =>
-        current ? { lists: current.lists.map((list) => (list.id === listId ? { ...list, hasArticle: member } : list)) } : current,
-      );
+      const cached = queryClient.getQueryData<ArticleListMembership>(queryKeys.articleLists(articleId));
+      const membership = cached?.lists.some((list) => list.id === listId)
+        ? queryClient.setQueryData<ArticleListMembership>(queryKeys.articleLists(articleId), {
+            lists: cached.lists.map((list) => (list.id === listId ? { ...list, hasArticle: member } : list)),
+          })
+        : undefined;
       if (membership) {
         const bookmarked = membership.lists.some((list) => list.hasArticle);
         queryClient.setQueriesData<ArticleText>({ queryKey: [...queryKeys.article(articleId), "text"] }, (article) =>
           article ? { ...article, bookmarked } : article,
         );
       } else {
+        // A list the cache does not know: refetch the membership. Adding the
+        // article to any list saves it; removing needs the server's answer.
         void queryClient.invalidateQueries({ queryKey: queryKeys.articleLists(articleId) });
-        void queryClient.invalidateQueries({ queryKey: [...queryKeys.article(articleId), "text"] });
+        if (member) {
+          queryClient.setQueriesData<ArticleText>({ queryKey: [...queryKeys.article(articleId), "text"] }, (article) =>
+            article ? { ...article, bookmarked: true } : article,
+          );
+        } else {
+          void queryClient.invalidateQueries({ queryKey: [...queryKeys.article(articleId), "text"] });
+        }
       }
       void queryClient.invalidateQueries({ queryKey: queryKeys.lists });
       void queryClient.invalidateQueries({ queryKey: queryKeys.list(listId) });
