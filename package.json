@@ -34,6 +34,8 @@
     "browserslist": "^4.28.9",
     "deepmerge-ts": "^8.0.2",
     "effect": "^3.22.6",
+    "expo-asset": "59.0.0",
+    "expo-font": "59.0.0",
     "expo-modules-core": "59.0.1",
     "fast-uri": "^3.1.6",
     "fast-xml-parser": "^5.10.1",
