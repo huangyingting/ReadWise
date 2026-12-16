@@ -1,5 +1,5 @@
-import { QueryClient, QueryObserver } from "@tanstack/react-query";
-import { markLearningChanged, refreshOnReturn } from "@/api/refresh";
+import { InfiniteQueryObserver, QueryClient, QueryObserver } from "@tanstack/react-query";
+import { markLearningChanged, refreshFromTop, refreshOnReturn } from "@/api/refresh";
 
 jest.mock("expo-router", () => ({ useFocusEffect: jest.fn() }));
 
@@ -89,5 +89,33 @@ describe("refreshOnReturn", () => {
     await settle(queryClient);
     expect(fetches).toEqual(["today"]);
     unsubscribe();
+  });
+});
+
+describe("refreshFromTop", () => {
+  it("refreshes a list scrolled three pages down with one request, from the first page", async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } });
+    const requested: (number | undefined)[] = [];
+    const observer = new InfiniteQueryObserver(queryClient, {
+      queryKey: ["feed", null],
+      initialPageParam: 0,
+      queryFn: async ({ pageParam }: { pageParam: number }) => {
+        requested.push(pageParam);
+        return { items: [pageParam], next: pageParam < 5 ? pageParam + 1 : null };
+      },
+      getNextPageParam: (page: { next: number | null }) => page.next,
+    });
+    const unsubscribe = observer.subscribe(() => undefined);
+    await settle(queryClient);
+    await observer.fetchNextPage();
+    await observer.fetchNextPage();
+    expect(queryClient.getQueryData<{ pages: unknown[] }>(["feed", null])?.pages).toHaveLength(3);
+    requested.length = 0;
+
+    await refreshFromTop(queryClient, ["feed", null]);
+    expect(requested).toEqual([0]);
+    expect(queryClient.getQueryData<{ pages: unknown[] }>(["feed", null])?.pages).toHaveLength(1);
+    unsubscribe();
+    queryClient.clear();
   });
 });

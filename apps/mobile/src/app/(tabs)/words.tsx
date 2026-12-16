@@ -128,6 +128,7 @@ export default function WordsScreen() {
       <SafeAreaView style={{ flex: 1 }} edges={["top"]}>
         <PagedList
           query={highlights}
+          queryKey={queryKeys.highlights}
           header={header}
           renderItem={(highlight) => (
             <HighlightRow
@@ -155,6 +156,7 @@ export default function WordsScreen() {
     <SafeAreaView style={{ flex: 1 }} edges={["top"]}>
       <PagedList
         query={words}
+        queryKey={queryKeys.words(filter, q)}
         header={header}
         renderItem={(word) => (
           <WordRow

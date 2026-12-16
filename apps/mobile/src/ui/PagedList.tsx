@@ -1,6 +1,7 @@
 import type { ReactElement } from "react";
 import { FlatList, RefreshControl, View } from "react-native";
-import type { UseInfiniteQueryResult, InfiniteData } from "@tanstack/react-query";
+import { useQueryClient, type InfiniteData, type QueryKey, type UseInfiniteQueryResult } from "@tanstack/react-query";
+import { refreshFromTop } from "@/api/refresh";
 import { EmptyState, ErrorState, LoadingState, errorMessage } from "./primitives";
 import { space } from "./theme";
 
@@ -18,6 +19,7 @@ const separatorStyle = { height: space[3] };
 /** A FlatList over a cursor-paged infinite query with loading, empty, and error states. */
 export function PagedList<T extends { id: string }>({
   query,
+  queryKey,
   renderItem,
   header,
   emptyTitle,
@@ -25,12 +27,15 @@ export function PagedList<T extends { id: string }>({
   errorFallback,
 }: {
   query: UseInfiniteQueryResult<InfiniteData<Page<T>>>;
+  /** The query's key, so pull to refresh can start again from the first page. */
+  queryKey: QueryKey;
   renderItem: (item: T) => ReactElement;
   header?: ReactElement;
   emptyTitle: string;
   emptyDescription?: string;
   errorFallback: string;
 }) {
+  const queryClient = useQueryClient();
   const items = query.data?.pages.flatMap((page) => page.items) ?? [];
   const empty = query.isPending ? (
     <LoadingState />
@@ -55,7 +60,7 @@ export function PagedList<T extends { id: string }>({
         if (query.hasNextPage && !query.isFetchingNextPage) void query.fetchNextPage();
       }}
       refreshControl={
-        <RefreshControl refreshing={query.isRefetching && !query.isFetchingNextPage} onRefresh={() => void query.refetch()} />
+        <RefreshControl refreshing={query.isRefetching && !query.isFetchingNextPage} onRefresh={() => void refreshFromTop(queryClient, queryKey)} />
       }
       keyboardShouldPersistTaps="handled"
     />

@@ -157,6 +157,7 @@ export default function LibraryScreen() {
     content = (
       <PagedList
         query={query}
+        queryKey={q ? queryKeys.search(q) : section === "saved" ? queryKeys.bookmarks : queryKeys.feed(null)}
         header={header}
         renderItem={(article) => <ArticleCard article={article} />}
         emptyTitle={q ? "No matching articles" : section === "saved" ? "Nothing saved yet" : "Nothing new right now"}

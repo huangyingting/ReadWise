@@ -21,10 +21,12 @@ const pagedQuery = (items: unknown[]) => ({
   fetchNextPage: jest.fn(),
 });
 
-jest.mock("@/api/refresh", () => ({ useRefreshOnReturn: jest.fn() }));
+jest.mock("@/api/refresh", () => ({ useRefreshOnReturn: jest.fn(), refreshFromTop: jest.fn() }));
+
+jest.mock("@tanstack/react-query", () => ({ ...jest.requireActual("@tanstack/react-query"), useQueryClient: () => ({}) }));
 
 jest.mock("@/api/queries", () => ({
-  queryKeys: { highlights: ["highlights"] },
+  queryKeys: { highlights: ["highlights"], words: (filter: string, q: string) => ["words", filter, q] },
   useWords: () => pagedQuery([]),
   useUnsaveWord: () => ({ mutate: jest.fn(), isPending: false, isError: false }),
 }));

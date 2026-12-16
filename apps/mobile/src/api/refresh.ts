@@ -11,7 +11,7 @@
  */
 import { useCallback } from "react";
 import { useFocusEffect } from "expo-router";
-import { useQueryClient, type QueryClient, type QueryKey } from "@tanstack/react-query";
+import { useQueryClient, type InfiniteData, type QueryClient, type QueryKey } from "@tanstack/react-query";
 
 /** When learning last changed each query, by the key a mutation named it with. */
 const changedAt = new Map<string, number>();
@@ -39,6 +39,18 @@ export function refreshOnReturn(queryClient: QueryClient, keys: readonly QueryKe
     });
     void queryClient.refetchQueries({ queryKey, type: "active", stale: true }, { cancelRefetch: false });
   }
+}
+
+/**
+ * Pull to refresh on a paged list: starts again from the first page. Refetching
+ * as is would download every page already loaded, one after another, to show
+ * the top of the list.
+ */
+export async function refreshFromTop(queryClient: QueryClient, queryKey: QueryKey): Promise<void> {
+  queryClient.setQueryData<InfiniteData<unknown>>(queryKey, (data) =>
+    data && data.pages.length > 1 ? { pages: data.pages.slice(0, 1), pageParams: data.pageParams.slice(0, 1) } : data,
+  );
+  await queryClient.refetchQueries({ queryKey, exact: true });
 }
 
 /** Refreshes `keys` (a module-level constant) each time the screen gains focus. */

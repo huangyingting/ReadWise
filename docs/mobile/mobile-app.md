@@ -86,7 +86,8 @@ draw each frame once:
   membership for thirty, and they are kept
   that long after their screen closes, so reopening one makes no request),
   so tab switches and returning to the foreground reuse it; pull to refresh
-  always refetches.
+  always refetches, and on a paged list it starts again from the first page
+  instead of downloading every page already loaded.
 - Each tab loads only the section on screen (Library's sections, Words' words
   or highlights) and searches once typing pauses. Feed pages after the first
   are the largest the contract allows (24), so scrolling fetches less often.
@@ -280,7 +281,7 @@ default.
 | `tutor-screen.test.tsx` | When the AI tutor is unavailable, its explanation is shown instead of nothing. |
 | `word-cache.test.tsx` | Saving or removing a word marks every article's key words stale without touching the article text. |
 | `quiz-cache.test.tsx` | A submitted quiz attempt goes to the front of the cached history, and Today and assignments refresh when Today is next shown. |
-| `refresh-on-return.test.ts` | Returning to a tab costs no network unless learning changed or data is stale, refetches only on-screen data, and refreshes once per change. |
+| `refresh-on-return.test.ts` | Returning to a tab costs no network unless learning changed or data is stale, refetches only on-screen data, and refreshes once per change; pull to refresh on a paged list fetches only the first page. |
 | `study-session.test.ts` | Review state transitions and the saved-definition format. |
 | `sign-in-screen.test.tsx` | Sign-in form enablement, error display, silent browser cancellation. |
 | `root-layout.test.tsx` | The real root layout under `renderRouter`: a signed-out launch lands on sign-in, a signed-in user is sent home, and a screen that throws shows the recovery screen until **Try again**. |
