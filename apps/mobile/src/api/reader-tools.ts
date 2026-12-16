@@ -5,10 +5,13 @@
  * article.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { endpoints, type DIFFICULTY_VOTES, type REPORT_REASONS } from "@readwise/contracts";
+import { endpoints, type DIFFICULTY_VOTES, type EndpointOutput, type REPORT_REASONS } from "@readwise/contracts";
 import { useApi } from "@/auth/AuthProvider";
 import { deviceTimezone, localDate } from "@/lib/local-date";
 import { ARTICLE_STALE_MS, queryKeys } from "./queries";
+import { markLearningChanged } from "./refresh";
+
+type QuizHistory = EndpointOutput<typeof endpoints.getQuizHistory>;
 
 export type ReportReason = (typeof REPORT_REASONS)[number];
 export type DifficultyVote = (typeof DIFFICULTY_VOTES)[number];
@@ -49,9 +52,16 @@ export function useSubmitQuiz(articleId: string) {
         params: { id: articleId },
         body: { answers, timezone: deviceTimezone(), localDate: localDate() },
       }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.quizHistory(articleId) });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.today });
+    onSuccess: ({ attempt, best }) => {
+      // The answer holds the saved attempt: put it first (the history is newest first).
+      const updated = queryClient.setQueryData<QuizHistory>(queryKeys.quizHistory(articleId), (history) =>
+        history
+          ? { attempts: [attempt, ...history.attempts], best, lastScore: attempt.scorePct, attemptCount: history.attemptCount + 1 }
+          : history,
+      );
+      if (!updated) void queryClient.invalidateQueries({ queryKey: queryKeys.quizHistory(articleId) });
+      // It completes today's comprehension step and any assignment's quiz: Today refreshes when shown.
+      markLearningChanged([queryKeys.today, queryKeys.assignments]);
     },
   });
 }
@@ -133,9 +143,9 @@ export function useReportArticle(articleId: string) {
 /** "How was the difficulty?"; also completes Today's comprehension step for today's article. */
 export function useVoteDifficulty(articleId: string) {
   const api = useApi();
-  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (vote: DifficultyVote) => api.call(endpoints.voteArticleDifficulty, { params: { id: articleId }, body: { vote } }),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: queryKeys.today }),
+    // It completes today's comprehension step: Today refreshes when it is next shown.
+    onSuccess: () => markLearningChanged([queryKeys.today]),
   });
 }

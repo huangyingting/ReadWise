@@ -93,13 +93,14 @@ draw each frame once:
 - Mutations update the cache in place where they can (a bookmark, an
   article's progress, its list membership and the "saved" flag that follows
   from it, highlights created, recoloured, annotated, or deleted, and a
-  removed word) and
+  removed word, and a submitted quiz attempt) and
   otherwise invalidate what they change.
 - Reading saves progress as the learner moves on and a review grades card after
   card, so those only record which queries learning changed
   (`apps/mobile/src/api/refresh.ts`): progress the article cards and today's
   article, finishing also the stats and assignments, a grade Today's plan and
-  the stats. Each tab, when it is shown again, refetches what was fetched
+  the stats, a quiz Today's plan and assignments, a difficulty vote Today's
+  plan. Each tab, when it is shown again, refetches what was fetched
   before such a change plus whatever is stale; data
   off screen refetches when it is next used. Locking the phone mid-article or
   finishing a review costs no requests until a tab that shows the result is
@@ -277,6 +278,7 @@ default.
 | `highlight-cache.test.tsx` | A new highlight joins its article's cached list, and edits and deletions update every cached list, without refetching. |
 | `list-toggle.test.tsx` | Adding or removing an article from a list updates its membership and saved flag in place, without refetching the article or its tools. |
 | `word-cache.test.tsx` | Saving or removing a word marks every article's key words stale without touching the article text. |
+| `quiz-cache.test.tsx` | A submitted quiz attempt goes to the front of the cached history, and Today and assignments refresh when Today is next shown. |
 | `refresh-on-return.test.ts` | Returning to a tab costs no network unless learning changed or data is stale, refetches only on-screen data, and refreshes once per change. |
 | `study-session.test.ts` | Review state transitions and the saved-definition format. |
 | `sign-in-screen.test.tsx` | Sign-in form enablement, error display, silent browser cancellation. |
