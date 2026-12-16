@@ -8,17 +8,24 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { endpoints, type DIFFICULTY_VOTES, type REPORT_REASONS } from "@readwise/contracts";
 import { useApi } from "@/auth/AuthProvider";
 import { deviceTimezone, localDate } from "@/lib/local-date";
-import { queryKeys } from "./queries";
+import { ARTICLE_STALE_MS, queryKeys } from "./queries";
 
 export type ReportReason = (typeof REPORT_REASONS)[number];
 export type DifficultyVote = (typeof DIFFICULTY_VOTES)[number];
+
+/**
+ * An article's quiz, translations, and narration never change once made: they
+ * stay cached as long as its text (the default drops them five minutes after
+ * their screen closes, so reopening one asked the server, and its AI, again).
+ */
+const ARTICLE_TOOL_CACHE = { staleTime: Infinity, gcTime: ARTICLE_STALE_MS } as const;
 
 export function useArticleQuiz(articleId: string) {
   const api = useApi();
   return useQuery({
     queryKey: queryKeys.quiz(articleId),
     queryFn: () => api.call(endpoints.getArticleQuiz, { params: { id: articleId } }),
-    staleTime: Infinity,
+    ...ARTICLE_TOOL_CACHE,
   });
 }
 
@@ -27,6 +34,9 @@ export function useQuizHistory(articleId: string) {
   return useQuery({
     queryKey: queryKeys.quizHistory(articleId),
     queryFn: () => api.call(endpoints.getQuizHistory, { params: { id: articleId } }),
+    // Changes only when the learner submits, which invalidates it.
+    staleTime: ARTICLE_STALE_MS,
+    gcTime: ARTICLE_STALE_MS,
   });
 }
 
@@ -52,7 +62,7 @@ export function useTranslation(articleId: string, lang: string | null) {
     queryKey: queryKeys.translation(articleId, lang ?? ""),
     enabled: lang !== null,
     queryFn: () => api.call(endpoints.translateArticle, { params: { id: articleId }, body: { lang: lang ?? "" } }),
-    staleTime: Infinity,
+    ...ARTICLE_TOOL_CACHE,
   });
 }
 
@@ -88,6 +98,10 @@ export function useArticleVocabulary(articleId: string) {
   return useQuery({
     queryKey: queryKeys.vocabulary(articleId),
     queryFn: () => api.call(endpoints.getArticleVocabulary, { params: { id: articleId } }),
+    // The words are fixed; their saved marks change when a word is saved or
+    // removed, which marks every article's key words stale.
+    staleTime: ARTICLE_STALE_MS,
+    gcTime: ARTICLE_STALE_MS,
   });
 }
 
@@ -98,7 +112,7 @@ export function useNarration(articleId: string, enabled: boolean) {
     queryKey: queryKeys.narration(articleId),
     enabled,
     queryFn: () => api.call(endpoints.prepareNarration, { params: { id: articleId } }),
-    staleTime: Infinity,
+    ...ARTICLE_TOOL_CACHE,
   });
 }
 

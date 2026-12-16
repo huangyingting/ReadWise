@@ -2,7 +2,7 @@
  * React Query hooks over the `/api/v1` contract. Query keys are centralised
  * here so mutations can invalidate exactly what they change.
  */
-import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient, } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import {
   endpoints,
   type ArticleSummary,
@@ -230,6 +230,14 @@ export function useLookupWord() {
   return useMutation({ mutationFn: (word: string) => api.call(endpoints.lookupWord, { body: { word } }) });
 }
 
+/** Every article's key words show which words are saved: they refresh when next shown. */
+function invalidateKeyWords(queryClient: QueryClient) {
+  void queryClient.invalidateQueries({
+    predicate: ({ queryKey }) => queryKey[0] === "article" && queryKey[2] === "vocabulary",
+    refetchType: "none",
+  });
+}
+
 export function useSaveWord() {
   const api = useApi();
   const queryClient = useQueryClient();
@@ -240,6 +248,7 @@ export function useSaveWord() {
       // Saved from the reader: the word list and flashcards refresh when their tabs are shown.
       void queryClient.invalidateQueries({ queryKey: ["words"], refetchType: "none" });
       void queryClient.invalidateQueries({ queryKey: queryKeys.flashcards, refetchType: "none" });
+      invalidateKeyWords(queryClient);
     },
   });
 }
@@ -252,6 +261,7 @@ export function useUnsaveWord() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["words"] });
       void queryClient.invalidateQueries({ queryKey: queryKeys.flashcards });
+      invalidateKeyWords(queryClient);
     },
   });
 }

@@ -81,9 +81,9 @@ pinned once at the root to the version this Expo SDK requires.
 The app is built to stay idle when the learner is not doing anything and to
 draw each frame once:
 
-- Fetched data stays fresh for five minutes (an article's text and highlights
-  for thirty, and they are kept that long after the reader closes, so
-  reopening an article makes no request),
+- Fetched data stays fresh for five minutes (an article's text, highlights,
+  key words, quiz, translations, and narration for thirty, and they are kept
+  that long after their screen closes, so reopening one makes no request),
   so tab switches and returning to the foreground reuse it; pull to refresh
   always refetches.
 - Each tab loads only the section on screen (Library's sections, Words' words
@@ -268,6 +268,7 @@ default.
 | `reader.test.ts` | Message validation, document escaping and CSP nonce, static (script-free) documents, lazy article images, progress throttling and flush. |
 | `reader-script.test.ts` | The injected reader script in a DOM: selection anchors, painting highlights, resizing text, and progress posted only for new furthest positions, one per burst of scrolling. |
 | `feed-pages.test.tsx` | The first feed page uses the server's size and later pages ask for the largest the contract allows. |
+| `word-cache.test.tsx` | Saving or removing a word marks every article's key words stale without touching the article text. |
 | `refresh-on-return.test.ts` | Returning to a tab costs no network unless learning changed or data is stale, refetches only on-screen data, and refreshes once per change. |
 | `study-session.test.ts` | Review state transitions and the saved-definition format. |
 | `sign-in-screen.test.tsx` | Sign-in form enablement, error display, silent browser cancellation. |
