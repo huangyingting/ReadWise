@@ -79,6 +79,13 @@ export function useStats() {
   return useQuery({ queryKey: queryKeys.stats, queryFn: () => api.call(endpoints.getStats, {}) });
 }
 
+/**
+ * Feed pages after the first are the largest the contract allows: scrolling then
+ * fetches (and wakes the radio) less than half as often. The first page keeps
+ * the server's default size so the library appears quickly.
+ */
+const FEED_NEXT_PAGE_LIMIT = 24;
+
 export function useFeed(level: Level | null, enabled = true) {
   const api = useApi();
   return useInfiniteQuery({
@@ -86,7 +93,9 @@ export function useFeed(level: Level | null, enabled = true) {
     queryKey: queryKeys.feed(level),
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam }) =>
-      api.call(endpoints.getFeed, { query: { cursor: pageParam, level: level ?? undefined } }),
+      api.call(endpoints.getFeed, {
+        query: { cursor: pageParam, limit: pageParam ? FEED_NEXT_PAGE_LIMIT : undefined, level: level ?? undefined },
+      }),
     getNextPageParam: nextPage,
   });
 }

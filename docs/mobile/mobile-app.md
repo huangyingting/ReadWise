@@ -85,7 +85,8 @@ draw each frame once:
   switches and returning to the foreground reuse it; pull to refresh always
   refetches.
 - Each tab loads only the section on screen (Library's sections, Words' words
-  or highlights) and searches once typing pauses.
+  or highlights) and searches once typing pauses. Feed pages after the first
+  are the largest the contract allows (24), so scrolling fetches less often.
 - Mutations update the cache in place where they can (a bookmark, an
   article's progress) and otherwise invalidate what they change.
 - Reading saves progress every few seconds and a review grades card after
@@ -97,7 +98,9 @@ draw each frame once:
   opened. The first article finished each day refreshes the stats at once,
   because they decide whether today's reading reminder still fires.
 - The reader reports progress only when the learner reaches further into the
-  article, and narration updates its position once a second. On Android the
+  article, at most every three seconds, and sends the latest position when the
+  learner leaves the reader or the app; narration updates its position once a
+  second. On Android the
   article web views have no overscroll stretch, which redrew the page for
   about 12 frames on every drag against the top or bottom; the title and the
   end-of-article panel already mark the ends.
@@ -260,6 +263,7 @@ default.
 | `session.test.ts` | Password and browser sign-in against the real contract client with a fake server; cancellation and forged-state handling; sign-out revokes with the bearer token and always clears it. |
 | `reader.test.ts` | Message validation, document escaping and CSP nonce, static (script-free) documents, progress throttling and flush. |
 | `reader-script.test.ts` | The injected reader script in a DOM: selection anchors, painting highlights, resizing text, and progress posted only for new furthest positions, one per burst of scrolling. |
+| `feed-pages.test.tsx` | The first feed page uses the server's size and later pages ask for the largest the contract allows. |
 | `refresh-on-return.test.ts` | Returning to a tab costs no network unless learning changed or data is stale, refetches only on-screen data, and refreshes once per change. |
 | `study-session.test.ts` | Review state transitions and the saved-definition format. |
 | `sign-in-screen.test.tsx` | Sign-in form enablement, error display, silent browser cancellation. |

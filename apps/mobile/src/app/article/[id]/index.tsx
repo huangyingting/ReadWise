@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Pressable, View } from "react-native";
+import { AppState, Pressable, View } from "react-native";
 import type { ReadingLevelKey } from "@readwise/contracts";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
 import { Ionicons } from "@expo/vector-icons";
@@ -62,7 +62,14 @@ export default function ArticleScreen() {
     if (!loaded) return;
     const current = createProgressReporter({ initialPercent, send: (percent) => mutateProgress(percent) });
     reporter.current = current;
-    return () => current.flush();
+    // Leaving the app may be the last chance: the system can end it in the background.
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "background") current.flush();
+    });
+    return () => {
+      subscription.remove();
+      current.flush();
+    };
     // The reporter is created once per article load; later progress comes from the WebView.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loaded, mutateProgress]);
