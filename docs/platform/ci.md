@@ -281,7 +281,9 @@ The **Mobile iOS build** job compiles the native iOS app, which needs macOS and
 Xcode, so it runs on a `macos-26` runner (Xcode 26) after the mobile job passes. It builds
 an unsigned Release app for the iOS Simulator (no Apple account), boots an
 iPhone Simulator, installs and launches the app, fails if it is no longer
-running after 30 seconds, and uploads the `readwise-ios-simulator` artifact
+running after 30 seconds, writes the CPU the app uses over a further 30
+idle seconds to the job summary (an idle loop drains batteries; see
+[Battery use](../mobile/mobile-app.md#battery-use)), and uploads the `readwise-ios-simulator` artifact
 (`ReadWise.app` zipped, plus an `ios-launch.png` screenshot; kept 14 days).
 Like E2E it skips pull requests, because macOS runner minutes are expensive.
 Signed device and store builds come from EAS, outside CI.

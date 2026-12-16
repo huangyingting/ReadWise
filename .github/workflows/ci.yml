@@ -747,6 +747,14 @@ jobs:
           # A crash on launch ends the process; it must still be running.
           xcrun simctl spawn "$UDID" launchctl list | grep -q "com.readwise.mobile"
           xcrun simctl io "$UDID" screenshot "$GITHUB_WORKSPACE/ios-launch.png"
+          # Battery: CPU the app uses while left alone on its first screen (Simulator
+          # apps are host processes). Informational; an idle loop shows up as seconds.
+          PID=$(pgrep -f "ReadWise.app/ReadWise" | head -1 || true)
+          if [ -n "$PID" ]; then
+            cpu() { ps -o cputime= -p "$PID" | awk -F'[:.]' '{ print ($1 * 60 + $2) * 100 + $3 }'; }
+            BEFORE=$(cpu); sleep 30; AFTER=$(cpu)
+            echo "Idle CPU over 30 s on the first screen: $(( (AFTER - BEFORE) * 10 )) ms" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Package the app
         run: cd ios/build/Build/Products/Release-iphonesimulator && zip -qry "$GITHUB_WORKSPACE/ReadWise-simulator.zip" ReadWise.app
