@@ -1,10 +1,13 @@
 /** Hooks for reading lists, curated series, and highlights. */
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { endpoints, type ReadingLevelKey } from "@readwise/contracts";
+import { endpoints, type EndpointOutput, type ReadingLevelKey } from "@readwise/contracts";
 import type { HighlightAnchor } from "@/reader/reader-messages";
 import type { HighlightColor } from "@/ui/theme";
 import { useApi } from "@/auth/AuthProvider";
 import { ARTICLE_STALE_MS, queryKeys } from "./queries";
+
+type ArticleListMembership = EndpointOutput<typeof endpoints.getArticleListMembership>;
+type ArticleText = EndpointOutput<typeof endpoints.getArticle>;
 
 export function useReadingLists(enabled = true) {
   const api = useApi();
@@ -40,6 +43,9 @@ export function useArticleLists(articleId: string) {
   return useQuery({
     queryKey: queryKeys.articleLists(articleId),
     queryFn: () => api.call(endpoints.getArticleListMembership, { params: { id: articleId } }),
+    // Changes only through this sheet and the reader's bookmark, which keep it current.
+    staleTime: ARTICLE_STALE_MS,
+    gcTime: ARTICLE_STALE_MS,
   });
 }
 
@@ -51,11 +57,25 @@ export function useToggleListItem(articleId: string) {
       member
         ? api.call(endpoints.addListItem, { params: { id: listId, articleId } })
         : api.call(endpoints.removeListItem, { params: { id: listId, articleId } }),
-    onSuccess: (_result, { listId }) => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.articleLists(articleId) });
+    onSuccess: (_result, { listId, member }) => {
+      // Apply the change to the cached membership, and set the article's
+      // "saved" flag (in any list) from it, rather than invalidating everything
+      // cached for the article: that re-downloaded the open article's text and
+      // marked its generated key words and quiz for regeneration.
+      const membership = queryClient.setQueryData<ArticleListMembership>(queryKeys.articleLists(articleId), (current) =>
+        current ? { lists: current.lists.map((list) => (list.id === listId ? { ...list, hasArticle: member } : list)) } : current,
+      );
+      if (membership) {
+        const bookmarked = membership.lists.some((list) => list.hasArticle);
+        queryClient.setQueriesData<ArticleText>({ queryKey: [...queryKeys.article(articleId), "text"] }, (article) =>
+          article ? { ...article, bookmarked } : article,
+        );
+      } else {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.articleLists(articleId) });
+        void queryClient.invalidateQueries({ queryKey: [...queryKeys.article(articleId), "text"] });
+      }
       void queryClient.invalidateQueries({ queryKey: queryKeys.lists });
       void queryClient.invalidateQueries({ queryKey: queryKeys.list(listId) });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.article(articleId) });
       void queryClient.invalidateQueries({ queryKey: queryKeys.bookmarks });
     },
   });

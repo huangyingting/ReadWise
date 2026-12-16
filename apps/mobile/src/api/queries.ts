@@ -221,6 +221,8 @@ export function useSetBookmark(articleId: string) {
         article ? { ...article, bookmarked } : article,
       );
       void queryClient.invalidateQueries({ queryKey: queryKeys.bookmarks });
+      // Saving puts the article in the default list: the lists sheet refreshes when next opened.
+      void queryClient.invalidateQueries({ queryKey: queryKeys.articleLists(articleId), refetchType: "none" });
     },
   });
 }

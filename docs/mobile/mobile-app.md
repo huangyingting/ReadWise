@@ -82,7 +82,8 @@ The app is built to stay idle when the learner is not doing anything and to
 draw each frame once:
 
 - Fetched data stays fresh for five minutes (an article's text, highlights,
-  key words, quiz, translations, narration, and tutor conversation for thirty, and they are kept
+  key words, quiz, translations, narration, tutor conversation, and list
+  membership for thirty, and they are kept
   that long after their screen closes, so reopening one makes no request),
   so tab switches and returning to the foreground reuse it; pull to refresh
   always refetches.
@@ -90,7 +91,8 @@ draw each frame once:
   or highlights) and searches once typing pauses. Feed pages after the first
   are the largest the contract allows (24), so scrolling fetches less often.
 - Mutations update the cache in place where they can (a bookmark, an
-  article's progress) and otherwise invalidate what they change.
+  article's progress, its list membership and the "saved" flag that follows
+  from it) and otherwise invalidate what they change.
 - Reading saves progress as the learner moves on and a review grades card after
   card, so those only record that learning changed
   (`apps/mobile/src/api/refresh.ts`). Each tab, when it is shown again,
@@ -268,6 +270,7 @@ default.
 | `reader.test.ts` | Message validation, document escaping and CSP nonce, static (script-free) documents, lazy article images, progress throttling and flush. |
 | `reader-script.test.ts` | The injected reader script in a DOM: selection anchors, painting highlights, resizing text, and progress posted only for new furthest positions, one per burst of scrolling. |
 | `feed-pages.test.tsx` | The first feed page uses the server's size and later pages ask for the largest the contract allows. |
+| `list-toggle.test.tsx` | Adding or removing an article from a list updates its membership and saved flag in place, without refetching the article or its tools. |
 | `word-cache.test.tsx` | Saving or removing a word marks every article's key words stale without touching the article text. |
 | `refresh-on-return.test.ts` | Returning to a tab costs no network unless learning changed or data is stale, refetches only on-screen data, and refreshes once per change. |
 | `study-session.test.ts` | Review state transitions and the saved-definition format. |
