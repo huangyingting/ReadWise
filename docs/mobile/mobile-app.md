@@ -92,12 +92,15 @@ draw each frame once:
   are the largest the contract allows (24), so scrolling fetches less often.
 - Mutations update the cache in place where they can (a bookmark, an
   article's progress, its list membership and the "saved" flag that follows
-  from it, and highlights created, recoloured, annotated, or deleted) and
+  from it, highlights created, recoloured, annotated, or deleted, and a
+  removed word) and
   otherwise invalidate what they change.
 - Reading saves progress as the learner moves on and a review grades card after
-  card, so those only record that learning changed
-  (`apps/mobile/src/api/refresh.ts`). Each tab, when it is shown again,
-  refetches what was fetched before that change plus whatever is stale; data
+  card, so those only record which queries learning changed
+  (`apps/mobile/src/api/refresh.ts`): progress the article cards and today's
+  article, finishing also the stats and assignments, a grade Today's plan and
+  the stats. Each tab, when it is shown again, refetches what was fetched
+  before such a change plus whatever is stale; data
   off screen refetches when it is next used. Locking the phone mid-article or
   finishing a review costs no requests until a tab that shows the result is
   opened. The first article finished each day refreshes the stats at once,

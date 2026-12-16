@@ -2,7 +2,7 @@
  * React Query hooks over the `/api/v1` contract. Query keys are centralised
  * here so mutations can invalidate exactly what they change.
  */
-import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData, type QueryClient } from "@tanstack/react-query";
 import {
   endpoints,
   type ArticleSummary,
@@ -60,6 +60,7 @@ export const ARTICLE_STALE_MS = 30 * 60_000;
 
 type ArticleText = EndpointOutput<typeof endpoints.getArticle>;
 type Stats = EndpointOutput<typeof endpoints.getStats>;
+type SavedWordPage = EndpointOutput<typeof endpoints.listWords>;
 
 export function useMe() {
   const api = useApi();
@@ -182,6 +183,11 @@ export function useFlashcards() {
   return useQuery({ queryKey: queryKeys.flashcards, queryFn: () => api.call(endpoints.getFlashcards, {}) });
 }
 
+/** What shows an article's progress: its cards everywhere, and today's article. */
+const PROGRESS_SHOWN_IN = [queryKeys.inProgress, ["feed"], queryKeys.bookmarks, queryKeys.lists, queryKeys.series, queryKeys.today];
+/** What finishing an article also changes: the streak and today's count, and assignments. */
+const COMPLETION_SHOWN_IN = [queryKeys.stats, queryKeys.assignments];
+
 export function useSaveProgress(articleId: string) {
   const api = useApi();
   const queryClient = useQueryClient();
@@ -198,7 +204,7 @@ export function useSaveProgress(articleId: string) {
       );
       // Today, the library, and the streak refresh when they are next shown
       // (see ./refresh.ts), not on every save while the learner keeps reading.
-      markLearningChanged();
+      markLearningChanged(progress.completed ? [...PROGRESS_SHOWN_IN, ...COMPLETION_SHOWN_IN] : PROGRESS_SHOWN_IN);
       // Except the first article finished today: it cancels today's reading reminder now.
       if (progress.completed && queryClient.getQueryData<Stats>(queryKeys.stats)?.todayProgress === 0) {
         void queryClient.invalidateQueries({ queryKey: queryKeys.stats });
@@ -260,9 +266,22 @@ export function useUnsaveWord() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (word: string) => api.call(endpoints.unsaveWord, { body: { word } }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ["words"] });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.flashcards });
+    onSuccess: (_result, word) => {
+      // Take it out of every cached list (each filter and search) instead of refetching them.
+      const removed = word.toLowerCase();
+      queryClient.setQueriesData<InfiniteData<SavedWordPage>>({ queryKey: ["words"] }, (data) =>
+        data
+          ? {
+              ...data,
+              pages: data.pages.map((page) => {
+                const items = page.items.filter((item) => item.word.toLowerCase() !== removed);
+                return items.length === page.items.length ? page : { ...page, items, total: page.total - 1 };
+              }),
+            }
+          : data,
+      );
+      // Its flashcard goes too: the Study tab refreshes when it is next shown.
+      void queryClient.invalidateQueries({ queryKey: queryKeys.flashcards, refetchType: "none" });
       invalidateKeyWords(queryClient);
     },
   });
@@ -274,6 +293,6 @@ export function useGradeFlashcard() {
     mutationFn: ({ id, grade }: { id: string; grade: FlashcardGrade }) =>
       api.call(endpoints.gradeFlashcard, { params: { id }, body: { grade } }),
     // Today's review step and the streak refresh when they are next shown, not after every card.
-    onSuccess: () => markLearningChanged(),
+    onSuccess: () => markLearningChanged([queryKeys.today, queryKeys.stats]),
   });
 }

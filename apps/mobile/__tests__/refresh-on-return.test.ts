@@ -50,7 +50,7 @@ describe("refreshOnReturn", () => {
     fetches.length = 0;
 
     await new Promise((resolve) => setTimeout(resolve, 2));
-    markLearningChanged();
+    markLearningChanged([["today"], ["feed"]]);
     refreshOnReturn(queryClient, KEYS);
     await settle(queryClient);
     expect(fetches).toEqual(["today"]);
@@ -58,6 +58,20 @@ describe("refreshOnReturn", () => {
 
     // Already refreshed: returning again costs nothing.
     fetches.length = 0;
+    refreshOnReturn(queryClient, KEYS);
+    await settle(queryClient);
+    expect(fetches).toEqual([]);
+    unsubscribe();
+  });
+
+  it("refreshes only what the change named", async () => {
+    const { queryClient, fetches, unsubscribe } = setup();
+    await settle(queryClient);
+    fetches.length = 0;
+
+    await new Promise((resolve) => setTimeout(resolve, 2));
+    // A change the on-screen "today" does not show.
+    markLearningChanged([["feed"]]);
     refreshOnReturn(queryClient, KEYS);
     await settle(queryClient);
     expect(fetches).toEqual([]);

@@ -37,3 +37,17 @@ test("removing a word marks every article's key words stale, not the article tex
   await act(() => result.current.mutateAsync("colony"));
   expectKeyWordsStaleOnly(queryClient);
 });
+
+test("removing a word takes it out of the cached word lists without refetching them", async () => {
+  const { queryClient, wrapper } = setup();
+  const word = (w: string) => ({ id: w, word: w, explanation: null, example: null, contextSentence: null, articleId: null, createdAt: "2026-12-01T00:00:00.000Z", dueAt: null });
+  queryClient.setQueryData(queryKeys.words("all", ""), { pageParams: [undefined], pages: [{ items: [word("colony"), word("steep")], nextCursor: null, total: 2 }] });
+  const { result } = await renderHook(() => useUnsaveWord(), { wrapper });
+  await act(() => result.current.mutateAsync("Colony"));
+
+  const page = queryClient.getQueryData<{ pages: { items: { word: string }[]; total: number }[] }>(queryKeys.words("all", ""))?.pages[0];
+  expect(page?.items.map((item) => item.word)).toEqual(["steep"]);
+  expect(page?.total).toBe(1);
+  expect(queryClient.getQueryState(queryKeys.words("all", ""))?.isInvalidated).toBe(false);
+  queryClient.clear();
+});
