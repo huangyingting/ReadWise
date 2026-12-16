@@ -81,9 +81,10 @@ pinned once at the root to the version this Expo SDK requires.
 The app is built to stay idle when the learner is not doing anything and to
 draw each frame once:
 
-- Fetched data stays fresh for five minutes (article text for thirty), so tab
-  switches and returning to the foreground reuse it; pull to refresh always
-  refetches.
+- Fetched data stays fresh for five minutes (article text for thirty, and it is
+  kept that long after the reader closes, so reopening an article reuses it),
+  so tab switches and returning to the foreground reuse it; pull to refresh
+  always refetches.
 - Each tab loads only the section on screen (Library's sections, Words' words
   or highlights) and searches once typing pauses. Feed pages after the first
   are the largest the contract allows (24), so scrolling fetches less often.

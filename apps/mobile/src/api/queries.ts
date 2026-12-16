@@ -158,7 +158,10 @@ export function useArticle(id: string, level: ReadingLevelKey | null = null) {
     placeholderData: keepPreviousData,
     // The full HTML is the largest download in the app: reopening an article or
     // returning to the app reuses it. Saves keep its progress and bookmark current.
+    // Kept as long as it stays fresh; the default drops it five minutes after the
+    // reader closes, so reopening the article later downloaded it again.
     staleTime: ARTICLE_STALE_MS,
+    gcTime: ARTICLE_STALE_MS,
   });
 }
 
