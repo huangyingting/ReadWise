@@ -753,7 +753,7 @@ jobs:
           if [ -n "$PID" ]; then
             cpu() { ps -o cputime= -p "$PID" | awk -F'[:.]' '{ print ($1 * 60 + $2) * 100 + $3 }'; }
             BEFORE=$(cpu); sleep 30; AFTER=$(cpu)
-            echo "Idle CPU over 30 s on the first screen: $(( (AFTER - BEFORE) * 10 )) ms" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "Idle CPU over 30 s on the first screen: $(( (AFTER - BEFORE) * 10 )) ms (since launch: $(( AFTER * 10 )) ms)" | tee -a "$GITHUB_STEP_SUMMARY"
           fi
 
       - name: Package the app
