@@ -97,7 +97,10 @@ draw each frame once:
   opened. The first article finished each day refreshes the stats at once,
   because they decide whether today's reading reminder still fires.
 - The reader reports progress only when the learner reaches further into the
-  article, and narration updates its position once a second.
+  article, and narration updates its position once a second. On Android the
+  article web views have no overscroll stretch, which redrew the page for
+  about 12 frames on every drag against the top or bottom; the title and the
+  end-of-article panel already mark the ends.
 - Each pixel of the background is painted once. The window paints it
   (`expo-system-ui`, following the light or dark palette) under the tabs, which
   sit at the bottom of the root stack and are transparent; pushed screens such

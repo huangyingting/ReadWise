@@ -73,6 +73,7 @@ export default function TranslationScreen() {
           style={{ flex: 1, backgroundColor: reader.background }}
           setSupportMultipleWindows={false}
           textZoom={100}
+          overScrollMode="never"
         />
       ) : null}
     </View>

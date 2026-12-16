@@ -174,6 +174,9 @@ export default function ArticleScreen() {
         allowsInlineMediaPlayback
         // Android: the app sizes the text from the system font scale itself.
         textZoom={100}
+        // Android: no stretch at the ends (about 12 frames per drag there); the
+        // title and the end-of-article panel already mark them.
+        overScrollMode="never"
         setSupportMultipleWindows={false}
       />
       <ActionSheet
