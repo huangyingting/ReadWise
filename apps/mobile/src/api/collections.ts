@@ -1,12 +1,14 @@
 /** Hooks for reading lists, curated series, and highlights. */
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { endpoints, type EndpointOutput, type ReadingLevelKey } from "@readwise/contracts";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData, type QueryClient } from "@tanstack/react-query";
+import { endpoints, type ArticleHighlight, type EndpointOutput, type Highlight, type ReadingLevelKey } from "@readwise/contracts";
 import type { HighlightAnchor } from "@/reader/reader-messages";
 import type { HighlightColor } from "@/ui/theme";
 import { useApi } from "@/auth/AuthProvider";
 import { ARTICLE_STALE_MS, queryKeys } from "./queries";
 
 type ArticleListMembership = EndpointOutput<typeof endpoints.getArticleListMembership>;
+type ArticleHighlightList = EndpointOutput<typeof endpoints.listArticleHighlights>;
+type HighlightPage = EndpointOutput<typeof endpoints.listHighlights>;
 type ArticleText = EndpointOutput<typeof endpoints.getArticle>;
 
 export function useReadingLists(enabled = true) {
@@ -128,8 +130,47 @@ export function useCreateHighlight(articleId: string, level: ReadingLevelKey) {
   return useMutation({
     mutationFn: (input: HighlightAnchor & { color: HighlightColor }) =>
       api.call(endpoints.createArticleHighlight, { params: { id: articleId }, query: { level }, body: input }),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: queryKeys.highlights }),
+    onSuccess: ({ highlight }) => {
+      // Made on the text on screen, so its anchor is valid: add it instead of refetching the list.
+      const updated = queryClient.setQueryData<ArticleHighlightList>(queryKeys.articleHighlights(articleId, level), (list) =>
+        list ? { highlights: [...list.highlights, { ...highlight, stale: false, anchorStatus: "valid" }] } : list,
+      );
+      if (!updated) void queryClient.invalidateQueries({ queryKey: queryKeys.articleHighlights(articleId, level) });
+      // The Words tab's list refreshes when it is next shown.
+      void queryClient.invalidateQueries({ queryKey: queryKeys.highlights, exact: true, refetchType: "none" });
+    },
   });
+}
+
+/**
+ * Applies a change to one highlight in every cached list that holds it (the
+ * articles' lists and the Words tab's pages): `change` returns the updated
+ * fields, or null to remove it.
+ */
+function patchCachedHighlight(queryClient: QueryClient, id: string, change: Partial<Highlight & ArticleHighlight> | null) {
+  queryClient.setQueriesData<ArticleHighlightList>({ queryKey: ["highlights", "article"] }, (list) =>
+    list
+      ? {
+          highlights: change
+            ? list.highlights.map((highlight) => (highlight.id === id ? { ...highlight, ...change } : highlight))
+            : list.highlights.filter((highlight) => highlight.id !== id),
+        }
+      : list,
+  );
+  queryClient.setQueryData<InfiniteData<HighlightPage>>(queryKeys.highlights, (data) =>
+    data
+      ? {
+          ...data,
+          pages: data.pages.map((page) => {
+            const held = page.items.some((item) => item.id === id);
+            if (!held) return page;
+            return change
+              ? { ...page, items: page.items.map((item) => (item.id === id ? { ...item, ...("note" in change ? { note: change.note ?? null } : {}), ...("color" in change ? { color: change.color ?? null } : {}) } : item)) }
+              : { ...page, items: page.items.filter((item) => item.id !== id), total: page.total - 1 };
+          }),
+        }
+      : data,
+  );
 }
 
 /** Changes a highlight's note or colour; `baseUpdatedAt` lets the server merge concurrent note edits. */
@@ -139,7 +180,9 @@ export function useUpdateHighlight() {
   return useMutation({
     mutationFn: ({ id, ...body }: { id: string; note?: string | null; color?: HighlightColor; baseUpdatedAt?: string }) =>
       api.call(endpoints.updateHighlight, { params: { id }, body }),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: queryKeys.highlights }),
+    // The response is the merged highlight (a concurrent note edit included), with its new updatedAt.
+    onSuccess: ({ highlight }) =>
+      patchCachedHighlight(queryClient, highlight.id, { note: highlight.note, color: highlight.color, updatedAt: highlight.updatedAt }),
   });
 }
 
@@ -148,7 +191,7 @@ export function useDeleteHighlight() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => api.call(endpoints.deleteHighlight, { params: { id } }),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: queryKeys.highlights }),
+    onSuccess: (_result, id) => patchCachedHighlight(queryClient, id, null),
   });
 }
 
