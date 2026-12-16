@@ -687,7 +687,9 @@ jobs:
     needs: mobile
     # Expo SDK 59 native modules need Swift 6.2, which ships with Xcode 26.
     runs-on: macos-26
-    timeout-minutes: 60
+    # The build takes 25-35 minutes, and a fresh Simulator can spend another
+    # 20 on its first-boot data migration and the app install.
+    timeout-minutes: 90
 
     defaults:
       run:
