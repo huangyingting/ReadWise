@@ -7,6 +7,8 @@ import { useApi } from "@/auth/AuthProvider";
 import { ARTICLE_STALE_MS, queryKeys } from "./queries";
 
 type ArticleListMembership = EndpointOutput<typeof endpoints.getArticleListMembership>;
+/** An article's list membership: `queryKeys.articleLists`. */
+const isMembershipKey = ({ queryKey }: { queryKey: readonly unknown[] }) => queryKey[0] === "article" && queryKey[2] === "lists";
 type ArticleHighlightList = EndpointOutput<typeof endpoints.listArticleHighlights>;
 type HighlightPage = EndpointOutput<typeof endpoints.listHighlights>;
 type ArticleText = EndpointOutput<typeof endpoints.getArticle>;
@@ -31,7 +33,7 @@ export function useCreateList() {
       // A new list holds no article yet: add it to every cached membership, so a
       // lists sheet shows it (and can check it) without refetching.
       queryClient.setQueriesData<ArticleListMembership>(
-        { predicate: ({ queryKey }) => queryKey[0] === "article" && queryKey[2] === "lists" },
+        { predicate: isMembershipKey },
         (membership) => (membership ? { lists: [...membership.lists, { ...list, hasArticle: false }] } : membership),
       );
     },
@@ -43,7 +45,20 @@ export function useDeleteList() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => api.call(endpoints.deleteReadingList, { params: { id } }),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: queryKeys.lists }),
+    onSuccess: (_result, id) => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.lists });
+      // Take the list out of every cached membership; an article it alone held is no longer saved.
+      for (const [queryKey, membership] of queryClient.getQueriesData<ArticleListMembership>({ predicate: isMembershipKey })) {
+        if (!membership?.lists.some((list) => list.id === id)) continue;
+        const lists = membership.lists.filter((list) => list.id !== id);
+        queryClient.setQueryData<ArticleListMembership>(queryKey, { lists });
+        const articleId = String(queryKey[1]);
+        const bookmarked = lists.some((list) => list.hasArticle);
+        queryClient.setQueriesData<ArticleText>({ queryKey: [...queryKeys.article(articleId), "text"] }, (article) =>
+          article ? { ...article, bookmarked } : article,
+        );
+      }
+    },
   });
 }
 

@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { act, renderHook } from "@testing-library/react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { useCreateList, useToggleListItem } from "@/api/collections";
+import { useCreateList, useDeleteList, useToggleListItem } from "@/api/collections";
 import { queryKeys } from "@/api/queries";
 
 const mockCall = jest.fn();
@@ -65,5 +65,16 @@ test("adding the article to a list the cache does not know refetches the members
   await act(() => result.current.mutateAsync({ listId: "elsewhere", member: true }));
   expect(queryClient.getQueryState(queryKeys.articleLists("a1"))?.isInvalidated).toBe(true);
   expect(queryClient.getQueryData<{ bookmarked: boolean }>(queryKeys.articleText("a1", null))?.bookmarked).toBe(true);
+  queryClient.clear();
+});
+
+test("deleting a list takes it out of cached memberships and unsaves an article it alone held", async () => {
+  const { queryClient, wrapper } = setup({ saved: false, trip: true });
+  const { result } = await renderHook(() => useDeleteList(), { wrapper });
+  await act(() => result.current.mutateAsync("trip"));
+
+  const membership = queryClient.getQueryData<{ lists: { id: string }[] }>(queryKeys.articleLists("a1"));
+  expect(membership?.lists.map((list) => list.id)).toEqual(["saved"]);
+  expect(queryClient.getQueryData<{ bookmarked: boolean }>(queryKeys.articleText("a1", null))?.bookmarked).toBe(false);
   queryClient.clear();
 });
