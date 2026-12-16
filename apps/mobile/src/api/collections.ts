@@ -4,7 +4,7 @@ import { endpoints, type ReadingLevelKey } from "@readwise/contracts";
 import type { HighlightAnchor } from "@/reader/reader-messages";
 import type { HighlightColor } from "@/ui/theme";
 import { useApi } from "@/auth/AuthProvider";
-import { queryKeys } from "./queries";
+import { ARTICLE_STALE_MS, queryKeys } from "./queries";
 
 export function useReadingLists(enabled = true) {
   const api = useApi();
@@ -95,6 +95,10 @@ export function useArticleHighlights(articleId: string, level: ReadingLevelKey =
   return useQuery({
     queryKey: queryKeys.articleHighlights(articleId, level),
     queryFn: () => api.call(endpoints.listArticleHighlights, { params: { id: articleId }, query: { level } }),
+    // Kept with the article text, so reopening an article makes no request at
+    // all; highlight changes made here invalidate it.
+    staleTime: ARTICLE_STALE_MS,
+    gcTime: ARTICLE_STALE_MS,
   });
 }
 
