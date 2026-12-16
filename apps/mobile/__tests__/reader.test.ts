@@ -131,6 +131,19 @@ describe("createProgressReporter", () => {
     expect(sent).toEqual([20, 45, 100]);
   });
 
+  test("by default sends at most one position every 30 seconds", () => {
+    let now = 0;
+    const sent: number[] = [];
+    const reporter = createProgressReporter({ initialPercent: 0, send: (p) => sent.push(p), now: () => now });
+    reporter.report(10);
+    now = 29_999;
+    reporter.report(20);
+    expect(sent).toEqual([10]);
+    now = 30_000;
+    reporter.report(30);
+    expect(sent).toEqual([10, 30]);
+  });
+
   test("flush sends the latest throttled position once", () => {
     let now = 0;
     const sent: number[] = [];

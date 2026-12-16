@@ -89,7 +89,7 @@ draw each frame once:
   are the largest the contract allows (24), so scrolling fetches less often.
 - Mutations update the cache in place where they can (a bookmark, an
   article's progress) and otherwise invalidate what they change.
-- Reading saves progress every few seconds and a review grades card after
+- Reading saves progress as the learner moves on and a review grades card after
   card, so those only record that learning changed
   (`apps/mobile/src/api/refresh.ts`). Each tab, when it is shown again,
   refetches what was fetched before that change plus whatever is stale; data
@@ -98,8 +98,8 @@ draw each frame once:
   opened. The first article finished each day refreshes the stats at once,
   because they decide whether today's reading reminder still fires.
 - The reader reports progress only when the learner reaches further into the
-  article, at most every three seconds, and sends the latest position when the
-  learner leaves the reader or the app; narration updates its position once a
+  article, at most every 30 seconds (each save wakes the radio), and sends the
+  latest position at once on reaching the end or leaving the reader or the app; narration updates its position once a
   second. On Android the
   article web views have no overscroll stretch, which redrew the page for
   about 12 frames on every drag against the top or bottom; the title and the
@@ -172,7 +172,7 @@ validates every message as untrusted input:
 
 | Message | Validation | Effect |
 | --- | --- | --- |
-| `{ type: "progress", percent, initial }` | Finite number, clamped to 0–100 and rounded; `initial` is true only for the report sent when the page loads. | Forward-only progress, sent at most every 3 seconds and immediately at 100; flushed when the reader closes. |
+| `{ type: "progress", percent, initial }` | Finite number, clamped to 0–100 and rounded; `initial` is true only for the report sent when the page loads. | Forward-only progress, sent at most every 30 seconds and immediately at 100; flushed when the reader closes or the app goes to the background. |
 | `{ type: "word", word, sentence }` | Letters, marks, apostrophes, and hyphens only, at most 200 characters; sentence trimmed to 2000. | Opens the word sheet and looks the word up. Saving stores the first definition (as `(part of speech) definition`, like the web reader), the example, and the sentence as context. |
 | `{ type: "selection", anchor }` | `null`, or a non-blank quote of at most 10,000 characters whose integer offsets (0–10,000,000) span exactly the quote; prefix and suffix cut to 256 characters. Sent 200 ms after the selection settles, only when it changes. | Shows or hides the **Highlight** bar. |
 | `{ type: "highlight", id }` | Letters, digits, `_`, and `-` only, at most 100 characters. | Opens that highlight's sheet; an unknown id does nothing. |

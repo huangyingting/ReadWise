@@ -1,7 +1,7 @@
 /**
  * When tabs refresh data that other screens changed.
  *
- * Reading saves progress every few seconds and a review grades card after
+ * Reading saves progress as the learner moves on and a review grades card after
  * card. Invalidating everything that shows progress (Today, the library, the
  * streak) on each save would refetch it while it is off screen, and again each
  * time the app returns to the foreground mid-article. Instead those mutations
