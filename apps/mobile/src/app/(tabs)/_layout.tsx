@@ -4,6 +4,7 @@ import { Redirect } from "expo-router";
 import { Tabs } from "expo-router/tabs";
 import { useMe } from "@/api/queries";
 import { useLocalReminders } from "@/reminders/useLocalReminders";
+import { TabBarButton } from "@/ui/TabBarButton";
 import { useTheme } from "@/ui/theme";
 
 type IconName = keyof typeof Ionicons.glyphMap;
@@ -25,6 +26,7 @@ export default function TabsLayout() {
     <Tabs
       screenOptions={{
         headerShown: false,
+        tabBarButton: TabBarButton,
         // The root stack already paints the background under every screen.
         sceneStyle: { backgroundColor: "transparent" },
         tabBarActiveTintColor: palette.primaryText,

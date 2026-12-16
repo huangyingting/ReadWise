@@ -98,10 +98,17 @@ draw each frame once:
   because they decide whether today's reading reminder still fires.
 - The reader reports progress only when the learner reaches further into the
   article, and narration updates its position once a second.
-- The root stack paints the screen background once; tab scenes and screens
-  stay transparent over it, and the tab bar uses a border instead of an
-  elevation shadow. Article cards are memoised so typing in a search field does
-  not re-render the list.
+- Each pixel of the background is painted once. The window paints it
+  (`expo-system-ui`, following the light or dark palette) under the tabs, which
+  sit at the bottom of the root stack and are transparent; pushed screens such
+  as the reader get the stack's opaque background, which their transitions
+  need, and screens add none of their own. The tab bar uses a border instead of
+  an elevation shadow.
+- Tab buttons (`apps/mobile/src/ui/TabBarButton.tsx`) dim while pressed
+  instead of showing the default borderless ripple, which kept the tab bar
+  redrawing for about half a second after every tap.
+- Article cards are memoised so typing in a search field does not re-render
+  the list.
 
 ## Errors and recovery
 

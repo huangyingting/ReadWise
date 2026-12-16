@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { AppState } from "react-native";
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
+import * as SystemUI from "expo-system-ui";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { QueryClient, QueryClientProvider, focusManager } from "@tanstack/react-query";
 import { ApiError } from "@readwise/contracts";
@@ -44,7 +45,8 @@ function RootNavigator() {
       }}
     >
       <Stack.Protected guard={status === "signedIn"} redirectTo="sign-in">
-        <Stack.Screen name="(tabs)" />
+        {/* The bottom of the stack, so nothing animates over it: it shows the window background, painted once. */}
+        <Stack.Screen name="(tabs)" options={{ contentStyle: { backgroundColor: "transparent" } }} />
         <Stack.Screen name="onboarding" />
         <Stack.Screen name="article/[id]/index" options={{ ...withHeader, title: "" }} />
         <Stack.Screen name="article/[id]/quiz" options={withHeader} />
@@ -74,6 +76,10 @@ export default function RootLayout() {
   const [queryClient] = useState(
     () => new QueryClient({ defaultOptions: { queries: { retry: shouldRetry, staleTime: DEFAULT_STALE_MS } } }),
   );
+  // The window paints the app background, so the tabs need no background of their own.
+  useEffect(() => {
+    void SystemUI.setBackgroundColorAsync(palette.bg);
+  }, [palette.bg]);
   // Returning to the app counts as focus, so stale data (for example yesterday's
   // Today plan after tapping a reminder) refetches; fresh data is reused.
   useEffect(() => {
