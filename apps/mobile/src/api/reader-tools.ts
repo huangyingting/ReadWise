@@ -71,6 +71,9 @@ export function useTutorConversation(articleId: string) {
   return useQuery({
     queryKey: queryKeys.tutor(articleId),
     queryFn: () => api.call(endpoints.getTutorConversation, { params: { id: articleId } }),
+    // Changes only when the learner asks or clears, which write it into the cache.
+    staleTime: ARTICLE_STALE_MS,
+    gcTime: ARTICLE_STALE_MS,
   });
 }
 

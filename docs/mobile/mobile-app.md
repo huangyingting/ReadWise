@@ -82,7 +82,7 @@ The app is built to stay idle when the learner is not doing anything and to
 draw each frame once:
 
 - Fetched data stays fresh for five minutes (an article's text, highlights,
-  key words, quiz, translations, and narration for thirty, and they are kept
+  key words, quiz, translations, narration, and tutor conversation for thirty, and they are kept
   that long after their screen closes, so reopening one makes no request),
   so tab switches and returning to the foreground reuse it; pull to refresh
   always refetches.
