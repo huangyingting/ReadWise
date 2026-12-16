@@ -19,7 +19,8 @@ export default function TutorScreen() {
   function send() {
     const text = question.trim();
     if (!text) return;
-    ask.mutate(text, { onSuccess: () => setQuestion("") });
+    // Without the AI provider the server answers with an explanation and saves nothing: keep the question.
+    ask.mutate(text, { onSuccess: (answer) => !answer.fallback && setQuestion("") });
   }
 
   return (
@@ -52,6 +53,11 @@ export default function TutorScreen() {
         )}
         <Stack gap={2} style={{ padding: space[4], borderTopWidth: 1, borderColor: palette.border, backgroundColor: palette.surface }}>
           {ask.isError ? <AppText tone="danger">{errorMessage(ask.error, "The tutor could not answer.")}</AppText> : null}
+          {ask.data?.fallback ? (
+            <AppText variant="caption" muted>
+              {ask.data.answer}
+            </AppText>
+          ) : null}
           <TextField
             label="Your question"
             value={question}

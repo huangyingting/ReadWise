@@ -78,6 +78,8 @@ setting), and the **⋯** button opens the reading tools.
 - **Key words:** the article's vocabulary; save any word.
 - **Translate:** the whole article in one of several languages.
 - **Ask the tutor:** questions about the article, answered by the AI tutor.
+  If the tutor is unavailable, it says so and keeps your question so you can
+  ask again later.
 - **Add to a list:** add the article to a reading list, or create one.
 - **Report a problem:** tell the ReadWise team what is wrong with the article,
   with an optional note.

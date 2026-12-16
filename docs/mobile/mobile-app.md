@@ -277,6 +277,7 @@ default.
 | `feed-pages.test.tsx` | The first feed page uses the server's size and later pages ask for the largest the contract allows. |
 | `highlight-cache.test.tsx` | A new highlight joins its article's cached list, and edits and deletions update every cached list, without refetching. |
 | `list-toggle.test.tsx` | Adding or removing an article from a list updates its membership and saved flag in place, without refetching the article or its tools. |
+| `tutor-screen.test.tsx` | When the AI tutor is unavailable, its explanation is shown instead of nothing. |
 | `word-cache.test.tsx` | Saving or removing a word marks every article's key words stale without touching the article text. |
 | `quiz-cache.test.tsx` | A submitted quiz attempt goes to the front of the cached history, and Today and assignments refresh when Today is next shown. |
 | `refresh-on-return.test.ts` | Returning to a tab costs no network unless learning changed or data is stale, refetches only on-screen data, and refreshes once per change. |
