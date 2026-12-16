@@ -103,7 +103,9 @@ draw each frame once:
   second. On Android the
   article web views have no overscroll stretch, which redrew the page for
   about 12 frames on every drag against the top or bottom; the title and the
-  end-of-article panel already mark the ends.
+  end-of-article panel already mark the ends. Article images load only as the
+  learner nears them (`loading="lazy"`), so an article left early does not
+  download every image below the fold.
 - Each pixel of the background is painted once. The window paints it
   (`expo-system-ui`, following the light or dark palette) under the tabs, which
   sit at the bottom of the root stack and are transparent; pushed screens such
@@ -261,7 +263,7 @@ default.
 | `pkce.test.ts` | Base64/base64url encoding against Node, RFC 7636 S256 challenges, state format. |
 | `browser-sign-in.test.ts` | Authorize URL, redirect parsing, state mismatch, denial, malformed input. |
 | `session.test.ts` | Password and browser sign-in against the real contract client with a fake server; cancellation and forged-state handling; sign-out revokes with the bearer token and always clears it. |
-| `reader.test.ts` | Message validation, document escaping and CSP nonce, static (script-free) documents, progress throttling and flush. |
+| `reader.test.ts` | Message validation, document escaping and CSP nonce, static (script-free) documents, lazy article images, progress throttling and flush. |
 | `reader-script.test.ts` | The injected reader script in a DOM: selection anchors, painting highlights, resizing text, and progress posted only for new furthest positions, one per burst of scrolling. |
 | `feed-pages.test.tsx` | The first feed page uses the server's size and later pages ask for the largest the contract allows. |
 | `refresh-on-return.test.ts` | Returning to a tab costs no network unless learning changed or data is stale, refetches only on-screen data, and refreshes once per change. |

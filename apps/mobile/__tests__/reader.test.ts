@@ -1,6 +1,6 @@
 import { CLEAR_SELECTION_SCRIPT, highlightPaintScript } from "@/reader/highlights";
 import { createProgressReporter } from "@/reader/progress";
-import { buildReaderDocument, escapeHtml, plainTextToHtml } from "@/reader/reader-document";
+import { buildReaderDocument, escapeHtml, lazyImages, plainTextToHtml } from "@/reader/reader-document";
 import { parseReaderMessage } from "@/reader/reader-messages";
 import { readerPalettes } from "@/ui/theme";
 
@@ -153,6 +153,18 @@ describe("createProgressReporter", () => {
     reporter.flush();
     reporter.flush();
     expect(sent).toEqual([10, 25]);
+  });
+});
+
+describe("lazyImages", () => {
+  test("defers every article image, whatever its case or attributes", () => {
+    expect(lazyImages('<p>a</p><img src="https://x/1.png" alt="one"><IMG SRC="https://x/2.png"/><img/>')).toBe(
+      '<p>a</p><img loading="lazy" decoding="async" src="https://x/1.png" alt="one"><IMG loading="lazy" decoding="async" SRC="https://x/2.png"/><img loading="lazy" decoding="async"/>',
+    );
+  });
+
+  test("leaves text and other tags alone", () => {
+    expect(lazyImages("<p>an <imgur> link and img text</p>")).toBe("<p>an <imgur> link and img text</p>");
   });
 });
 

@@ -252,6 +252,16 @@ export function plainTextToHtml(text: string): string {
     .join("\n");
 }
 
+/**
+ * Marks the article's images to load only as the learner nears them, so an
+ * article opened and left early does not download (and wake the radio for)
+ * every image below the fold. The server's sanitizer allows only src, alt,
+ * and title on images, so the attributes are never already present.
+ */
+export function lazyImages(html: string): string {
+  return html.replace(/<img(?=[\s/>])/gi, '$& loading="lazy" decoding="async"');
+}
+
 export function buildReaderDocument(input: ReaderDocumentInput): string {
   const { palette } = input;
   const fontSize = Math.round(input.fontSize ?? 18);
@@ -294,7 +304,7 @@ export function buildReaderDocument(input: ReaderDocumentInput): string {
 <article>
 <h1>${escapeHtml(input.title)}</h1>
 ${byline}
-<div id="rw-prose">${input.html}</div>
+<div id="rw-prose">${lazyImages(input.html)}</div>
 </article>
 ${input.interactive === false ? "" : `<script nonce="${nonce}">${READER_SCRIPT}</script>`}
 </body>
