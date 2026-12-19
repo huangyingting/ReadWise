@@ -1,7 +1,7 @@
 ---
 type: "runbook"
 status: "current"
-last_updated: "2026-12-14"
+last_updated: "2026-12-19"
 description: "Documents release gates, migration workflow, deployment checks, rollback decision tree, and post-release monitoring. Captures current quality tiers, database target handling, build/dev caveats, smoke verification, and rollback process."
 ---
 
@@ -11,6 +11,29 @@ This runbook covers the end-to-end release process for ReadWise: preflight
 quality gates, migration steps for both database targets, deployment, smoke
 verification, rollback decision tree, and post-release monitoring. Use it as a
 checklist for every production change.
+
+## Branches and automatic releases
+
+Development lands on `dev` (direct pushes or feature PRs). Dependabot also
+targets `dev` for npm and GitHub Actions; merge its passing PRs there before
+promoting. Open a squash PR from `dev` to `main`: `main` rejects direct pushes,
+force pushes, deletion, and PRs from other branches, including administrator
+bypasses. The required check is **CI summary**; it includes dependency review
+on PRs and fails if any required gate is red.
+
+After that PR is merged, its `main` push starts CI again. The `Release`
+workflow waits for **CI summary** and **E2E smoke (Playwright)** to pass, then
+creates a GitHub Release with generated notes and invokes the VM deployment
+using the release tag. It never releases a superseded `main` commit. The mobile
+iOS Simulator build is post-merge but does not gate release creation.
+
+Tags use semantic versions: `feat` bumps minor, breaking changes bump major,
+and other commits bump patch. The latest semantic tag is reused when rerunning
+the same commit; if the previous tag is outside `main` ancestry, only the
+current commit is considered and the safe default is patch. The existing
+`v0.1.0` tag is the baseline. Preview the next tag with
+`npm run release:version`. To retry a completed main-push CI run, dispatch
+`Release` with its exact commit SHA; it is idempotent.
 
 ## Release workflow
 

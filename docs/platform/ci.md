@@ -1,7 +1,7 @@
 ---
 type: "testing"
 status: "current"
-last_updated: "2026-12-15"
+last_updated: "2026-12-19"
 description: "Documents CI quality gates, production container builds, native coverage, the mobile app job, test tiers, isolated Playwright configuration, UI audit sharding/artifacts, generated-doc drift checks, and release-readiness automation."
 ---
 
@@ -83,7 +83,8 @@ to a few seconds, so the signal clarity is worth the small extra cost.
   the full graph contains any unapproved HIGH/CRITICAL advisory; dependency
   review separately blocks PRs that add or update
   HIGH/CRITICAL vulnerable packages. These gates apply to PRs targeting both
-  `main` and `dev`.
+  `main` and `dev`. `main` also enforces that a pull request comes from this
+  repository's `dev` branch; feature branches should target `dev`, not `main`.
 - **E2E is tiered off PRs.** Browser runs are slower and more prone to flakiness,
   so smoke runs **after merge** (push to `main` or `dev`), **nightly** (release
   readiness), and **on demand** (the *Run workflow* button). Because the E2E jobs
@@ -95,6 +96,31 @@ to a few seconds, so the signal clarity is worth the small extra cost.
   set to true. CI splits it into four shards (`npm run test:e2e:ui-audit:full`,
   scenarios in `apps/web/e2e/support/ui-audit.ts`). A failing night opens a
   `nightly-failure` issue (see [Failure summaries](#failure-summaries)).
+
+### Branch protection and release gates
+
+`main` requires a pull request, a green **CI summary**, an up-to-date branch,
+resolved conversations, and linear history; force pushes and deletion are
+disabled, including for administrators. The summary fails when any required
+gate fails, and on PRs it also requires dependency review. It rejects a PR to
+`main` unless its head is this repository's `dev` branch. No approval count is
+required because the repository can be maintained by a single owner; add one
+later if more maintainers are available.
+
+`dev` is the integration branch and allows direct development pushes. Dependabot
+targets `dev` for npm and GitHub Actions updates; merge those PRs there after
+their checks pass, then promote `dev` to `main` with a squash PR. The release
+workflow waits for **CI summary** and **E2E smoke (Playwright)** from the
+post-merge `main` push. The mobile iOS Simulator build remains post-merge and
+does not gate release creation.
+
+The versioned GitHub protection payload is
+`.github/branch-protection.json`. An administrator can apply it with:
+
+```bash
+gh api --method PUT repos/huangyingting/ReadWise/branches/main/protection \
+  --input .github/branch-protection.json
+```
 
 ### E2E blocking decision (explicit)
 

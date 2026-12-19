@@ -23,6 +23,7 @@
     "docs:index": "node --experimental-strip-types --no-warnings scripts/docs-index.ts",
     "docs:check": "node --experimental-strip-types --no-warnings scripts/docs-index.ts --check",
     "docs:screenshots": "npm run screenshots:user-guide -w @readwise/web --",
+    "release:version": "node --experimental-strip-types --no-warnings scripts/release-version.ts",
     "audit:dependencies": "node --experimental-strip-types --no-warnings scripts/audit-dependencies.ts"
   },
   "engines": {

@@ -259,8 +259,13 @@ export async function runProviderWorker(
   return { translated, remaining: countRemaining(options) };
 }
 
-export async function main(): Promise<number> {
-  const argv = process.argv.slice(2);
+export async function main(
+  argv = process.argv.slice(2),
+  deps: {
+    run?: typeof runProviderWorker;
+    register?: typeof registerShutdownSignals;
+  } = {},
+): Promise<number> {
   if (parseFlag(argv, "--help", "-h")) {
     console.log("Usage: provider-worker.ts [--db provider] [--concurrency 16] [--batch-size 64]");
     return 0;
@@ -273,7 +278,7 @@ export async function main(): Promise<number> {
     index++;
   }
   const controller = new AbortController();
-  registerShutdownSignals(controller, { info: console.log, warn: console.warn });
+  (deps.register ?? registerShutdownSignals)(controller, { info: console.log, warn: console.warn });
   const options: ProviderWorkerOptions = {
     providerDir: resolve(fileURLToPath(new URL("../../prisma/provider-dbs", import.meta.url))),
     provider: parseString(argv, "--db") ?? undefined,
@@ -285,7 +290,7 @@ export async function main(): Promise<number> {
     signal: controller.signal,
   };
   try {
-    const result = await runProviderWorker(options);
+    const result = await (deps.run ?? runProviderWorker)(options);
     if (!controller.signal.aborted && result.remaining !== 0) return 1;
     return 0;
   } catch (error) {

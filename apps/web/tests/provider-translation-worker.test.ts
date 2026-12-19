@@ -321,6 +321,25 @@ test("readiness waits for both health and the requested model before allowing tr
   assert.equal(checks, 4);
 });
 
+test("readiness rejects malformed model inventories and pre-aborted signals", async (t) => {
+  const { options } = fixture(t);
+  t.mock.method(console, "warn", () => undefined);
+  const replies = [null, { data: "invalid" }, { data: [null, {}, "invalid", { id: "wrong" }] }, { data: [{ id: options.model }] }];
+  let checks = 0;
+  await waitForVllm(options, {
+    translate: async () => result(),
+    sleep: async () => undefined,
+    fetch: async (input) => {
+      if (String(input).endsWith("/health")) return new Response(null, { status: 200 });
+      return Response.json(replies[checks++]);
+    },
+  });
+  assert.equal(checks, 4);
+  const controller = new AbortController();
+  controller.abort();
+  await assert.rejects(waitForVllm({ ...options, signal: controller.signal }), { name: "AbortError" });
+});
+
 test("readiness and provider requests abort promptly without starting further retries", async (t) => {
   const { options } = fixture(t);
   t.mock.method(console, "warn", () => undefined);
@@ -367,6 +386,28 @@ test("worker CLI help is side-effect free and rejects unknown or incomplete argu
   } finally {
     process.argv = previous;
   }
+});
+
+test("worker CLI parses its options and returns failures or aborts without leaking errors", async (t) => {
+  t.mock.method(console, "log", () => undefined);
+  const seen: ProviderWorkerOptions[] = [];
+  const deps = {
+    register: () => undefined,
+    run: async (options: ProviderWorkerOptions) => {
+      seen.push(options);
+      return { translated: 0, remaining: 1 };
+    },
+  };
+  assert.equal(await main(["--db", "fixture", "--concurrency", "2", "--batch-size", "3"], deps), 1);
+  assert.equal(seen[0]?.provider, "fixture");
+  assert.equal(seen[0]?.concurrency, 2);
+  assert.equal(seen[0]?.batchSize, 3);
+  assert.equal(await main(["--db", "fixture"], { ...deps, run: async () => ({ translated: 1, remaining: 0 }) }), 0);
+  await assert.rejects(main(["--db", "fixture"], { ...deps, run: async () => { throw new Error("failure"); } }), /failure/);
+  assert.equal(await main(["--db", "fixture"], {
+    register: (controller) => controller.abort(),
+    run: async () => { throw new Error("aborted"); },
+  }), 0);
 });
 
 test("vLLM service timeout accepts explicit configuration and rejects invalid timer bounds", async (t) => {

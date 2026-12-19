@@ -6,6 +6,7 @@ updates:
   # Security updates are always opened regardless of this schedule.
   - package-ecosystem: "npm"
     directory: "/"
+    target-branch: "dev"
     schedule:
       interval: "weekly"
       day: "monday"
@@ -48,6 +49,7 @@ updates:
   # tracked and updated. Security updates open immediately.
   - package-ecosystem: "github-actions"
     directory: "/"
+    target-branch: "dev"
     schedule:
       interval: "weekly"
       day: "monday"
