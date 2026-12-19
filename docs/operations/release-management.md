@@ -93,7 +93,8 @@ rm -rf apps/web/.next
 npm run build
 ```
 
-All four required CI jobs must be green before proceeding:
+All required CI jobs must be green before proceeding; **CI summary** is the
+protected branch check:
 
 | Gate | CI job name | Required |
 | --- | --- | :-: |
@@ -101,7 +102,11 @@ All four required CI jobs must be green before proceeding:
 | Unit tests | `unit-tests` | ✅ |
 | Production build | `build` | ✅ |
 | PostgreSQL migrate + integration | `db-integration` | ✅ |
-| E2E smoke (Playwright) | `e2e-smoke` | post-merge |
+| PostgreSQL container builds | `container-builds` | ✅ |
+| Supply-chain hygiene | `supply-chain` | ✅ |
+| Mobile typecheck, lint, tests and bundles | `mobile` | ✅ |
+| Dependency review (PRs only) | `dependency-review` | ✅ |
+| E2E smoke (Playwright) | `e2e-smoke` | post-merge release gate |
 
 E2E smoke runs automatically after merge to `main` and nightly; it is not a PR
 gate. Verify the most recent nightly or post-merge E2E run is green before
