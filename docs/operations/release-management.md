@@ -35,6 +35,11 @@ current commit is considered and the safe default is patch. The existing
 `npm run release:version`. To retry a completed main-push CI run, dispatch
 `Release` with its exact commit SHA; it is idempotent.
 
+After a squash merge, `.github/workflows/sync-dev.yml` merges `main` back into
+`dev` automatically so the next promotion starts from an up-to-date branch. It
+never force-pushes; resolve conflicts manually if development continued on
+`dev` during the promotion.
+
 ## Release workflow
 
 ```mermaid

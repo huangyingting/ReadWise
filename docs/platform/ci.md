@@ -114,6 +114,11 @@ workflow waits for **CI summary** and **E2E smoke (Playwright)** from the
 post-merge `main` push. The mobile iOS Simulator build remains post-merge and
 does not gate release creation.
 
+After a squash merge, `.github/workflows/sync-dev.yml` merges `main` back into
+`dev` so the integration branch stays up to date for the next promotion. If
+developers changed the same files on `dev` meanwhile, resolve that sync conflict
+manually; the workflow never force-pushes.
+
 The versioned GitHub protection payload is
 `.github/branch-protection.json`. An administrator can apply it with:
 
