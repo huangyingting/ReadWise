@@ -1,7 +1,7 @@
 ---
 type: "reference"
 status: "current"
-last_updated: "2026-12-15"
+last_updated: "2026-12-19"
 description: "The versioned client API (/api/v1): contract package, authentication with cookies or device tokens, capabilities, errors and machine codes, pagination, privacy rules, endpoint domains, and how to add or change an endpoint."
 ---
 
@@ -59,7 +59,9 @@ it:
 `defineV1FileRoute` validates input the same way and lets the handler return the
 `Response` itself, for `responseKind: "file"` endpoints (exports, narration
 audio, Prometheus metrics). Clients read those with `download()` or link to
-`buildUrl(endpoint, …)`.
+`buildUrl(endpoint, …)`. Authenticated file responses default to
+`Cache-Control: private, no-store`; an explicit private cache policy (such as
+narration audio's private one-hour cache) is preserved.
 
 ## Authentication
 

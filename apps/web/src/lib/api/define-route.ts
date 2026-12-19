@@ -150,5 +150,16 @@ type V1FileHandler<E extends Endpoint, S> = (ctx: V1Context<E, S>) => Promise<Re
 export function defineV1FileRoute<E extends Endpoint & { auth: "user"; responseKind: "file" }>(endpoint: E, handler: V1FileHandler<E, Session>): ReturnType<typeof createHandler>;
 export function defineV1FileRoute<E extends Endpoint & { auth: "public"; responseKind: "file" }>(endpoint: E, handler: V1FileHandler<E, null>): ReturnType<typeof createHandler>;
 export function defineV1FileRoute(endpoint: Endpoint, handler: (ctx: never) => Promise<Response> | Response) {
-  return platformHandler(endpoint, async (ctx) => handler(handlerInput(endpoint, ctx)));
+  return platformHandler(endpoint, async (ctx) => {
+    const response = await handler(handlerInput(endpoint, ctx));
+    if (endpoint.auth !== "user") return response;
+    const directives = (response.headers.get("Cache-Control") ?? "")
+      .toLowerCase()
+      .split(",")
+      .map((directive) => directive.trim());
+    if (!directives.includes("public") && (directives.includes("private") || directives.includes("no-store"))) return response;
+    const headers = new Headers(response.headers);
+    headers.set("Cache-Control", "private, no-store");
+    return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+  });
 }

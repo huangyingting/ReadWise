@@ -58,6 +58,8 @@ test("isPrivateIPv4 flags private/loopback/link-local/metadata ranges", async ()
       "192.0.2.5",
       "198.51.100.9",
       "203.0.113.7",
+      "100.64.0.1",
+      "224.0.0.1",
       "240.0.0.1",
       "not-an-ip",
     ],
@@ -75,16 +77,30 @@ test("isPrivateIPv4 flags private/loopback/link-local/metadata ranges", async ()
 
 test("isPrivateIPv6 flags loopback/unique-local/link-local", async () => {
   const { isPrivateIPv6 } = await import("@/lib/scraper/ssrf");
-  assertAddressPrivacy(["::1", "::", "fc00::1", "fd12:3456::1", "fe80::1"], isPrivateIPv6, true, "private");
+  assertAddressPrivacy(["::1", "::", "fc00::1", "fd12:3456::1", "fe80::1", "fe90::1", "febf::1", "fec0::1", "ff02::1", "2001:db8::1"], isPrivateIPv6, true, "private");
   assertAddressPrivacy(["2606:4700:4700::1111", "2001:4860:4860::8888"], isPrivateIPv6, false, "public");
+  assertAddressPrivacy(["not-an-ip", "fe80:::1", "fe80::1%eth0"], isPrivateIPv6, true, "private");
 });
 
 test("isPrivateAddress catches IPv4-mapped IPv6 metadata/loopback", async () => {
   const { isPrivateAddress } = await import("@/lib/scraper/ssrf");
   assert.equal(isPrivateAddress("::ffff:169.254.169.254"), true);
   assert.equal(isPrivateAddress("::ffff:127.0.0.1"), true);
+  assert.equal(isPrivateAddress("::ffff:a9fe:a9fe"), true);
+  assert.equal(isPrivateAddress("::ffff:7f00:1"), true);
+  assert.equal(isPrivateAddress("::7f00:1"), true);
+  assert.equal(isPrivateAddress("::ffff:0:7f00:1"), true);
   assert.equal(isPrivateAddress("::ffff:8.8.8.8"), false);
+  assert.equal(isPrivateAddress("::ffff:808:808"), false);
   assert.equal(isPrivateAddress("[::1]"), true);
+});
+
+test("resolveAndPin rejects all link-local and hex-mapped private IPv6 forms", async () => {
+  const { resolveAndPin } = await import("@/lib/scraper/ssrf");
+  for (const address of ["fe90::1", "febf::1", "::ffff:a9fe:a9fe", "::ffff:7f00:1"]) {
+    lookupResult = [{ address: "93.184.216.34", family: 4 }, { address, family: 6 }];
+    await assert.rejects(resolveAndPin("https://mixed.example/"), /private_address/, address);
+  }
 });
 
 test("resolveAndPin returns a validated address for a public host", async () => {

@@ -1,7 +1,7 @@
 ---
 type: "reference"
 status: "current"
-last_updated: "2026-12-14"
+last_updated: "2026-12-19"
 description: "Documents MediaAsset ownership, canonical speech asset pointers, content-addressed keys, two-phase asset retirement, and rebuild replacement flow."
 ---
 
@@ -163,8 +163,10 @@ npm run maintenance:orphan-narration -w @readwise/web -- --execute --limit 200
 The sweep skips assets newer than the grace window (60 minutes by default,
 `--grace-minutes`), deletes the blob first, and deletes the row only when the
 blob deletion succeeded, so failures retry on the next run. With no storage
-configured it deletes nothing. Output is counts only. The sweep is not
-scheduled; run it after bulk rebuilds or force re-scrapes.
+configured it deletes nothing. Azure container and blob deletion errors reject
+the storage operation; only a missing object is idempotent success. Output is
+counts only. The sweep is not scheduled; run it after bulk rebuilds or force
+re-scrapes.
 
 **Objects with no row at all** (failed retirement, raw database cascade, or
 failed migration cleanup) need a comparison of object-storage keys against

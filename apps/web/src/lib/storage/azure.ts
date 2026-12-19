@@ -122,15 +122,17 @@ export class AzureBlobMediaStorage implements MediaStorage {
 
   async delete(storageKey: string): Promise<void> {
     const container = await this.getContainer();
-    if (!container) return;
+    if (!container) throw new Error("Azure Blob Storage container unavailable");
     try {
       const blobClient = container.getBlockBlobClient(storageKey);
       await blobClient.deleteIfExists();
     } catch (err) {
+      if (statusCodeFromError(err) === 404) return;
       log.warn("storage.azure_delete_failed", {
         machineReason: "storage_delete_failed",
         statusCode: statusCodeFromError(err),
       });
+      throw new Error("Azure Blob Storage delete failed", { cause: err });
     }
   }
 }

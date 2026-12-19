@@ -62,7 +62,16 @@ function requestHeaders(init: FetchCoreInit): Record<string, string> {
 
 function decodeBodyBuffer(buffer: Buffer, maxBytes: number): string {
   if (buffer.length >= 2 && buffer[0] === 0x1f && buffer[1] === 0x8b) {
-    const decoded = gunzipSync(buffer);
+    if (maxBytes <= 0) throw new Error(`Response too large: decompressed body exceeds limit of ${maxBytes} bytes`);
+    let decoded: Buffer;
+    try {
+      decoded = gunzipSync(buffer, { maxOutputLength: maxBytes });
+    } catch (error) {
+      if (error instanceof Error && "code" in error && error.code === "ERR_BUFFER_TOO_LARGE") {
+        throw new Error(`Response too large: decompressed body exceeds limit of ${maxBytes} bytes`);
+      }
+      throw error;
+    }
     if (decoded.byteLength > maxBytes) {
       throw new Error(`Response too large: decompressed body exceeds limit of ${maxBytes} bytes`);
     }

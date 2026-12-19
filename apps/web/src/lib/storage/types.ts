@@ -28,6 +28,7 @@ export interface MediaStorage {
   readonly kind: MediaStorageKind;
   put(input: PutMediaInput): Promise<PutMediaResult>;
   get(storageKey: string): Promise<Buffer | null>;
+  /** Missing objects are already deleted; other failures must reject so callers can retry. */
   delete(storageKey: string): Promise<void>;
 }
 

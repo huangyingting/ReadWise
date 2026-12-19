@@ -70,6 +70,7 @@ let errorFlushes: number;
 let heartbeatEvents: string[];
 
 function resetState(): void {
+  delete process.env.CANDIDATE_INGEST_ENABLED;
   aiConfigured = true;
   speechConfigured = true;
   supportedLanguages = new Set(["es", "fr"]);
@@ -529,6 +530,15 @@ test("worker main covers help, translation validation, provider warnings, and wo
   assert.deepEqual(heartbeatEvents, ["start:worker-test:/tmp/readwise-worker-heartbeat", "stop"]);
   assert.equal(opts.workerId, "worker-test", "the heartbeat and job locks share the worker id");
   assert.equal(typeof opts.activity?.polled, "function");
+});
+
+test("worker refuses candidate ingest when the production runner is not wired", async () => {
+  process.env.CANDIDATE_INGEST_ENABLED = "true";
+  const run = await runMain(workerPath, workerScript.main, ["--once"]);
+  assert.equal(run.result, 1);
+  assert.match(run.errors.join("\n"), /requires the production candidate-ingest runner/);
+  assert.equal(workerCalls.length, 0);
+  assert.equal(discoverySyncCalls, 0);
 });
 
 test("worker main skips discovery and backfill crawling when the scraper kill switch is off", async () => {

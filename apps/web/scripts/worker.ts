@@ -12,6 +12,7 @@ import { syncCanaryDiscoverySources } from "@/lib/scraper/incremental/canary-reg
 import { isAiConfigured } from "@/lib/ai";
 import { isSpeechConfigured } from "@/lib/speech";
 import { isScraperFeatureEnabled } from "@/lib/runtime-config/feature-flags";
+import { isCandidateIngestEnabled } from "@/lib/runtime-config/scraper";
 import { isSupportedLanguage } from "@/lib/translation";
 import { flushErrorRecords, registerPersistentErrorSink } from "@/lib/observability/error-store";
 import { runCli, isMain, addUniqueFromCsv, warnUnknown, registerShutdownSignals } from "./lib/cli";
@@ -155,6 +156,10 @@ async function main(): Promise<number> {
   }
 
   if (!validateTranslateLangs(args.translateLangs)) {
+    return 1;
+  }
+  if (isCandidateIngestEnabled()) {
+    console.error("CANDIDATE_INGEST_ENABLED=true requires the production candidate-ingest runner; keep it disabled until wired.");
     return 1;
   }
 

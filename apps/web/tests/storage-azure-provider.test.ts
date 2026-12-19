@@ -11,7 +11,7 @@ const logger = {
   warn: (event: string, meta?: Record<string, unknown>) => loggerEntries.push({ event, meta }),
 };
 
-type AzureMode = "ok" | "container-fails" | "download-no-stream" | "download-error" | "delete-error";
+type AzureMode = "ok" | "container-fails" | "download-no-stream" | "download-error" | "delete-error" | "delete-missing";
 
 let mode: AzureMode;
 let constructedUrl: string | null;
@@ -44,6 +44,7 @@ before(() => {
         getBlockBlobClient: (key: string) => ({
           deleteIfExists: async () => {
             if (mode === "delete-error") throw new Error("delete failed with private article sentence");
+            if (mode === "delete-missing") throw Object.assign(new Error("missing"), { statusCode: 404 });
             deletedKeys.push(key);
           },
           download: async () => {
@@ -132,11 +133,16 @@ test("AzureBlobMediaStorage downloads chunks and degrades on read/delete/contain
   assert.equal(await storage.get("speech/key.mp3"), null);
 
   mode = "delete-error";
-  await assert.doesNotReject(() => storage.delete("speech/key.mp3"));
+  await assert.rejects(() => storage.delete("speech/key.mp3"), (error: unknown) => {
+    assert.ok(error instanceof Error);
+    assert.match(error.message, /delete failed/i);
+    assert.doesNotMatch(error.message, /private article sentence/);
+    return true;
+  });
 
   mode = "container-fails";
   assert.equal(await storage.get("speech/key.mp3"), null);
-  await assert.doesNotReject(() => storage.delete("speech/key.mp3"));
+  await assert.rejects(() => storage.delete("speech/key.mp3"), /container unavailable/i);
   await assert.rejects(
     () =>
       storage.put({
@@ -156,4 +162,13 @@ test("AzureBlobMediaStorage downloads chunks and degrades on read/delete/contain
   assert.ok(
     loggerEntries.some((entry) => entry.meta?.machineReason === "container_unavailable"),
   );
+});
+
+test("AzureBlobMediaStorage treats a missing blob as already deleted", async () => {
+  const storage = await createAzureStorage({
+    connectionString: "UseDevelopmentStorage=true",
+    container: "media",
+  });
+  mode = "delete-missing";
+  await assert.doesNotReject(() => storage.delete("speech/missing.mp3"));
 });

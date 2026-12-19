@@ -134,6 +134,7 @@ test("GET /speech/audio serves bytes from MediaStorage when storageKey is set", 
   assert.equal(res.status, 200);
   assert.equal(res.headers.get("Content-Type"), "audio/mpeg");
   assert.equal(res.headers.get("Accept-Ranges"), "bytes");
+  assert.equal(res.headers.get("Cache-Control"), "private, max-age=3600");
   const body = Buffer.from(await res.arrayBuffer());
   assert.deepEqual(body, audioData);
 });

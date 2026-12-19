@@ -47,8 +47,9 @@ export class FilesystemMediaStorage implements MediaStorage {
   async delete(storageKey: string): Promise<void> {
     try {
       await fs.unlink(this.resolve(storageKey));
-    } catch {
-      // Idempotent: a missing file is already "deleted".
+    } catch (error) {
+      if (error instanceof Error && "code" in error && error.code === "ENOENT") return;
+      throw error;
     }
   }
 }
