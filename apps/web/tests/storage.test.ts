@@ -103,3 +103,15 @@ test("get rejects path-traversal keys", async () => {
   if (!storage) return;
   assert.equal(await storage.get("../../etc/passwd"), null);
 });
+
+test("delete ignores missing files but rejects traversal and filesystem failures", async () => {
+  process.env.MEDIA_STORAGE = "filesystem";
+  process.env.MEDIA_STORAGE_DIR = TEST_DIR;
+  const { getMediaStorage } = await import("@/lib/storage");
+  const storage = getMediaStorage();
+  assert.ok(storage);
+  await assert.doesNotReject(() => storage!.delete("speech/missing.mp3"));
+  await assert.rejects(() => storage!.delete("../../etc/passwd"), /escapes media base directory/);
+  await fs.mkdir(path.join(TEST_DIR, "speech"), { recursive: true });
+  await assert.rejects(() => storage!.delete("speech"), /EISDIR|EPERM/);
+});

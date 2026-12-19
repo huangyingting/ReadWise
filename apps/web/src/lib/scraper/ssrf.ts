@@ -7,6 +7,7 @@
  *   const html = await safeFetchHtml(rawUrl); // validate + fetch in one call
  */
 import dns from "dns";
+import { isIP } from "node:net";
 import { redactUrlForLog } from "@/lib/security/redaction";
 
 type DnsAddress = { address: string; family: number };
@@ -53,10 +54,8 @@ export function ssrfFailureDetails(err: unknown, rawUrl: string): SsrfFailureDet
 
 /** Checks whether a dotted-decimal IPv4 address falls in a private range. */
 export function isPrivateIPv4(ip: string): boolean {
+  if (isIP(ip) !== 4) return true;
   const parts = ip.split(".").map(Number);
-  if (parts.length !== 4 || parts.some((n) => isNaN(n) || n < 0 || n > 255)) {
-    return true; // malformed — reject
-  }
   const [a, b] = parts;
   return (
     a === 0 || // 0.x.x.x — this-network
@@ -68,6 +67,8 @@ export function isPrivateIPv4(ip: string): boolean {
     (a === 192 && b === 0 && parts[2] === 2) || // 192.0.2/24 — TEST-NET-1
     (a === 198 && b === 51 && parts[2] === 100) || // 198.51.100/24 — TEST-NET-2
     (a === 203 && b === 0 && parts[2] === 113) || // 203.0.113/24 — TEST-NET-3
+    (a === 100 && b >= 64 && b <= 127) || // 100.64/10 — shared address space
+    (a >= 224 && a < 240) || // 224/4 — multicast
     a >= 240 // 240/4 — reserved / broadcast
   );
 }
@@ -76,27 +77,60 @@ function normalizeIpLiteral(ip: string): string {
   return ip.toLowerCase().replace(/^\[|\]$/g, "");
 }
 
+function ipv6Words(ip: string): number[] | null {
+  if (isIP(ip) !== 6 || ip.includes("%")) return null;
+  let value = ip;
+  if (value.includes(".")) {
+    const lastColon = value.lastIndexOf(":");
+    const ipv4 = value.slice(lastColon + 1);
+    if (isIP(ipv4) !== 4) return null;
+    const [a, b, c, d] = ipv4.split(".").map(Number);
+    value = `${value.slice(0, lastColon)}:${((a << 8) | b).toString(16)}:${((c << 8) | d).toString(16)}`;
+  }
+  const halves = value.split("::");
+  if (halves.length > 2) return null;
+  const left = halves[0] ? halves[0].split(":") : [];
+  const right = halves.length === 2 && halves[1] ? halves[1].split(":") : [];
+  if (halves.length === 1 && left.length !== 8) return null;
+  if (halves.length === 2 && left.length + right.length >= 8) return null;
+  const groups = halves.length === 2
+    ? [...left, ...Array<string>(8 - left.length - right.length).fill("0"), ...right]
+    : left;
+  if (groups.some((group) => !/^[0-9a-f]{1,4}$/i.test(group))) return null;
+  return groups.map((group) => Number.parseInt(group, 16));
+}
+
+function embeddedIPv4(words: number[]): string | null {
+  const mapped = words.slice(0, 5).every((word) => word === 0) && words[5] === 0xffff;
+  const compatible = words.slice(0, 6).every((word) => word === 0);
+  const translated = words.slice(0, 4).every((word) => word === 0) && words[4] === 0xffff && words[5] === 0;
+  if (!mapped && !compatible && !translated) return null;
+  return [words[6] >> 8, words[6] & 0xff, words[7] >> 8, words[7] & 0xff].join(".");
+}
+
 /** Checks whether an IPv6 address is loopback or in a private range. */
 export function isPrivateIPv6(ip: string): boolean {
   const lower = normalizeIpLiteral(ip);
+  const words = ipv6Words(lower);
+  if (!words) return true;
+  const embedded = embeddedIPv4(words);
+  if (embedded) return isPrivateIPv4(embedded);
   return (
-    lower === "::1" || // loopback
-    lower.startsWith("fc") || // fc00::/7 — unique-local
-    lower.startsWith("fd") || // fc00::/7 — unique-local
-    lower.startsWith("fe80") || // fe80::/10 — link-local
-    lower === "::" // unspecified
+    (words[0] & 0xfe00) === 0xfc00 || // fc00::/7 — unique-local
+    (words[0] & 0xffc0) === 0xfe80 || // fe80::/10 — link-local
+    (words[0] & 0xffc0) === 0xfec0 || // fec0::/10 — deprecated site-local
+    (words[0] & 0xff00) === 0xff00 || // ff00::/8 — multicast
+    (words[0] === 0x2001 && words[1] === 0x0db8) || // 2001:db8::/32 — documentation
+    words.every((word) => word === 0) || // :: — unspecified
+    (words.slice(0, 7).every((word) => word === 0) && words[7] === 1) // ::1 — loopback
   );
 }
 
 export function isPrivateAddress(address: string): boolean {
   const lower = normalizeIpLiteral(address);
-  // IPv4-mapped / IPv4-compatible IPv6 (e.g. ::ffff:127.0.0.1) — validate the
-  // embedded IPv4 against the IPv4 rules so a mapped private/metadata address
-  // can't slip through the IPv6 prefix checks.
-  const mapped = lower.match(/(?:::ffff:|::)(\d+\.\d+\.\d+\.\d+)$/);
-  if (mapped) return isPrivateIPv4(mapped[1]);
-  if (lower.includes(":")) return isPrivateIPv6(lower);
-  return isPrivateIPv4(lower);
+  if (isIP(lower) === 6) return isPrivateIPv6(lower);
+  if (isIP(lower) === 4) return isPrivateIPv4(lower);
+  return true;
 }
 
 function parseHttpUrl(rawUrl: string): URL {

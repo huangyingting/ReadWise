@@ -78,6 +78,7 @@ test("GET /api/vocabulary/export returns CSV by default", async () => {
 
   const disposition = res.headers.get("content-disposition") ?? "";
   assert.ok(disposition.includes(".csv"), "filename should end in .csv");
+  assert.equal(res.headers.get("cache-control"), "private, no-store");
 
   const body = await res.text();
   assert.ok(body.startsWith("word,explanation,example,articleId,savedAt"));
@@ -94,6 +95,7 @@ test("GET /api/vocabulary/export?format=anki returns TSV format", async () => {
 
   const disposition = res.headers.get("content-disposition") ?? "";
   assert.ok(disposition.includes(".txt"), "filename should end in .txt");
+  assert.equal(res.headers.get("cache-control"), "private, no-store");
 
   const body = await res.text();
   // Anki format: word\tback
@@ -104,4 +106,14 @@ test("GET /api/vocabulary/export?format=anki returns TSV format", async () => {
 test("GET /api/vocabulary/export?format=invalid returns 400", async () => {
   const res = await exportGET(getReq("http://test/api/vocabulary/export?format=invalid"));
   assert.equal(res.status, 400);
+});
+
+test("authenticated file routes replace unsafe explicit cache policies", async () => {
+  const { endpoints } = await import("@readwise/contracts");
+  const { defineV1FileRoute } = await import("@/lib/api/define-route");
+  const route = defineV1FileRoute(endpoints.exportWords, async () => new Response("private", {
+    headers: { "Cache-Control": "public, max-age=3600" },
+  }));
+  const res = await route(getReq("http://test/api/vocabulary/export"));
+  assert.equal(res.headers.get("cache-control"), "private, no-store");
 });

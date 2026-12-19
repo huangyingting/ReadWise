@@ -1,7 +1,7 @@
 ---
 type: "reference"
 status: "current"
-last_updated: "2026-12-15"
+last_updated: "2026-12-19"
 description: "Documents server-side runtime-config ownership, the direct process.env allowlist, typed environment helpers, and narrow build/test/maintenance adapters. Captures current env-var ownership, feature switches, optional-provider config, and server-only import boundaries."
 ---
 
@@ -211,6 +211,7 @@ does not import an SMTP client or hold the shared DKIM private key.
 | `SCRAPER_FETCH_429_BASE_MS` | `1000` | `scraper.ts` |
 | `SCRAPER_FETCH_429_MAX_MS` | `20000` | `scraper.ts` |
 | `SCRAPER_QUALITY_CLASSIFIER` | on unless `false` | `scraper.ts` |
+| `CANDIDATE_INGEST_ENABLED` | off unless `true`; the worker refuses to start when enabled until the production candidate-ingest runner is wired | `scraper.ts` |
 | `JINA_API_KEY` | optional reader-proxy token consumed by scraper fetch code | scraper fetch pipeline |
 
 ### Observability, security, analytics, cache, and rate limiting

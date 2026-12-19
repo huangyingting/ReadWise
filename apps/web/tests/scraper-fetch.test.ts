@@ -169,3 +169,21 @@ test("fetchHtml decodes gzip-compressed sitemap bodies", async () => {
 
   assert.equal(xml, "<urlset><url><loc>https://safe.example/a</loc></url></urlset>");
 });
+
+test("fetchText bounds gzip expansion before allocating the full decoded body", async () => {
+  const { fetchText } = await import("@/lib/scraper/fetch");
+  const previous = process.env.SCRAPER_MAX_BYTES;
+  process.env.SCRAPER_MAX_BYTES = "256";
+  try {
+    routes = {
+      "https://safe.example/bomb.gz": {
+        status: 200,
+        bodyBytes: gzipSync(Buffer.alloc(1024, "A")),
+      },
+    };
+    await assert.rejects(fetchText("https://safe.example/bomb.gz"), /decompressed body exceeds limit of 256 bytes/);
+  } finally {
+    if (previous === undefined) delete process.env.SCRAPER_MAX_BYTES;
+    else process.env.SCRAPER_MAX_BYTES = previous;
+  }
+});
