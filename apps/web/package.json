@@ -35,6 +35,7 @@
     "difficulty:eval": "node --experimental-strip-types --import ./scripts/register-ts.mjs --no-warnings scripts/difficulty-eval.ts",
     "db:migrate": "prisma migrate deploy && prisma generate",
     "db:reset": "prisma migrate reset --force --skip-seed && prisma generate",
+    "db:import-hf": "uv run --script scripts/import_provider_databases.py",
     "push-reminders": "npm run node-ts -- scripts/push-reminders.ts",
     "scrape:smithsonian": "npm run node-ts -- scripts/scrape-smithsonian.ts",
     "scrape:undark": "npm run node-ts -- scripts/scrape-undark.ts",

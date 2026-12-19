@@ -1,7 +1,7 @@
 ---
 type: "reference"
 status: "current"
-last_updated: "2026-12-14"
+last_updated: "2026-12-19"
 description: "Documents SQLite/PostgreSQL database setup, schema generation, migration workflows, local parity stack, and performance tuning entry points. Captures current Prisma schemas, DATABASE_URL/PRISMA_SCHEMA_PATH usage, migration tests, and data migration notes."
 ---
 
@@ -138,6 +138,45 @@ trackers/logs, and delete the files once validation and import are complete.
 Use placeholders in migration runbooks and CI fixtures. Keep real database URLs,
 passwords, OAuth secrets, and API keys only in local env files or deployment
 secret stores.
+
+### Import provider snapshots from Hugging Face
+
+`apps/web/scripts/import_provider_databases.py` imports provider SQLite snapshots
+from the private `huangyingting/readwise-db` Hugging Face bucket into an existing
+PostgreSQL database. It is not a PostgreSQL backup restore and does not replace
+the database or run migrations. Apply the PostgreSQL migrations first and use an
+isolated target when evaluating the import. Authenticate with `hf auth login` or
+`HF_TOKEN`; set `DATABASE_URL` to PostgreSQL. The script never prints credentials.
+
+```bash
+# Preview selected providers; no database connection or snapshot downloads.
+npm run db:import-hf -w @readwise/web -- --db atlas --db hbr --dry-run
+
+# Import all 20 providers; TTS is skipped by default.
+npm run db:import-hf -w @readwise/web -- --all-dbs
+
+# Include speech rows and full word timings for selected providers.
+npm run db:import-hf -w @readwise/web -- --db atlas --db hbr --tts
+```
+
+`--db` is repeatable and accepts a provider name (`atlas`), a full manifest path
+(`provider-dbs/atlas.db`), or an explicit non-provider snapshot (`local/dev.db`,
+`fixtures/ci.db`). `--all-dbs` selects only `provider-dbs/`; local and fixture
+snapshots are never implicitly imported. The default scope imports `Article`
+and `Translation`; `--tts` additionally imports speech `MediaAsset` rows and
+`ArticleSpeech` rows, including their full timing data. It does not import user,
+OAuth/session, operational, or other tables; two snapshots in the bucket already
+exclude their user/auth records. Private or tenant-owned articles are refused.
+
+The importer verifies each snapshot against the manifest SHA-256 and, when
+available, the remote Xet hash. Downloads are cached in
+`~/.cache/readwise-hf-db-import` (override with `--cache-dir`); reruns reuse
+verified files. An offline copy of the manifest and snapshot tree can be passed
+with `--local-dir`. Each database is committed atomically; a failed database
+rolls back and a rerun is idempotent. Source values win on stable ID or
+article/language/storage-key conflicts; unrelated unique-key conflicts fail
+rather than silently renaming data. The script preserves `MediaAsset.storageKey`;
+it does not download MP3s or change application playback configuration.
 
 ## Follow-up to fully flip the primary datasource
 
