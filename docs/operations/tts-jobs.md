@@ -175,6 +175,9 @@ uv run apps/web/scripts/copy_tts_to_huggingface.py --env-file apps/web/.env --dr
 uv run apps/web/scripts/copy_tts_to_huggingface.py --env-file apps/web/.env --public --workers 16 --batch-size 64
 ```
 
+For a large transfer on a machine with spare CPU and network capacity, set
+`HF_XET_HIGH_PERFORMANCE=1` before running the same command.
+
 Authenticate Hugging Face first with `hf auth login` or `HF_TOKEN`. Azure
 credentials can come from `AZURE_STORAGE_CONNECTION_STRING`, or from
 `AZURE_STORAGE_ACCOUNT` and `AZURE_STORAGE_KEY`. The script never prints
