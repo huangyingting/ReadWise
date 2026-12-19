@@ -33,7 +33,9 @@ the same commit; if the previous tag is outside `main` ancestry, only the
 current commit is considered and the safe default is patch. The existing
 `v0.1.0` tag is the baseline. Preview the next tag with
 `npm run release:version`. To retry a completed main-push CI run, dispatch
-`Release` with its exact commit SHA; it is idempotent.
+`Release` with its exact commit SHA; it is idempotent. The mobile iOS Simulator
+build runs on `dev` pushes, nightly, and manual dispatch, not on `main` pushes,
+so it cannot delay release creation.
 
 After a squash merge, `.github/workflows/sync-dev.yml` merges `main` back into
 `dev` automatically so the next promotion starts from an up-to-date branch. It

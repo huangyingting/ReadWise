@@ -32,7 +32,7 @@ concurrency:
 #   supply-chain      — lockfile + dependency audit (every PR; blocks on HIGH/CRITICAL)
 #   dependency-review — new-dep vulnerability scan (PRs only, blocks on HIGH)
 #   mobile            — Expo app typecheck + lint + jest + Android/iOS bundles (every PR)
-#   mobile-ios        — iOS Simulator build on macOS (push to main/dev + nightly + manual; NOT on PRs)
+#   mobile-ios        — iOS Simulator build on macOS (push to dev + nightly + manual; NOT on PRs/main release)
 #   e2e-smoke         — Playwright smoke          (push to main/dev + nightly + manual; NOT on PRs)
 #   e2e-ui-audit      — 560-case Playwright audit (nightly + manual full_ui_audit; sharded)
 #   ci-summary        — writes a pass/fail digest to the run summary
@@ -678,12 +678,12 @@ jobs:
   # ---------------------------------------------------------------------------
   # iOS Simulator build of the Expo app. Compiling iOS needs macOS and Xcode, so
   # this runs on a macOS runner; unsigned Simulator builds need no Apple account.
-  # Tiered like E2E (push to main/dev, nightly, manual) because macOS minutes
-  # are expensive; it is not a required PR gate.
+  # Tiered to dev pushes, nightly, and manual runs so it cannot delay a main
+  # release; it is not a required PR gate.
   # ---------------------------------------------------------------------------
   mobile-ios:
     name: Mobile app (iOS Simulator build)
-    if: github.event_name != 'pull_request'
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || (github.event_name == 'push' && github.ref == 'refs/heads/dev')
     needs: mobile
     # Expo SDK 59 native modules need Swift 6.2, which ships with Xcode 26.
     runs-on: macos-26
