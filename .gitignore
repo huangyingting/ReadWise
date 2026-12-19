@@ -41,6 +41,10 @@ provider-db-translations/
 *.tsbuildinfo
 next-env.d.ts
 
+# Python script caches
+__pycache__/
+*.py[cod]
+
 # test output
 test-results/
 playwright-report/

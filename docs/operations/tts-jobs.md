@@ -1,7 +1,7 @@
 ---
 type: "runbook"
 status: "current"
-last_updated: "2026-07-19"
+last_updated: "2026-12-19"
 description: "Documents Operations-owned TTS_GENERATE job scheduling and its boundary with Speech/Media. Captures current dedupe, retry, rebuild, worker, processing-step, and operator behavior for generated narration."
 ---
 
@@ -157,6 +157,33 @@ npm run speech:batch -w @readwise/web -- --all --loop --sleep 120000 --limit 100
 
 Shutdown is graceful: the first SIGINT/SIGTERM aborts sleep promptly and stops
 after the current pass; a second signal forces exit.
+
+## Mirror generated speech to Hugging Face
+
+`apps/web/scripts/copy_tts_to_huggingface.py` copies Azure `tts` container
+objects under `speech/` to the public Hugging Face bucket
+`huangyingting/readwise-tts`. It preserves exact object names and never reads
+provider databases or uploads database files. It does not delete Azure blobs.
+
+From the repository root:
+
+```bash
+# Preview source count and bytes; does not create or modify the destination.
+uv run apps/web/scripts/copy_tts_to_huggingface.py --env-file apps/web/.env --dry-run
+
+# Upload all audio, explicitly making the destination public.
+uv run apps/web/scripts/copy_tts_to_huggingface.py --env-file apps/web/.env --public --workers 16 --batch-size 64
+```
+
+Authenticate Hugging Face first with `hf auth login` or `HF_TOKEN`. Azure
+credentials can come from `AZURE_STORAGE_CONNECTION_STRING`, or from
+`AZURE_STORAGE_ACCOUNT` and `AZURE_STORAGE_KEY`. The script never prints
+credentials. Uploads are batched, retried, and verified against remote sizes;
+the SQLite checkpoint defaults to `~/.cache/readwise-hf-tts/transfer.sqlite3`
+and can be moved with `--state`. Re-running skips completed objects; use
+`--limit N` for a bounded trial and `--force` only to reupload matching objects.
+Use `--verify-sample N` to download N completed objects and compare their
+SHA-256 hashes; it is optional because it incurs a second transfer.
 
 ## Admin surface
 
