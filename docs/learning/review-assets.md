@@ -1,7 +1,7 @@
 ---
 type: "design"
 status: "current"
-last_updated: "2026-07-19"
+last_updated: "2026-12-14"
 description: "Documents review-asset conversion from highlights/notes into optional SRS study cards and Today reflection signals. Captures current low-pressure review-card creation, Progress/Study counts, privacy constraints, and additive Today reflection behavior."
 ---
 
@@ -11,7 +11,7 @@ Review assets turn a learner's **existing** highlights and notes into optional,
 low-pressure review material — without turning extensive reading into heavy
 coursework (#812, Today v1.1).
 
-- **Owning subsystem:** Learning (`src/lib/learning/review-assets.ts`)
+- **Owning subsystem:** Learning (`apps/web/src/lib/learning/review-assets.ts`)
 - **Reuses:** the flashcard/SRS store (`SavedWord` + SM-2), the annotation/note
   domain (`Highlight.note`), and the Today view model.
 - **Related issues:** #782, #787, #812
@@ -44,7 +44,12 @@ review loop.
   returns `null`.
 - **Idempotent:** converting the same passage again returns the existing card and
   never resets its SRS schedule.
-- **Route:** `POST /api/highlights/{id}/review-card` → `{ cardId, dueAt, created }`.
+- **Route:** `POST /api/v1/highlights/{id}/review-card` → `{ cardId, dueAt, created }`.
+- **UI:** **Add to flashcards** on each highlight card on the web Notes page
+  (`apps/web/src/components/reader/AddToFlashcardsButton.tsx`), on each
+  highlight in the mobile Words tab's Highlights list, and in the mobile
+  reader's highlight sheet. A repeat conversion
+  reports "Already in your flashcards".
 
 ### 2. Aggregate, content-free counts (Progress/Study)
 
@@ -68,8 +73,17 @@ one-sentence "after reading" reflection in the **existing note domain** — the
 - The Today view model exposes a purely additive `reflectionBonus`
   (`available` once reading is complete, plus display `label`) that never feeds
   steps, progress, the CTA, the completion tier, or the session status.
-- **Route:** `POST /api/today/reflection` → `{ ok, highlightId }` (gated by the
-  Today Session feature flag, mirroring the other `/api/today` routes).
+- **Route:** `POST /api/v1/today/reflection` → `{ ok, highlightId }` (gated by the
+  Today Session feature flag, mirroring the other `/api/v1/today` routes).
+- **UI:** once `reflectionBonus.available`, the web Today page renders an
+  optional "Bonus: reflect on your reading" card
+  (`apps/web/src/app/(app)/today/_components/TodayReflection.tsx`). The learner
+  picks one of their highlights in today's article (up to 20, newest first,
+  across reading levels) and writes a sentence; the field starts from that
+  highlight's existing note because saving replaces it. With no highlights the
+  card asks them to highlight a sentence first. The mobile Today tab shows the
+  same card once the reading step is complete (`apps/mobile/src/ui/TodayReflection.tsx`),
+  listing the learner's highlights on the article's original text.
 
 ## Privacy / safety
 

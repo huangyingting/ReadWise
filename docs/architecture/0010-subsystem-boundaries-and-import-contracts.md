@@ -1,310 +1,139 @@
 ---
 type: "architecture"
-status: "current"
-last_updated: "2026-07-19"
-description: "Architecture decision record for subsystem ownership, public APIs, private imports, and import-boundary enforcement. Captures current subsystem boundary contract, allowlist strategy, and phased enforcement expectations."
+status: "accepted"
+last_updated: "2026-12-14"
+description: "Architecture decision record for how the web app's code is organized: subsystem ownership, the apps/web/src directory layout, focused imports instead of aggregate barrels, private internals, the client/server boundary, and how each rule is enforced."
 ---
 
 # ADR-0010: Subsystem boundaries and import contracts
 
 - **Status:** Accepted
-- **Date:** 2026-06-26
-- **Related:** #668, #669, #673
+- **Date:** 2026-06-26 (revised 2026-12-14)
+- **Related:** [ADR-0011](./0011-api-first-platform-and-mobile-clients.md), [ADR-0012](./0012-monorepo-with-npm-workspaces.md)
 
 ## Import contract
 
 ```mermaid
 flowchart TD
-    n0["Cross-subsystem dependency"] --> n1["Public subsystem API"]
-    n1["Public subsystem API"] --> n2["Allowlist exception when required"]
-    n2["Allowlist exception when required"] --> n3["ESLint enforcement"]
-    n3["ESLint enforcement"] --> n4["Migration backlog"]
+    n0["Caller"] --> n1["Focused public module of the owning subsystem"]
+    n1 --> n2["Private internals stay inside the subsystem"]
+    n0 --> n3["use client file"]
+    n3 -->|blocked by lint| n4["Server-only modules"]
 ```
 ## Context
 
-ReadWise is organized around a small set of first-class subsystems: Access and
-Tenancy, Article Library, Content Ingestion, AI, Security, Runtime Config,
-Operations, Observability, Analytics, Media/Storage/Speech, Reader, Search and
-Recommendations, and Platform.
-
-The main architecture risk is not a missing functional area; it is boundary
-drift. Older flat `src/lib/*.ts` helpers coexist with newer subsystem
-directories, and high-risk cross-cutting concerns such as redaction,
-environment-variable parsing, provider access, route business logic, Prisma
-access, and telemetry metadata must stay owned by the right subsystem.
-
-This ADR records the agreed subsystem ownership model and import contract strategy.
+The web app (`apps/web`) is organized around subsystems that own data,
+permissions, providers, background work, or privacy policy. The main
+architectural risk is boundary drift: helpers accumulating as loose files,
+server-only code (Prisma, secrets, provider clients) leaking into client
+bundles, and environment parsing, redaction, or access predicates being
+re-implemented outside the subsystem that owns them.
 
 ## Decision
 
-ReadWise treats subsystem completeness as **production maintainability**. A
-first-class subsystem has a clear owner, documented public API, private
-internals, data/privacy/deletion rules, testing expectations, and operational
-guidance where relevant.
+1. **Every module lives in its owner's directory.** Domain and infrastructure
+   code lives under `apps/web/src/lib/<subsystem>/`; there are no loose files at
+   the `lib` root. UI lives under `apps/web/src/components/<area>/`, with the
+   design-system primitives in `apps/web/src/components/ui/`. Shared client
+   hooks live in `apps/web/src/hooks/`. Routes (`apps/web/src/app/`) are
+   protocol adapters.
+2. **Import focused modules, not aggregates.** Callers import the module that
+   does the job (`@/lib/push/commands`, `@/lib/learning/srs`). A subsystem
+   `index.ts` exists only when it is the implementation itself or production
+   code imports it; no aggregate barrel is kept for tests or "discoverability",
+   and none is added without a production caller.
+3. **Internals are private.** Provider clients, registries, runners, stores,
+   raw redaction, and modules that touch secrets or raw request payloads are not
+   imported from outside their subsystem.
+4. **Client code never imports server-only modules.** A `"use client"` file may
+   not import the database, auth and session guards, API handler glue, runtime
+   config, observability, security, the server cache, AI internals, or media
+   storage.
+5. **Route handlers are adapters.** They authenticate, validate against the
+   contract, call domain commands or queries, and map results to HTTP. Access
+   predicates, multi-model transactions, prompts, and job state machines belong
+   to the owning subsystem.
+6. **Prisma is infrastructure.** The client singleton
+   (`@/lib/database/prisma`) is shared, but data access, ownership and tenancy
+   predicates, and transaction boundaries belong to the subsystem that owns the
+   rule.
+7. **Cross-cutting pure helpers are shared leaves.** Helpers used by several
+   subsystems live in small leaf directories that import no domain code:
+   `lib/utils` (results, backoff, CSV, safe JSON), `lib/text` (normalization,
+   HTML sanitizing), `lib/format`, `lib/time`, and `lib/ui` (class names, focus
+   handling, theme, storage keys).
 
-The contract is intentionally pragmatic:
+## Alternatives considered
 
-- treat security, privacy, configuration, provider, and client/server safety
-  boundaries as the highest-risk contracts;
-- keep business-domain cleanup incremental and tied to touched code;
-- prefer small, intent-focused public interfaces over aggregate export barrels;
-- document exceptions explicitly rather than hiding them in comments.
+- **Flat `lib/` with naming conventions:** It grew to 70 loose files beside the
+  subsystem directories, with no owner for many of them.
+- **One public barrel per subsystem:** Barrels pull every module into the
+  importer's graph (including server code into client bundles), hide which
+  capability a caller depends on, and several existed only for tests.
+- **Feature folders mixing UI and server code:** They blur the client/server
+  boundary that the lint rule enforces by path.
 
-## Agreed principles
+## Consequences
 
-### 1. First-class subsystems are few and hard
+- Finding code follows ownership: a subsystem's code, tests, and docs line up.
+- Moving a module means updating its imports; there is no barrel to hide the
+  move.
+- New shared helpers must justify being a leaf (no domain imports) or belong to
+  a subsystem.
 
-Only modules with data ownership, permission implications, external providers,
-queues/background execution, security/privacy policy, or cross-page/domain impact
-should become first-class subsystems. Small utilities, feature-local helpers, and
-pure primitives should remain lightweight.
+## Subsystem ownership
 
-### 2. Public APIs are preferred over deep imports
-
-External callers should import a subsystem through its public entry point or an
-explicitly documented public submodule. Deep imports into provider, registry,
-runner, store, internal, or redaction modules are private by default.
-
-A root entry point is not required to aggregate every supported use case.
-Explicit public submodules are preferred when callers have distinct intents or
-runtime constraints. This keeps client-safe contracts, server actions,
-cross-domain integrations, storage formats, and delivery APIs from becoming one
-eagerly evaluated dependency surface.
-
-### 3. Security, privacy, and configuration boundaries harden first
-
-High-risk boundaries are stricter than broad business-domain cleanup:
-
-- sensitive-data redaction;
-- runtime configuration / environment-variable reads;
-- Prisma/client/server import safety;
-- raw AI provider access;
-- raw storage/provider secret access;
-- observability metadata scrubbing.
-
-Business-domain import boundaries are documented and reviewed, then tightened
-when stable public APIs exist.
-
-### 4. ADRs must be enforceable engineering rules
-
-This contract should not remain a vague architecture statement. It must map to
-lint/tests/allowlists, clear public API decisions, and review criteria.
-
-### 5. Route handlers are protocol adapters
-
-API routes should own auth/validation/transport concerns and call domain
-commands/queries/services. They should not own complex Prisma queries, access
-predicates, AI prompts, multi-model transactions, job state machines, or
-redaction policy.
-
-### 6. Prisma is infrastructure, not a business-rule escape hatch
-
-The singleton Prisma client is allowed as infrastructure. Domain data access,
-multi-model mutations, ownership predicates, visibility predicates, tenancy
-scoping, and transaction boundaries should belong to the relevant subsystem.
-
-## First-class subsystem ownership
-
-| Subsystem | Owns | Does not own | Boundary rule |
+| Subsystem | `apps/web/src/lib/` directories | Owns | Boundary rule |
 | --- | --- | --- | --- |
-| Access & Tenancy | Account lifecycle, export/delete, RBAC/capabilities, organizations, memberships, classrooms, assignments, tenant-aware cache/privacy rules. | Article visibility predicates, product analytics event stream, admin UI layout. | Provides identity, capability, and scope context; resource subsystems apply it to their own resources. |
-| Article Library | Article visibility/status/ownership/org scope semantics, readable/editable/admin predicates, listing read models, moderation/rights/takedown, article collections/bookmarks/list membership. | Scraper extraction, reader UI, background processing state machine. | Reader/search/recommendations/processing must consume Article Library access boundaries instead of rewriting them. |
-| Content Ingestion | Scraper provider registry, discovery/extraction/dedupe, SSRF/robots/max-byte controls, source health, URL/text intake until draft/private article creation. | Article access policy, reader experience, processing retries. | Import/scrape flows must create articles through the documented article lifecycle semantics. |
-| AI | Provider abstraction, chat facade, provider registry/runner internals, budgets/quotas, ledger, prompt registry, evals, model error normalization. | Feature-specific learning UX or route transport. | Provider/runner/registry/budget enforcement are private; feature-level AI services consume the public AI facade. |
-| Security | Redaction policy, CSRF, trusted IP, security events, audit metadata safety, rate-limit security posture. | Observability sinks, product analytics semantics, AI ledger business meaning. | One security-owned redaction policy must be reused by observability, analytics, audit, security events, and AI ledger. |
-| Runtime Config | Business configuration and environment-variable parsing/validation, readiness config report, typed feature configs. | Framework-only runtime constants such as narrowly allowed `NODE_ENV` / `NEXT_RUNTIME` uses. | Business modules consume typed config; direct `process.env` reads require allowlist justification. |
-| Operations / Background Processing | Durable job queue, worker loop, claim/lock/retry/dead-letter lifecycle, processing-step timeline, backfill/rebuild/repair orchestration, operator runbooks. | The domain-specific work performed by AI, Article Library, Media, or Learning. | Operations owns scheduling/recovery/observability; domains own the work semantics. |
-| Observability | Structured logging, request context/correlation, tracing, error capture/alert hooks, metrics registry/exporter, SLI/SLO catalog, investigation workflow. | AuditLog business meaning, AiInvocation ledger contract, Job state machine, AnalyticsEvent stream. | Observability exports and correlates signals but does not own business fact tables. |
-| Analytics | Product analytics event catalog, event sanitizer/writer/retention, product funnel/activation/retention/feature-usage queries and export contract. | Learner mastery, tenant reporting, AI usage ledger, job health, domain read-model ownership. | Analytics may aggregate reporting, but source facts remain owned by their domains. |
-| Media / Storage / Speech | Media assets, canonical storage keys/MIME/voice, local/Azure storage lifecycle and object metrics, cleanup/readiness; speech owns TTS provider and word-boundary generation. | Reader playback UX and background job scheduling. | Media owns asset lifecycle, Speech owns generation, Reader owns playback, Operations owns retries/scheduling. |
-| Reader | Reader page composition, display preferences, annotations UI, offline sync UX, playback UX, in-reader tools, search/recommendation presentation. | Article visibility source of truth, storage lifecycle, AI provider internals. | Reader-facing capabilities must use Article Library readable boundaries and feature services. |
-| Search / Recommendations | Provider seams, query normalization, ranking, candidate caps, pagination/performance contract, personalized scoring/diversity/explanations. | Article access policy and reader UI placement. | Reader-facing capability whose candidates must come from Article Library readable policy. |
-| Learning | Learner evidence policy, word/article/skill mastery, study schedules, quizzes, Placement attempt submission, and classroom learning workflows after authorization. | Route transport, Article Library visibility/integrity policy, tenant authorization. | Feature callers report controlled Learner evidence rather than writing Skill Mastery dimensions; Placement and assignment routes delegate complete domain workflows after auth/shape validation. |
-| Platform | API handler wrappers, authentication/session foundation, database workflows, CI, dependency injection conventions, health/readiness, static assets, primitives. | Domain business behavior. | Platform provides common infrastructure; domains own decisions. |
-
-## Import contract
-
-### Default public import rule
-
-External code should prefer stable subsystem entry points, for example:
-
-- `@/lib/ai`
-- `@/lib/security`
-- `@/lib/runtime-config`
-- `@/lib/article-library`
-- `@/lib/analytics`
-- `@/lib/observability`
-- `@/lib/jobs` / documented Operations APIs
-- `@/lib/org`, `@/lib/classroom`, `@/lib/account-lifecycle`, and `@/lib/rbac`
-  as public modules under the Access & Tenancy boundary.
-- `@/lib/learning` for stable Learning reads and activity-shaped
-  `recordLearnerEvidence`; low-level `recordSkillEvidence` remains an internal
-  persistence mechanism.
-- `@/lib/engagement/today-session` for Today reads, with documented
-  `actions`, `integrations`, and `contracts` submodules for their distinct
-  callers.
-- `@/lib/speech` for Narration delivery, with documented `timing`,
-  `timing-storage`, `timing-alignment`, and `practice` submodules.
-
-Some documented submodules can remain public when they are intentionally stable,
-such as prompt registry or schema modules. Public submodules must be called out
-in subsystem docs or barrels.
-
-### Default private deep-import rule
-
-External code should not import internals such as:
-
-- `*/provider`;
-- `*/azure-provider` or raw external-provider clients;
-- `*/registry`;
-- `*/runner`;
-- `*/store`;
-- `*/internal`;
-- raw redaction/scrubbing implementations outside the security-owned policy;
-- modules that directly handle secrets, provider credentials, or raw request
-  payloads.
-
-### Allowlist rule
-
-Existing deep imports can be temporarily allowlisted when migration would be too
-risky for the current ticket. Every allowlist entry should include:
-
-- importer path or glob;
-- imported private module;
-- reason;
-- owner;
-- removal condition.
-
-The allowlist should shrink over time. New allowlist entries require explicit
-review justification.
-
-### How to add an allowlist entry
-
-1. Open `eslint-rules/import-boundary-allowlist.json`.
-2. Append an object to the `allowlist` array with **all five required fields**:
-
-   ```json
-   {
-     "importer": "src/path/to/your-file.tsx",
-     "privateModule": "@/lib/some-private-module",
-     "reason": "Why this specific file needs the deep import and why it cannot use the public API.",
-     "owner": "@your-github-handle",
-    "removalCondition": "Remove once <subsystem> exposes <functionality> through its public API."
-   }
-   ```
-
-   - `importer` is matched with a **suffix check** against the absolute path of
-     the linted file (i.e. the absolute path must end with the `importer` value
-     after path normalization). A relative path like
-     `src/components/SomeWidget.tsx` will match any absolute path ending with
-     that suffix.
-   - `privateModule` is the exact `@/...` import path that would otherwise be
-     blocked by the rule.
-   - `reason` must explain the specific business constraint that makes the
-     direct import necessary today.
-   - `owner` is the GitHub handle responsible for tracking and removing the
-     entry.
-  - `removalCondition` must name a concrete public-API or code-state milestone
-    that, when complete, makes the entry unnecessary.
-
-3. Commit the JSON change in the same PR as the code that introduces the import.
-   Never add an allowlist entry in a separate follow-up PR — the PR diff must
-   show both the violation and the justification.
-
-### How to remove an allowlist entry
-
-1. Verify that the underlying violation no longer exists (the direct import has
-   been replaced by a public-API call, or the file has been deleted).
-2. Delete the entry object from `allowlist` in
-   `eslint-rules/import-boundary-allowlist.json`.
-3. Run `npm run lint` and `npm test` to confirm no regressions.
-4. Commit the removal in the same PR as the code change that made it possible.
-   Add a note in the PR description: "Removes allowlist entry for \`<importer>\`
-   now that \`<privateModule>\` is accessible through the public API."
-
-## Data and transaction contract
-
-Domain commands and repositories own data access semantics. The following rules
-apply to new work and should guide migration of existing code:
-
-- Multi-model writes belong in subsystem command/repository modules, not route
-  handlers.
-- Visibility, tenancy, ownership, and capability predicates must be centralized
-  in their owning subsystem.
-- Cross-subsystem side effects should prefer best-effort writes, outbox/jobs, or
-  explicit orchestration over broad transactions.
-- If a transaction crosses subsystem boundaries, the owning command must be
-  documented and tested.
-- Route handlers should validate input, call commands/queries, map domain
-  results to HTTP, and set transport-level headers/cache behavior.
+| Access & Tenancy | `access`, `auth`, `account-admission`, `account-lifecycle`, `org`, `classroom` | Sessions and device tokens, capabilities (RBAC), admission and invitations, account export and deletion, organizations, memberships, classrooms, assignments. | Provides identity, capability, and tenant scope; resource subsystems apply them to their own resources. |
+| Article Library | `article-library`, `article-levels`, `moderation`, `taxonomy` | Article visibility, status, ownership and org scope, access predicates, listings, collections, moderation, rights and takedown, leveled versions, tags. | Readers, search, recommendations, and processing consume its predicates instead of rewriting them. |
+| Content Ingestion | `scraper`, `content-pipeline`, `import` | Provider registry, discovery, extraction, dedupe, SSRF and robots controls, source health, URL and text imports. | Creates articles only through Article Library lifecycle semantics. |
+| AI | `ai` | Provider abstraction, facade, registry and runner, budgets, ledger, prompt registry, evals. | Provider, registry, runner, and budget internals are private; features use the facade. |
+| Security | `security` | Redaction policy, CSRF, trusted client IP, security events, audit log, rate limits. | One redaction policy is reused by observability, analytics, audit, and the AI ledger. |
+| Runtime Config | `runtime-config` | Environment parsing and validation, typed feature configs, the readiness config report. | Business code reads typed config, not `process.env`. |
+| Operations | `jobs`, `worker`, `processing`, `retention`, `admin` | Durable jobs, the worker loop, retries and dead letters, article processing steps, retention maintenance, back-office read models and commands. | Operations owns scheduling and recovery; domains own the work. |
+| Observability | `observability`, `metrics` | Structured logs, request context, tracing, error capture, metrics, SLI/SLO catalog. | Exports and correlates signals; does not own business fact tables. |
+| Analytics | `analytics` | Product event catalog, sanitizer, writer, retention, and reporting queries. | Aggregates reporting; source facts stay with their domains. |
+| Media, Storage & Speech | `media`, `storage`, `speech`, `ondevice-tts`, `azure` | Media assets and keys, local and Azure storage, narration generation and timing, pronunciation practice, on-device narration. | Media owns assets, Speech owns generation, Reader owns playback, Operations owns retries. |
+| Reader | `reader`, `offline`, `annotations`, `translation` | Reader composition, display preferences, citations, bilingual view, annotations, offline copies and sync, translation. | Uses Article Library readable predicates and feature services. |
+| Search & Recommendations | `search`, `recommendations` | Browse and full-text search, ranking, the personalized feed, scoring, diversity, explanations. | Candidates come from Article Library readable policy. |
+| Learning | `learning`, `engagement`, `leveling`, `difficulty`, `lexical`, `vocabulary`, `study`, `lesson`, `profile` | Learner evidence and mastery, SRS and flashcards, quizzes, placement, Today, streaks and progress, levels, dictionary and saved words, learner profile. | Feature callers report learner evidence instead of writing mastery dimensions directly. |
+| Platform | `api`, `database`, `cache`, `http`, `push`, `i18n`, `copy`, `testing`, and the leaves `utils`, `text`, `format`, `time`, `ui` | `/api/v1` route glue (with `packages/contracts`), the API handler wrapper, Prisma and provider policy, server caching, HTTP helpers, Web Push, messages and copy, fixtures. | Provides infrastructure; domains own decisions. |
+| Mobile client | `apps/mobile` | The Expo iOS/Android app. | Talks to the server only through `@readwise/contracts` and `/api/v1`; never imports `apps/web`. |
 
 ## Enforcement
 
-### Current hard boundaries
+| Rule | Enforced by |
+| --- | --- |
+| Client/server boundary | `apps/web/eslint-rules/no-server-imports-in-client.js` (server-only prefixes: `@/lib/database`, `@/lib/auth`, `@/lib/cache`, `@/lib/runtime-config`, `@/lib/observability`, `@/lib/security`, `@/lib/storage`, plus the API handler glue and AI internals), with reviewed exceptions in `apps/web/eslint-rules/import-boundary-allowlist.json`. |
+| Design-system usage | `apps/web/eslint-rules/ui-design-system.js` (see the UI governance doc). |
+| Subsystem internals, cycles, and one-way dependencies | `apps/web/tests/domain-boundaries.test.ts`, `apps/web/tests/optional-provider-boundaries.test.ts`, `apps/web/tests/learning-engagement-lexical-boundaries.test.ts`, `apps/web/tests/scraper-content-boundaries.test.ts`, `apps/web/tests/article-reader-recommendations-boundaries.test.ts`, `apps/web/tests/ai-module-boundaries.test.ts`. |
+| Contract shapes on the wire | `defineV1Route` parses every response through `packages/contracts` (ADR-0011). |
 
-The following are high-risk and are either lint-enforced, explicitly allowlisted,
-or reviewed as hard boundaries:
+### Allowlist entries
 
-- client/server import safety;
-- `@/lib/prisma` in client bundles;
-- `@/lib/runtime-config` in client bundles;
-- direct access to AI provider/runner/registry internals;
-- direct access to storage/provider secrets;
-- divergent sensitive-data redaction rules;
-- direct business configuration reads from `process.env` outside allowlisted
-  framework/runtime/test locations.
-
-### Business-domain boundaries
-
-Business-domain deep imports are governed by documented contracts, tests,
-reviews, and allowlists. They become stricter where public APIs are stable and
-the relevant code is already being touched.
-
-## Current enforcement
-
-The repository currently enforces the highest-risk client/server boundary with
-`eslint-rules/no-server-imports-in-client.js`. In files with an explicit
-`"use client"` directive, the rule blocks imports of server-only modules such
-as Prisma, auth/session guards, runtime config, observability/security modules,
-server storage adapters, and AI provider/runner/registry internals unless an
-allowlist entry exists.
-
-Design-system drift is enforced separately by
-`eslint-rules/ui-design-system.js`; it is related governance, not a subsystem
-import boundary.
-
-Business-domain boundaries are enforced by documented ownership, public APIs,
-tests, and code review. `tests/optional-provider-boundaries.test.ts` additionally
-locks the exact value exports, private implementation imports, and cycle-free
-internals for governed modules including Speech and Today Session. Boundaries
-should be tightened when relevant code is touched, without repository-wide
-churn for its own sake.
+A justified deep import may be added to
+`apps/web/eslint-rules/import-boundary-allowlist.json` with five fields:
+`importer` (path suffix of the importing file), `privateModule` (the exact
+`@/...` specifier), `reason`, `owner`, and `removalCondition`. Add the entry in
+the same change as the import, and delete it in the same change that removes
+the need for it.
 
 ## Review checklist
 
-When adding or changing subsystem code, reviewers should check:
-
-- Does the change use a public subsystem API instead of a private deep import?
-- If it adds a private import, is the allowlist entry justified and removable?
-- Are route handlers thin adapters, with business rules in domain modules?
-- Are privacy-sensitive fields kept out of logs, analytics properties, audit
-  metadata, AI ledger records, and error context?
-- Are direct `process.env` reads limited to framework/runtime exceptions or
-  typed runtime-config modules?
-- Are Prisma writes and cross-model transactions owned by the domain that owns
-  the business rule?
+- Does new code live in its owner's directory, with no new loose `lib` file?
+- Does it import a focused module rather than a barrel or a private internal?
+- Can a `"use client"` file reach server-only code through it?
+- Is the route handler an adapter, with rules in the domain module?
+- Are privacy-sensitive values kept out of logs, analytics, audit metadata, the
+  AI ledger, and error context?
+- Is `process.env` read only through `runtime-config` (or a framework
+  exception)?
 
 ## Related docs
 
-- [`../security/overview.md`](../security/overview.md) — security-owned
-  redaction and request safety.
-- [`../platform/runtime-config.md`](../platform/runtime-config.md) — typed
-  runtime configuration and feature flags.
-- [`../observability/overview.md`](../observability/overview.md) and
-  [`../observability/metrics.md`](../observability/metrics.md) — telemetry
-  boundaries.
-- [`../analytics/product-analytics.md`](../analytics/product-analytics.md) and
-  [`../analytics/domain-reporting.md`](../analytics/domain-reporting.md) — event
-  stream vs. domain read-model ownership.
-- [`../platform/ci.md`](../platform/ci.md) — lint/test gates.
-
+- [Repository layout](../platform/repository-layout.md)
+- [Security overview](../security/overview.md) — redaction and request safety.
+- [Runtime configuration](../platform/runtime-config.md)
+- [Observability overview](../observability/overview.md)
+- [Design-system governance](../ui/design-system-governance.md)

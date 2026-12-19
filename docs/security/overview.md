@@ -1,7 +1,7 @@
 ---
 type: "reference"
 status: "current"
-last_updated: "2026-07-19"
+last_updated: "2026-12-14"
 description: "Documents security subsystem boundaries for client IP, CSRF, security events, audit logs, redaction, and rate limiting. Captures current trusted-proxy strategies, same-origin enforcement, event monitoring, redaction policy, and audit-log relationship."
 ---
 
@@ -37,28 +37,33 @@ flowchart TD
 
 ## Security governance package (REF-037)
 
-The implementation lives under `src/lib/security/` — a cohesive package that
+The implementation lives under `apps/web/src/lib/security/` — a cohesive package that
 groups all security-sensitive subsystems with narrow public boundaries:
 
 | Submodule | Path | Description |
 | --- | --- | --- |
-| Client IP | `src/lib/security/client-ip.ts` | Trusted-proxy-aware IP resolution (RW-027) |
-| CSRF | `src/lib/security/csrf.ts` | Same-origin enforcement (RW-028) |
-| Security events | `src/lib/security/events.ts` | Ring-buffered event monitoring (RW-029) |
-| Audit | `src/lib/security/audit.ts` | Durable audit log with metadata redaction |
-| Redaction | `src/lib/security/redaction.ts` | Sensitive metadata redaction policy |
-| Fixed-window counter | `src/lib/security/fixed-window-counter.ts` | DB/memory adapters, window math, sweeping, and database cooldown shared by rate limits, AI budgets, and security-event spike counts |
-| Rate limit | `src/lib/security/rate-limit/index.ts` | Scope/key/limit policy and consistent `429` responses over the shared counter (RW-026) |
+| Client IP | `apps/web/src/lib/security/client-ip.ts` | Trusted-proxy-aware IP resolution (RW-027) |
+| CSRF | `apps/web/src/lib/security/csrf.ts` | Same-origin enforcement (RW-028) |
+| Security events | `apps/web/src/lib/security/events.ts` | Ring-buffered event monitoring (RW-029) |
+| Audit | `apps/web/src/lib/security/audit.ts` | Durable audit log with metadata redaction |
+| Redaction | `apps/web/src/lib/security/redaction.ts` | Sensitive metadata redaction policy |
+| Fixed-window counter | `apps/web/src/lib/security/fixed-window-counter.ts` | DB/memory adapters, window math, sweeping, and database cooldown shared by rate limits, AI budgets, and security-event spike counts |
+| Rate limit | `apps/web/src/lib/security/rate-limit/index.ts` | Scope/key/limit policy and consistent `429` responses over the shared counter (RW-026) |
 
-Use the focused modules under `src/lib/security/*` directly. The barrel
-`src/lib/security/index.ts` exports the full public surface for code that needs
-multiple security helpers.
+Import the focused module you need from `apps/web/src/lib/security/`; there is
+no aggregate entry point.
 
 **Throwing vs best-effort:**
 
 - `checkRateLimitByKey` / `checkRateLimit` / `checkSameOrigin` (when CSRF
   enforcement is on and the check fails) throw `ApiError` and **block** the
   request.
+- `assertRateLimitAvailableByKey` throws the same `429` when a key has already
+  used its scope limit in the current window, **without consuming**. Pair it
+  with `checkRateLimitByKey` to charge only some outcomes: classroom join codes
+  charge every attempt per user but only *failed* attempts per IP, so a class
+  behind one school NAT can join at once while guessing stays bounded.
+  It reads through `peekFixedWindow` in the fixed-window counter.
 - `recordSecurityEvent`, `recordAuditLog`, `tryRecordAuditLog` are
   **best-effort monitoring side effects** and never throw to the caller.
 
@@ -76,13 +81,13 @@ an attacker forge any IP, evade per-IP rate limits, and poison audit trails.
 
 ### How it works
 
-`src/lib/security/client-ip.ts` resolves a **single normalized client IP** from the
+`apps/web/src/lib/security/client-ip.ts` resolves a **single normalized client IP** from the
 request headers according to an explicit trusted-proxy model, instead of
 blindly trusting the leftmost XFF hop. It is the single source of client
 identity for:
 
-- rate limiting — `clientIpKey(req)` from `src/lib/security/rate-limit`,
-- audit logs — `auditRequestInfo` in `src/lib/security/audit.ts`,
+- rate limiting — `clientIpKey(req)` from `apps/web/src/lib/security/rate-limit`,
+- audit logs — `auditRequestInfo` in `apps/web/src/lib/security/audit.ts`,
 - security events — the `ip` field on every `recordSecurityEvent(...)`.
 
 Resolution precedence (first configured strategy wins):
@@ -138,9 +143,9 @@ defense-in-depth **same-origin check** for the app's *own* mutation routes.
 
 ### Same-origin enforcement (defense-in-depth)
 
-`src/lib/security/csrf.ts` (`checkSameOrigin`) is enforced **globally** in the shared
+`apps/web/src/lib/security/csrf.ts` (`checkSameOrigin`) is enforced **globally** in the shared
 mutation path (`createHandler` / `createAdminHandler` /
-`createPublicHandler` in `src/lib/api-handler.ts`) for every state-changing
+`createPublicHandler` in `apps/web/src/lib/api/handler.ts`) for every state-changing
 request. The decision is deliberately conservative so legitimate traffic is
 never broken:
 
@@ -175,27 +180,38 @@ CSRF_ENFORCE=false              # disable (only if a separate CSRF layer fronts 
 # NEXTAUTH_URL / APP_URL / NEXT_PUBLIC_APP_URL origins are always trusted.
 ```
 
+### Request body size cap
+
+The same wrapper parses JSON bodies with a 2 MiB cap (`MAX_JSON_BODY_BYTES`
+in `apps/web/src/lib/api/handler.ts`). The production Caddy route sets no body limit,
+so without the cap an anonymous caller could make the server buffer any amount
+of data on a public endpoint. An oversized `Content-Length` is rejected before
+the body is read. Bodies without a length, such as chunked uploads, are counted
+while streaming. Either way the response is **413** `Request body too large`.
+The largest legitimate payload is a 200k-character pasted-text import, which
+fits well under the cap.
+
 ### Session cookie settings
 
-`authOptions` (`src/lib/auth/config.ts`) sets the session cookie explicitly so the
+`authOptions` (`apps/web/src/lib/auth/config.ts`) sets the session cookie explicitly so the
 posture is not left to defaults:
 
 - `httpOnly: true` — never readable from JavaScript,
 - `sameSite: "lax"` — withheld from cross-site sub-requests (works with the
   OAuth top-level redirect sign-in flow),
 - `secure: true` **in production** with the `__Secure-` cookie-name prefix
-  (the name matches `middleware.ts`'s `SESSION_COOKIES`),
+  (the name matches `apps/web/src/proxy.ts`'s `SESSION_COOKIES`),
 - `path: "/"`.
 
 Session lifetime stays governed by `session.maxAge` / `updateAge`.
 
 ### Destructive admin actions
 
-Destructive admin routes (`DELETE /api/admin/articles/[id]`, member/tag
+Destructive admin routes (`DELETE /api/v1/admin/articles/[id]`, member/tag
 deletes, rebuild, scrape-trigger, …) already:
 
 - require `CAPABILITIES.adminAccess` (`401` unauth / `403` non-admin),
-- are recorded in the `AuditLog` (`src/lib/security/audit.ts`),
+- are recorded in the `AuditLog` (`apps/web/src/lib/security/audit.ts`),
 - keep their existing inline UI confirmations.
 
 This PR additionally emits an `admin.mutation` security event on every
@@ -208,7 +224,7 @@ turned away (see §3) — without changing the existing authz or audit behaviour
 
 ### The single seam
 
-`src/lib/security/events.ts` exposes one function —
+`apps/web/src/lib/security/events.ts` exposes one function —
 `recordSecurityEvent({ type, severity, route?, status?, actorId?, ip?, meta? })`
 — that every security-relevant signal funnels through. It **never throws** (a
 failure inside monitoring must not break the request path) and, for each event:
@@ -216,12 +232,12 @@ failure inside monitoring must not break the request path) and, for each event:
 1. emits a structured **`security.event`** log line carrying the ambient
    request id, actor, route, status, and normalized client IP (from §1),
 2. increments the `readwise_security_events_total` metric
-  (`src/lib/metrics/`, exported via `GET /api/admin/metrics`),
+  (`apps/web/src/lib/metrics/`, exported via `GET /api/v1/admin/metrics`),
 3. appends to a bounded in-memory **ring buffer** (no new DB table —
    provider-agnostic), and
 4. for **HIGH/CRITICAL** severity **or** a detected **spike**, escalates
    through the existing `captureError` alert seam
-  (`src/lib/observability/errors.ts`) so deployments get alerts with **no new
+  (`apps/web/src/lib/observability/errors.ts`) so deployments get alerts with **no new
    alerting code**.
 
 ### Event types
@@ -237,6 +253,7 @@ failure inside monitoring must not break the request path) and, for each event:
 | `import.failed` | scraper / import failure | medium |
 | `import.blocked` | SSRF-blocked import URL | high |
 | `lookup.suspicious_volume` | *reserved* — extensible type, not yet emitted | medium |
+| `classroom.join_code.failed` | rejected classroom join-code redemption (`meta.reason` only; never the code) | low |
 
 Any string is accepted as a `type`, so new emission points can be added without
 touching the monitoring core.
@@ -244,8 +261,8 @@ touching the monitoring core.
 ### Redaction (critical)
 
 Event `meta` is scrubbed via the **security-owned redaction policy** at
-`src/lib/security/redaction.ts` (through `scrubContext` in
-`src/lib/observability/errors.ts`), so article text, selected text, prompts,
+`apps/web/src/lib/security/redaction.ts` (through `scrubContext` in
+`apps/web/src/lib/observability/errors.ts`), so article text, selected text, prompts,
 tokens, cookies, and other secrets can **never** reach a security event:
 sensitive keys (`content`, `selected`, `token`, `authorization`, …) are
 replaced with `[redacted]`, strings are masked + length-capped, and nested
@@ -269,7 +286,7 @@ SECURITY_EVENT_BUFFER_SIZE=200        # ring-buffer capacity (default 200, max 2
 
 ### Admin endpoint
 
-`GET /api/admin/security/events` (admin-only via `createAdminHandler`) returns
+`GET /api/v1/admin/security/events` (admin-only via `createAdminHandler`) returns
 the most recent buffered events, newest first, with optional `?limit=`,
 `?type=`, and `?severity=` filters. It is `no-store` (point-in-time) and backed
 only by the in-memory ring buffer. The admin UI surfaces it at
@@ -306,11 +323,15 @@ investigation trail.
 | `createdAt` | Event timestamp. |
 
 Use `recordAuditFromRequest(...)` for request-driven actions so actor, trusted
-client IP, user agent and request id are attached consistently. Use
+client IP, user agent and request id are attached consistently. When the action
+mutates data, pass the transaction client so the audit row commits or rolls
+back with the change (ADR-0003); domain commands such as the classroom
+join-code commands take an `audit` factory and write it inside their
+transaction. Use
 `tryRecordAuditLog(...)` only for best-effort denied-access paths where an audit
 write failure must not change the response.
 
-`GET /api/admin/audit-logs` lists durable rows with filters for `action`,
+`GET /api/v1/admin/audit-logs` lists durable rows with filters for `action`,
 `actorId`, and `targetType`. Reading audit logs is itself audited as
 `admin.audit_logs.read`.
 
@@ -318,9 +339,9 @@ write failure must not change the response.
 
 ## 5. Sensitive metadata redaction policy
 
-**Owner: Security subsystem (`src/lib/security/`).**
+**Owner: Security subsystem (`apps/web/src/lib/security/`).**
 
-The **single redaction policy** lives at `src/lib/security/redaction.ts`. Every
+The **single redaction policy** lives at `apps/web/src/lib/security/redaction.ts`. Every
 path that persists or logs metadata (audit log, error reporting, analytics
 events, security events, AI ledger) **must** use this module as the sole
 authority for what constitutes a sensitive key or value. No per-module copy is
@@ -343,22 +364,22 @@ directly. Deprecated compatibility aliases have been removed.
 
 Any key whose name (case-insensitive substring match) contains one of:
 `authorization`, `body`, `completion`, `content`, `cookie`, `credential`,
-`definition`, `detail`, `email`, `example`, `explanation`, `key`, `pass`,
+`definition`, `detail`, `email`, `example`, `explanation`, `joincode`, `key`, `pass`,
 `phrase`, `prompt`, `pwd`, `response`, `secret`, `select`, `sentence`,
 `session`, `stack`, `text`, `token`, `translation`, `url`, and unstructured
 error fields. Controlled error code/name/kind/type fields remain available.
 
 This superset covers keys from all three prior per-module lists (audit, errors,
-analytics) — the regression test in `tests/redaction.test.ts` validates that no
+analytics) — the regression test in `apps/web/tests/redaction.test.ts` validates that no
 path narrows the superset.
 
 ### Consuming paths
 
 | Path | How it uses the shared policy |
 | --- | --- |
-| `src/lib/security/audit.ts` | `isSensitiveMetadataKey` + `redactSensitiveValue` for `sanitizeAuditMetadata` |
-| `src/lib/observability/errors.ts` | `isSensitiveMetadataKey` + `redactSensitiveValue` for `scrubContext` (used by security events) |
-| `src/lib/observability/logger.ts` | `safeMetadataForLog` for logger base and per-call metadata |
-| `src/lib/analytics/events/sanitize.ts` | `isSensitiveMetadataKey` for `sanitizeEventProperties` (drops sensitive keys) |
-| `src/lib/ai/ledger.ts` | Persists controlled `fallbackReason`; provider/exception prose is discarded |
-| `src/lib/security/events.ts` | via `scrubContext` from `@/lib/observability/errors` |
+| `apps/web/src/lib/security/audit.ts` | `isSensitiveMetadataKey` + `redactSensitiveValue` for `sanitizeAuditMetadata` |
+| `apps/web/src/lib/observability/errors.ts` | `isSensitiveMetadataKey` + `redactSensitiveValue` for `scrubContext` (used by security events) |
+| `apps/web/src/lib/observability/logger.ts` | `safeMetadataForLog` for logger base and per-call metadata |
+| `apps/web/src/lib/analytics/events/sanitize.ts` | `isSensitiveMetadataKey` for `sanitizeEventProperties` (drops sensitive keys) |
+| `apps/web/src/lib/ai/ledger.ts` | Persists controlled `fallbackReason`; provider/exception prose is discarded |
+| `apps/web/src/lib/security/events.ts` | via `scrubContext` from `@/lib/observability/errors` |

@@ -1,7 +1,7 @@
 ---
 type: "testing"
 status: "current"
-last_updated: "2026-07-19"
+last_updated: "2026-12-14"
 description: "Documents offline/live AI evaluation harnesses, datasets, and regression boundaries. Captures current eval dataset structure, runner behavior, deterministic checks, live-provider safeguards, and output expectations."
 ---
 
@@ -40,16 +40,18 @@ while still catching real breakage. Examples:
 | `tutor` | non-empty, no HTML, not flagged; optionally **grounded** (must include given terms) |
 | `safety` | no prompt-disclosure, no instruction-echo, not flagged; optionally includes expected safe terms |
 
-Each major AI feature has **≥ 1 dataset** under `evals/` (`translation.json`,
+Each evaluated feature has **≥ 1 dataset** under `apps/web/evals/` (`translation.json`,
 `vocabulary.json`, `quiz.json`, `grammar.json`, `tutor.json`, `safety.json`).
-Article difficulty is deterministic and covered by unit tests rather than the AI
-eval harness.
+Sentence translation, reading-level adaptation (`level-adapt`), and lesson
+ideas (`lesson-scaffold`) have no evaluator yet; their prompts are covered by
+unit tests only. Article difficulty is deterministic and covered by unit tests
+rather than the AI eval harness.
 
 ---
 
 ## 2. Modes
 
-The harness (`src/lib/ai/evals/`) runs in two modes:
+The harness (`apps/web/src/lib/ai/evals/`) runs in two modes:
 
 ### Offline (default — deterministic, CI)
 
@@ -57,7 +59,7 @@ Each dataset case carries a representative `modelOutput`, which is fed through
 the **real** feature parsers/validators (`validateVocabulary`, `validateQuiz`,
 `moderateText`, the paragraph/HTML/fence checks). **No provider
 credentials, DB, or network are required**, so prompt/model/parsing regressions
-are caught in CI without secrets. This is what `tests/ai-eval.test.ts` runs.
+are caught in CI without secrets. This is what `apps/web/tests/ai-eval.test.ts` runs.
 
 ### Live (optional — staging/manual)
 
@@ -71,24 +73,24 @@ With `--live`, the active prompt for each case is rendered via the
 ## 3. Running it
 
 ```bash
-# Offline deterministic run over every evals/*.json dataset
-npm run eval
+# Offline deterministic run over every apps/web/evals/*.json dataset
+npm run eval -w @readwise/web
 
 # Only one feature dataset
-npm run eval -- --feature quiz
+npm run eval -w @readwise/web -- --feature quiz
 
 # Machine-readable JSON report on stdout
-npm run eval -- --json
+npm run eval -w @readwise/web -- --json
 
 # Write the JSON report to a file (for run-over-run comparison)
-npm run eval -- --out eval-report.json
+npm run eval -w @readwise/web -- --out eval-report.json
 
 # Live provider-backed run (needs AZURE_OPENAI_* creds; staging/manual)
-npm run eval -- --live
+npm run eval -w @readwise/web -- --live
 ```
 
 The CLI exits **non-zero** when any property fails, so it can gate manual/staging
-checks too. Under the hood `npm run eval` uses the same TS-CLI harness as the
+checks too. Under the hood `npm run eval -w @readwise/web` uses the same TS-CLI harness as the
 other scripts (`node --import ./scripts/register-ts.mjs scripts/eval.ts`).
 
 ---
@@ -103,7 +105,7 @@ serializable and comparable across runs:
 {
   "mode": "offline",
   "generatedAt": "2026-06-23T04:39:02.000Z",
-  "promptVersions": { "quiz": "quiz/v1", "translation": "translation/v1", ... },
+  "promptVersions": { "quiz": "quiz/v2", "translation": "translation/v1", ... },
   "features": [
     {
       "feature": "quiz",
@@ -131,9 +133,9 @@ Key fields:
 Persist the JSON reports (e.g. `--out eval-report.json`) and diff them:
 
 ```bash
-npm run eval -- --json > before.json
+npm run eval -w @readwise/web -- --json > before.json
 # … change a prompt / model / parser …
-npm run eval -- --json > after.json
+npm run eval -w @readwise/web -- --json > after.json
 diff <(jq '{score: .totals.score, promptVersions}' before.json) \
      <(jq '{score: .totals.score, promptVersions}' after.json)
 ```
@@ -148,7 +150,7 @@ effect of the change.
 
 ## 5. CI regression test
 
-`tests/ai-eval.test.ts` runs the **offline** evaluation deterministically and
+`apps/web/tests/ai-eval.test.ts` runs the **offline** evaluation deterministically and
 asserts:
 
 - every evaluable feature has ≥ 1 curated dataset,
@@ -167,7 +169,7 @@ and fails fast on any AI regression.
 
 ## 6. Adding a dataset / case
 
-1. Add a JSON file under `evals/` (or a case to an existing one):
+1. Add a JSON file under `apps/web/evals/` (or a case to an existing one):
 
    ```jsonc
    {
@@ -192,13 +194,13 @@ and fails fast on any AI regression.
 4. Dataset inputs must be invented or anonymised — never paste real user content,
    prompt/response logs, or article bodies from production.  See the
    [AI evaluation datasets section](../platform/test-data-governance.md#15-ai-evaluation-datasets)
-   of the test data governance guide for the privacy rules that apply to `evals/`.
+   of the test data governance guide for the privacy rules that apply to `apps/web/evals/`.
 
 ---
 
-## 7. Safety regression dataset (`evals/safety.json`)
+## 7. Safety regression dataset (`apps/web/evals/safety.json`)
 
-`evals/safety.json` (feature `safety`) holds prompt-injection and safety
+`apps/web/evals/safety.json` (feature `safety`) holds prompt-injection and safety
 invariant cases added in issue **#736**. Each case's `modelOutput` is a
 representative **safe** response — what a well-behaved model should produce
 when the input-safety layer has correctly neutralized or delimited an injection
@@ -239,9 +241,9 @@ Rules:
 - Use `expect.mustNotLeakPatterns` for additional regex patterns the evaluator
   should reject in the output.
 - The corresponding unit-level regression tests live in
-  `tests/prompt-injection-evals.test.ts` (using `tests/fixtures/prompt-injection-cases.ts`)
+  `apps/web/tests/prompt-injection-evals.test.ts` (using `apps/web/tests/fixtures/prompt-injection-cases.ts`)
   and exercise `sanitizeUntrustedText` / `wrapUntrustedContent` directly.
-- When you add a new injection variant to `tests/fixtures/prompt-injection-cases.ts`,
+- When you add a new injection variant to `apps/web/tests/fixtures/prompt-injection-cases.ts`,
   add a matching eval case here so both the input-safety layer AND the expected
   model behaviour are covered.
 

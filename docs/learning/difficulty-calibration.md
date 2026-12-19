@@ -31,13 +31,13 @@ flowchart TD
 Run the aggregate-only harness:
 
 ```bash
-npm run difficulty:eval -- --calibration ../calibration/local-cefr.jsonl --json
-npm run difficulty:eval -- --onestop ../calibration/onestop-ordinal.tsv
-npm run difficulty:eval -- --words-cefr ../calibration/mit-words.sqlite --json
-npm run difficulty:eval -- --provider-dbs --snapshot-out test-results/provider-difficulty-snapshot.json
-npm run difficulty:eval -- --provider-db workinprogress.db --provider-limit 25 --json
-npm run difficulty:eval -- --calibration ../calibration/universalcefr.jsonl --enable-nc --json
-npm run difficulty:eval -- --calibration ../calibration/elg-cefr-en.json --enable-nc --onestop ../calibration/onestop-ordinal.jsonl --json
+npm run difficulty:eval -w @readwise/web -- --calibration ../calibration/local-cefr.jsonl --json
+npm run difficulty:eval -w @readwise/web -- --onestop ../calibration/onestop-ordinal.tsv
+npm run difficulty:eval -w @readwise/web -- --words-cefr ../calibration/mit-words.sqlite --json
+npm run difficulty:eval -w @readwise/web -- --provider-dbs --snapshot-out test-results/provider-difficulty-snapshot.json
+npm run difficulty:eval -w @readwise/web -- --provider-db workinprogress.db --provider-limit 25 --json
+npm run difficulty:eval -w @readwise/web -- --calibration ../calibration/universalcefr.jsonl --enable-nc --json
+npm run difficulty:eval -w @readwise/web -- --calibration ../calibration/elg-cefr-en.json --enable-nc --onestop ../calibration/onestop-ordinal.jsonl --json
 ```
 
 Calibration and vocabulary inputs must be user-provided local files outside this
@@ -81,8 +81,8 @@ and commit only aggregate reports that are free of raw content.
 
 ## Provider DB drift
 
-`--provider-dbs` scans only `prisma/provider-dbs/*.db`. It does not evaluate
-root `prisma/*.db` files and does not include sidecars such as `*.db-wal`,
+`--provider-dbs` scans only `apps/web/prisma/provider-dbs/*.db`. It does not evaluate
+root `apps/web/prisma/*.db` files and does not include sidecars such as `*.db-wal`,
 `*.db-shm`, or `*.db-journal`.
 Use `--provider-db <basename>` and `--provider-limit <count>` only for local
 smoke checks; omit both flags for reproducible full-corpus drift snapshots.
@@ -90,8 +90,8 @@ smoke checks; omit both flags for reproducible full-corpus drift snapshots.
 To compare future drift safely:
 
 ```bash
-npm run difficulty:eval -- --provider-dbs --snapshot-out test-results/provider-difficulty-snapshot.json
-npm run difficulty:eval -- --provider-dbs --compare-snapshot test-results/provider-difficulty-snapshot.json --drift-threshold 0.10
+npm run difficulty:eval -w @readwise/web -- --provider-dbs --snapshot-out test-results/provider-difficulty-snapshot.json
+npm run difficulty:eval -w @readwise/web -- --provider-dbs --compare-snapshot test-results/provider-difficulty-snapshot.json --drift-threshold 0.10
 ```
 
 Snapshots contain aggregate distributions only, so they are safe for regression
@@ -112,7 +112,7 @@ Do not copy article text, title, excerpt, selected text, or notes into the label
 file. Run the labeled aggregate report with:
 
 ```bash
-npm run difficulty:eval -- --provider-dbs --provider-labels ../calibration/provider-labels.csv --json
+npm run difficulty:eval -w @readwise/web -- --provider-dbs --provider-labels ../calibration/provider-labels.csv --json
 ```
 
 ## Expected input columns

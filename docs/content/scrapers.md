@@ -1,7 +1,7 @@
 ---
 type: "design"
 status: "current"
-last_updated: "2026-07-19"
+last_updated: "2026-12-14"
 description: "Documents scraper providers, discovery/extraction pipeline, SSRF/robots controls, source health boundaries, scrape-review feedback retention, and operator guidance."
 ---
 
@@ -34,7 +34,7 @@ filters. Extraction always flows through `fetchHtml` (SSRF-protected) → `sanit
 ### Public-library URL intake
 
 All URL-based adapters that create ownerless library drafts use `scrapeAndSave`
-from `src/lib/scraper/index.ts`. The module owns the feature gate, fetch and
+from `apps/web/src/lib/scraper/index.ts`. The module owns the feature gate, fetch and
 extraction, quality rejection/recovery policy, source-URL deduplication, draft
 persistence, optional transaction-scoped audit write, and structured outcome.
 Admin ingest, admin provider crawls, seed, and scraper CLIs must not split that
@@ -46,7 +46,7 @@ it owns quota, ownership, and private-article creation semantics.
 
 ---
 
-## Provider type (`src/lib/scraper/types.ts`)
+## Provider type (`apps/web/src/lib/scraper/types.ts`)
 
 ```ts
 type Provider = {
@@ -85,7 +85,7 @@ fallback path.
 
 ### Category slugs
 
-Valid slugs are defined in `src/lib/categories.ts`:
+Valid slugs are defined in `apps/web/src/lib/taxonomy/categories.ts`:
 `world`, `politics`, `business`, `health`, `science`, `tech`, `sports`, `culture`,
 `entertainment`.
 
@@ -152,26 +152,27 @@ type ExtractorFetch = (
 ) => Promise<string>;
 ```
 
-In production, `fetchText` from `src/lib/scraper/fetch.ts` (SSRF-safe, supports GET and POST) is used.
+In production, `fetchText` from `apps/web/src/lib/scraper/fetch.ts` (SSRF-safe, supports GET and POST) is used.
 In tests, inject a synchronous stub — no real HTTP needed.
 
 ---
 
 ## Implemented extractor providers
 
-### BBC News – RSS (`src/lib/scraper/rss.ts`)
+### BBC Features – RSS (`apps/web/src/lib/scraper/providers/bbcfeatures.ts`)
 
-Fetches each category's BBC RSS feed (`feeds.bbci.co.uk`). `parseRssUrls` extracts URLs
-from `<link>` text nodes and `<guid isPermaLink="true">` elements, strips query strings
-and fragments, and deduplicates.
+Reads the BBC Future, Travel, Culture, and Worklife RSS feeds
+(`BBC_FEATURES_RSS_FEEDS`). URLs are extracted with the shared RSS extractor
+(`apps/web/src/lib/scraper/rss.ts` strips query strings and fragments and
+deduplicates), kept only when they match the feature-article URL shape
+(`isBbcFeaturesArticleUrl`), and categorized from the section and title with
+keyword rules.
 
-Category → feed mapping defined in `BBC_RSS_FEEDS` inside `src/lib/scraper/providers/bbc.ts`.
-
-### Nautilus – public content sitemap (`src/lib/scraper/providers/nautilus.ts`)
+### Nautilus – public content sitemap (`apps/web/src/lib/scraper/providers/nautilus.ts`)
 
 Discovers posts from `https://nautil.us/sitemap-index-1.xml`, following only
 `sitemap-*.xml` content children. The legacy WordPress REST extractor in
-`src/lib/scraper/wp-api.ts` is still queried as a recency hint when available,
+`apps/web/src/lib/scraper/wp-api.ts` is still queried as a recency hint when available,
 and paginated RSS is a final fallback when both REST and sitemaps yield nothing.
 
 To verify/update legacy WP category IDs:
@@ -196,13 +197,13 @@ the other providers.
 
 ## Adding a new provider — checklist
 
-Each provider lives in its own file under `src/lib/scraper/providers/`. Adding a
+Each provider lives in its own file under `apps/web/src/lib/scraper/providers/`. Adding a
 provider means creating that file and registering it in the index — no changes to
 any existing provider module are required.
 
 1. **Choose a strategy**: RSS/API/GraphQL → use `urlExtractor`; static HTML → use seeds
    (add `paginateSeed`/`maxSeedPages` if needed).
-2. **Create a provider module** in `src/lib/scraper/providers/<key>.ts`:
+2. **Create a provider module** in `apps/web/src/lib/scraper/providers/<key>.ts`:
    - Import helpers from `./shared` (`mapSectionToCategory`, `categoryFromRules`,
      `categoryFromFirstSegment`, `excludes`).
    - Import extractor helpers (e.g. `fetchNautilusUrls`) from the appropriate module.
@@ -214,7 +215,7 @@ any existing provider module are required.
     - Put branded cleanup, body arbitration, JSON-LD normalization, and residue
        signals in `cleanup`, `extraction`, and `declutter`; keep shared extraction
        modules source-agnostic.
-3. **Register the provider** in `src/lib/scraper/providers/index.ts`:
+3. **Register the provider** in `apps/web/src/lib/scraper/providers/index.ts`:
    - Add an `import` for the new module.
    - Add the imported provider to the `PROVIDERS` array.
 4. **Verify `articleUrlPattern`**: test against real URLs (positive and negative):
@@ -222,7 +223,7 @@ any existing provider module are required.
    node -e "console.log(/YOUR_PATTERN/.test('https://...'))"
    ```
 5. **Implement `urlExtractor`** (if applicable):
-   - Put helpers in `src/lib/scraper/<name>-<strategy>.ts`.
+   - Put helpers in `apps/web/src/lib/scraper/<name>-<strategy>.ts`.
    - Export a `fetch<Name>Urls(limit, fetchFn)` function for testability.
    - Wrap with `try/catch` — extractor errors must never propagate.
 6. **Add tests** (`tests/<provider-key>.test.ts`):
@@ -235,15 +236,15 @@ any existing provider module are required.
    ```
 8. **Dry-run discovery**:
    ```sh
-   npm run scrape -- --provider <key> --dry-run --limit 5
+   npm run scrape -w @readwise/web -- --provider <key> --dry-run --limit 5
    ```
 9. **Scrape and inspect**:
    ```sh
-   npm run scrape -- --provider <key> --limit 3
+   npm run scrape -w @readwise/web -- --provider <key> --limit 3
    ```
 10. **Sync content sources** (first run adds the DB row, operator can enable/disable):
     ```sh
-    npm run process -- --all  # or visit /admin/content-sources
+    npm run process -w @readwise/web -- --all  # or visit /admin/content-sources
     ```
 
 ---
@@ -259,7 +260,7 @@ any existing provider module are required.
 ```
 
 Also inspect the provider's recent crawl-run summaries in the admin content
-sources UI or `GET /api/admin/sources/<providerKey>/crawl-runs`. The history is
+sources UI or `GET /api/v1/admin/sources/<providerKey>/crawl-runs`. The history is
 bounded per provider and stores only operational metadata: source, mode,
 duration, coarse outcome, counts, and a controlled `crawl_*` failure reason. It
 must never contain exception prose, URLs, article text, prompts, selected text,
@@ -291,11 +292,11 @@ curl "https://nautil.us/wp-json/wp/v2/posts?per_page=3" | jq '.[].link'
 **Step 6 – For HTML providers – check `articleUrlPattern`:**
 Major sites occasionally change article URL formats (e.g. Time moved from
 `/NNNN/slug/` to `/article/YYYY/MM/DD/slug/`). Update the pattern in the provider's
-module under `src/lib/scraper/providers/<key>.ts`.
+module under `apps/web/src/lib/scraper/providers/<key>.ts`.
 
 **Step 8 – Dry-run with verbose output:**
 ```sh
-npm run scrape -- --provider <key> --dry-run --limit 10
+npm run scrape -w @readwise/web -- --provider <key> --dry-run --limit 10
 ```
 
 ---
@@ -306,48 +307,48 @@ npm run scrape -- --provider <key> --dry-run --limit 10
 
 ```sh
 # Discover + scrape a provider's articles:
-npm run scrape -- --provider <key> [--limit N]
+npm run scrape -w @readwise/web -- --provider <key> [--limit N]
 
 # Scrape all providers:
-npm run scrape -- --all [--limit N]
+npm run scrape -w @readwise/web -- --all [--limit N]
 
 # Scrape specific URLs directly:
-npm run scrape -- https://example.com/article-1 https://example.com/article-2
+npm run scrape -w @readwise/web -- https://example.com/article-1 https://example.com/article-2
 
 # Offline scrape (HTML from file):
-npm run scrape -- --file ./page.html --url https://example.com/article
+npm run scrape -w @readwise/web -- --file ./page.html --url https://example.com/article
 
 # Dry-run (discover URLs without scraping):
-npm run scrape -- --provider <key> --dry-run [--limit N]
+npm run scrape -w @readwise/web -- --provider <key> --dry-run [--limit N]
 
 # List registered providers:
-npm run scrape -- --list-providers
+npm run scrape -w @readwise/web -- --list-providers
 ```
 
 ### Provider workflows
 
 ```sh
 # Continue Undark from DB + visited state; publishes ownerless Undark rows by default:
-npm run scrape:undark -- --all
+npm run scrape:undark -w @readwise/web -- --all
 
 # Continue Smithsonian from DB + visited state:
-npm run scrape:smithsonian -- --all
+npm run scrape:smithsonian -w @readwise/web -- --all
 ```
 
 ### Scrape review
 
 ```sh
 # Review persisted Article rows from a SQLite/PostgreSQL database:
-npm run scrape-review -- --db prisma/natgeo-scrape.db --provider natgeo --sample 200
+npm run scrape-review -w @readwise/web -- --db prisma/natgeo-scrape.db --provider natgeo --sample 200
 
 # Preview extracted URLs without writing articles to a database:
-npm run scrape-review -- --no-db --urls urls.txt --limit 50
+npm run scrape-review -w @readwise/web -- --no-db --urls urls.txt --limit 50
 
 # Discover provider URLs for preview mode:
-npm run scrape-review -- --no-db --provider natgeo --discover --limit 20
+npm run scrape-review -w @readwise/web -- --no-db --provider natgeo --discover --limit 20
 
 # Disable feedback writes entirely:
-npm run scrape-review -- --feedback-none
+npm run scrape-review -w @readwise/web -- --feedback-none
 ```
 
 By default, `scrape-review` runs a localhost review server and appends operator
@@ -379,9 +380,9 @@ host backup/retention rules if the file must be preserved for an incident review
 ### Process (AI enrichment + publish)
 
 ```sh
-npm run process -- --all [--include-published] [--limit N] [--tts] [--translate es,fr]
-npm run process -- --all --enqueue [--limit N] [--tts] [--translate es,fr]
-npm run process -- <article-id-1> <article-id-2>
+npm run process -w @readwise/web -- --all [--include-published] [--limit N] [--tts] [--translate es,fr]
+npm run process -w @readwise/web -- --all --enqueue [--limit N] [--tts] [--translate es,fr]
+npm run process -w @readwise/web -- <article-id-1> <article-id-2>
 ```
 
 Use `--enqueue` when you want durable worker semantics (locks, retries and
@@ -398,10 +399,10 @@ npm run worker -- --interval 30000     # poll every 30 s
 ### Seed (full pipeline: discover → scrape → process)
 
 ```sh
-npm run seed -- --provider <key> [--limit N]
-npm run seed -- --all [--limit 3]
-npm run seed -- --no-tts               # skip TTS generation
-npm run seed -- --translate es,fr      # include translations
+npm run seed -w @readwise/web -- --provider <key> [--limit N]
+npm run seed -w @readwise/web -- --all [--limit 3]
+npm run seed -w @readwise/web -- --no-tts               # skip TTS generation
+npm run seed -w @readwise/web -- --translate es,fr      # include translations
 ```
 
 ---
@@ -425,7 +426,7 @@ SSRF-protected extraction pipeline.
 
 ## Testing conventions
 
-Tests live in `tests/` and run with Node's built-in test runner:
+Tests live in `apps/web/tests/` and run with Node's built-in test runner:
 
 ```sh
 npm test
@@ -433,7 +434,7 @@ npm test
 
 Key patterns for scraper tests:
 - Set `process.env.LOG_LEVEL = "error"` at the top of the file (suppresses INFO logs).
-- Mock `@/lib/prisma`, `@/lib/content-sources`, `@/lib/scraper/robots` via
+- Mock `@/lib/database/prisma`, `@/lib/content-sources`, `@/lib/scraper/robots` via
   `mock.module(...)` in a `before()` block.
 - Inject `fetchHtml` / `extractorFetch` / `isUrlAllowed` / `isProviderEnabled` via
   the `DiscoverDeps` argument to `discoverProviderUrls` — never touch real network.

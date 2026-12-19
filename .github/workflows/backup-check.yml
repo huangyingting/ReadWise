@@ -1,0 +1,75 @@
+name: Backup check
+
+# WebStack backs up the VM's PostgreSQL daily at 03:00 Asia/Shanghai
+# (19:00 UTC) and only logs failures on the VM. Two hours later this reads the
+# backup status there (read-only commands through Run Command, with the
+# production deploy identity) and keeps one `backup-incident` issue open while
+# the backup is failing or stale (scripts/backup-check.ts). Off unless the
+# repository variable BACKUP_CHECK_ENABLED is `true`; a manual run always checks.
+
+on:
+  schedule:
+    - cron: "17 21 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+  issues: write
+
+concurrency:
+  group: backup-check
+  cancel-in-progress: false
+
+jobs:
+  check:
+    if: >-
+      github.event_name == 'workflow_dispatch'
+      || vars.BACKUP_CHECK_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    environment: production
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: scripts
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Read the backup status on the VM
+        env:
+          RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+          VM_NAME: ${{ vars.AZURE_VM_NAME }}
+        run: |
+          set -Eeuo pipefail
+          cat > "$RUNNER_TEMP/read-backup-status.sh" <<'SCRIPT'
+          f=/var/lib/webstack-backup/last-success.json
+          state="$(systemctl is-failed webstack-backup.service 2>/dev/null || true)"
+          if [ -r "$f" ]; then status="$(base64 -w0 "$f")"; else status=-; fi
+          echo "BACKUP_STATUS ${status} ${state:-unknown}"
+          SCRIPT
+          # Only one Run Command runs per VM at a time; a deploy of any app on
+          # the VM can briefly hold it, so retry before calling it unreachable.
+          for attempt in 1 2 3; do
+            if az vm run-command invoke --resource-group "$RESOURCE_GROUP" --name "$VM_NAME" \
+              --command-id RunShellScript --scripts @"$RUNNER_TEMP/read-backup-status.sh" \
+              --query "value[0].message" --output tsv > "$RUNNER_TEMP/backup-status.txt" 2>"$RUNNER_TEMP/run-command.err"; then
+              break
+            fi
+            echo "Run Command attempt ${attempt} failed: $(head -c 300 "$RUNNER_TEMP/run-command.err")"
+            if [ "$attempt" -lt 3 ]; then sleep 60; fi
+          done
+          # No output after three attempts is reported as an unreachable VM.
+          exit 0
+      - name: Open, update, or close the backup incident
+        if: ${{ !cancelled() }}
+        env:
+          BACKUP_STATUS_FILE: ${{ runner.temp }}/backup-status.txt
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node --experimental-strip-types --no-warnings scripts/backup-check.ts

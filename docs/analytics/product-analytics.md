@@ -1,7 +1,7 @@
 ---
 type: "design"
 status: "current"
-last_updated: "2026-07-19"
+last_updated: "2026-12-15"
 description: "Documents the append-only product analytics event stream, retention helpers, and privacy boundaries. Captures current event schemas, sanitizer behavior, dashboard/export rules, and metadata-only constraints."
 ---
 
@@ -14,7 +14,7 @@ canonical description of the event schema, its version, and the privacy /
 retention rules that govern it.
 
 > **Schema version: `1`** (see `ANALYTICS_SCHEMA_VERSION` in
-> `src/lib/analytics/events/catalog.ts`). Every stored event stamps `properties._v` with the
+> `apps/web/src/lib/analytics/events/catalog.ts`). Every stored event stamps `properties._v` with the
 > version it was written under.
 
 ## Analytics event flow
@@ -33,25 +33,25 @@ Analytics owns the **product event stream** only:
 
 | Owned by Analytics | Module |
 | --- | --- |
-| Event type catalog and schema version | `src/lib/analytics/events/catalog.ts` |
-| Event sanitizer (sensitive-key drop + value coercion) | `src/lib/analytics/events/sanitize.ts` |
-| Event writer (`recordEvent`) | `src/lib/analytics/events/writer.ts` |
-| Retention + per-user erasure (`pruneOldEvents`, `deleteEventsForUser`) | `src/lib/analytics/events/retention.ts` |
-| Funnel / activation / reading-completion / study-conversion / feature-usage queries and export contract | `src/lib/analytics/queries/` |
+| Event type catalog and schema version | `apps/web/src/lib/analytics/events/catalog.ts` |
+| Event sanitizer (sensitive-key drop + value coercion) | `apps/web/src/lib/analytics/events/sanitize.ts` |
+| Event writer (`recordEvent`) | `apps/web/src/lib/analytics/events/writer.ts` |
+| Retention + per-user erasure (`pruneOldEvents`, `deleteEventsForUser`) | `apps/web/src/lib/analytics/events/retention.ts` |
+| Funnel / activation / reading-completion / study-conversion / feature-usage queries and export contract | `apps/web/src/lib/analytics/queries/` |
 
 Analytics is **not** a catch-all for every aggregation in the product. Several
-modules that ship under `src/lib/analytics/` are **domain read models** — they
+modules that ship under `apps/web/src/lib/analytics/` are **domain read models** — they
 query source-domain tables directly and are composed by their respective
 dashboards. See [`domain-reporting.md`](./domain-reporting.md) for their
 ownership and privacy rules.
 
 | Domain read model | Owned by | Module |
 | --- | --- | --- |
-| Learner activity analytics (progress, vocab, quizzes, streaks) | Learning | `src/lib/analytics/learner.ts` |
-| Classroom / tenant analytics and access-control rules | Access & Tenancy | `src/lib/analytics/tenant.ts` |
-| Admin library statistics (article counts, member activity, top tags) | Article Library / Admin | `src/lib/analytics/admin.ts` |
-| AI usage ledger (cost / volume / latency / fallback) | AI | `src/lib/ai/usage-summary.ts` |
-| Job / content-processing health | Operations | `src/lib/processing/state.ts` |
+| Learner activity analytics (progress, vocab, quizzes, streaks) | Learning | `apps/web/src/lib/analytics/learner.ts` |
+| Classroom / tenant analytics and access-control rules | Access & Tenancy | `apps/web/src/lib/analytics/tenant.ts` |
+| Admin library statistics (article counts, member activity, top tags) | Article Library / Admin | `apps/web/src/lib/analytics/admin.ts` |
+| AI usage ledger (cost / volume / latency / fallback) | AI | `apps/web/src/lib/ai/usage-summary.ts` |
+| Job / content-processing health | Operations | `apps/web/src/lib/processing/state.ts` |
 
 ## Why a separate event stream?
 
@@ -84,6 +84,7 @@ stream.
 | `anonymousId` | string?    | Pre-auth / device id when there is no user                       |
 | `articleId`   | string?    | Plain id (not an FK)                                              |
 | `sessionId`   | string?    | Optional app/session correlation id                              |
+| `client`      | string?    | `web`, `ios`, `android`, or `other`, from the request context; null outside a request (the worker) |
 | `properties`  | Json       | Small, flat, non-sensitive metadata; stamped with `_v`           |
 | `occurredAt`  | DateTime   | When the event happened (defaults to now)                        |
 | `createdAt`   | DateTime   | When the row was written                                         |
@@ -93,20 +94,20 @@ shapes the funnel / retention / prune queries use.
 
 ## Canonical event types (v1)
 
-Defined in `ANALYTICS_EVENT_TYPES` (`src/lib/analytics/events/catalog.ts`):
+Defined in `ANALYTICS_EVENT_TYPES` (`apps/web/src/lib/analytics/events/catalog.ts`):
 
 | Type                  | Emitted when                                  | Typical metadata                         |
 | --------------------- | --------------------------------------------- | ---------------------------------------- |
 | `onboarding_start`    | A user begins onboarding                      | —                                        |
 | `onboarding_complete` | Onboarding profile is finished                | `{ level }`                              |
-| `article_view`        | An article reader page is opened              | `{ category, difficulty }`               |
+| `article_view`        | An article is opened in the web reader or the app | `{ category, difficulty }`           |
 | `progress_complete`   | A reader reaches the completion threshold     | `{ percent }`                            |
 | `lookup`              | A dictionary word lookup runs                 | `{ found }`                              |
 | `save_word`           | A word is saved to the study list             | `{ hasArticle }`                         |
-| `quiz_start`          | A comprehension quiz is started               | —                                        |
+| `quiz_start`          | A comprehension quiz is opened                | `{ level }`                              |
 | `quiz_complete`       | A quiz attempt is submitted                   | `{ scorePct, correctCount, total }`      |
-| `translation_use`     | A translation is requested                    | `{ lang }`                               |
-| `tutor_use`           | The AI tutor is used                          | —                                        |
+| `translation_use`     | An article or sentence translation is requested | `{ kind, lang }`                       |
+| `tutor_use`           | The AI tutor is asked a question              | `{ fallback }`                           |
 | `offline_save`        | An article is saved for offline reading       | —                                        |
 | `import`              | A user imports an article                     | `{ via }`                                |
 | `study_review`        | A study/flashcard review is graded            | `{ grade }`                              |
@@ -161,25 +162,36 @@ best-effort and non-blocking, so it never changes the outcome of the action:
 
 | Event                 | Call site                                                     |
 | --------------------- | ------------------------------------------------------------ |
-| `onboarding_complete` | `POST /api/onboarding`                                       |
-| `article_view`        | reader page `src/app/(app)/reader/[id]/page.tsx`             |
-| `progress_complete`   | `POST /api/reader/[id]/progress` (when completion crossed)   |
-| `lookup`              | `POST /api/dictionary`                                       |
-| `save_word`           | `POST /api/vocabulary/save`                                  |
-| `quiz_complete`       | `POST /api/reader/[id]/quiz/attempt`                         |
-| `import`              | `POST /api/articles/import` (url + text paths)              |
-| `study_review`        | `POST /api/study/flashcards/grade`                           |
+| `onboarding_complete` | `POST /api/v1/me/onboarding`                                       |
+| `article_view`        | web: reader page loader `apps/web/src/lib/reader/page-loader.ts`; app: `GET /api/v1/articles/{id}` (the web reader never calls it, so nothing is counted twice) |
+| `quiz_start`          | `POST /api/v1/articles/{id}/quiz` (the quiz is loaded)        |
+| `translation_use`     | `POST /api/v1/articles/{id}/translation` and `POST /api/v1/articles/{id}/sentence-translation` |
+| `tutor_use`           | `POST /api/v1/articles/{id}/tutor`                            |
+| `offline_save`        | `GET /api/v1/articles/{id}/offline` (the offline copy is downloaded) |
+| `progress_complete`   | `PUT /api/v1/articles/[id]/progress` (when completion crossed)   |
+| `lookup`              | `POST /api/v1/dictionary`                                    |
+| `save_word`           | `POST /api/v1/words`                                         |
+| `quiz_complete`       | `POST /api/v1/articles/[id]/quiz/attempts`                         |
+| `import`              | `POST /api/v1/imports` (url + text paths)              |
+| `study_review`        | `POST /api/v1/study/flashcards/{id}/grade`                   |
 | `today_session_generated` / `today_no_candidate` | `getOrCreateTodaySession` (Today generator, on first create) |
-| `today_session_viewed` | `loadTodayViewModel` (the `/today` page + `GET /api/today`)  |
-| `today_reading_complete` | `markTodayReadingComplete` (progress sync) + `markTodayReadingCompleteManual` (`POST /api/today/read-complete`) |
+| `today_session_viewed` | `loadTodayViewModel` (the `/today` page + `GET /api/v1/today`)  |
+| `today_reading_complete` | `markTodayReadingComplete` (progress sync) + `markTodayReadingCompleteManual` (`POST /api/v1/today/read-complete`) |
 | `today_comprehension_complete` | `markTodayComprehensionComplete` (quiz / difficulty signal) |
 | `today_word_review_complete` / `today_session_complete` | `recomputeTodayCompletion` (Today completion engine, on first transition) |
-| `today_skip`          | `skipTodaySession` (`POST /api/today/skip`, on actual skip)  |
-| `today_article_selected` | `setTodayPrimaryArticle` (`POST /api/today/set-article`, on a user-selected override) |
+| `today_skip`          | `skipTodaySession` (`POST /api/v1/today/skip`, on actual skip)  |
+| `today_article_selected` | `setTodayPrimaryArticle` (`PUT /api/v1/today/article`, on a user-selected override) |
 
-Other types (`onboarding_start`, `quiz_start`, `translation_use`, `tutor_use`,
-`offline_save`) are part of the v1 vocabulary and can be wired at their call
-sites without a schema change.
+The API-emitted `article_view`, `quiz_start`, `translation_use`, `tutor_use`,
+and `offline_save` go through `recordEventOncePerArticle`: one event per
+learner, article, and type every 30 minutes, so an app refetching on return to
+the foreground does not inflate them. `onboarding_start` is in the vocabulary
+but not yet emitted.
+
+Every event records the calling `client` from the request context (#1346):
+the web app is `web`; the app names its platform in `x-readwise-client`.
+Events recorded while the Next server renders a page or runs a server action
+(no request context) are `web`; events from the worker have no client.
 
 ### Today Session funnel (#802)
 
@@ -195,7 +207,7 @@ be computed without touching any content column:
   consecutive local days.
 
 The Today emit helpers live in
-`src/lib/engagement/today-session/analytics.ts`; their payloads are restricted
+`apps/web/src/lib/engagement/today-session/analytics.ts`; their payloads are restricted
 to controlled enums (`source`, `reasonCode`, completion `tier`, reading
 `method`, lifecycle `status`), small counts, and booleans — never article/word
 content, definitions, notes, prompts, or PII.
@@ -206,13 +218,13 @@ content, definitions, notes, prompts, or PII.
   metadata-only contract).
 - **Retention window.** Events older than `ANALYTICS_RETENTION_DAYS` (default
   **400 days**, see `analyticsRetentionDays()` in
-  `src/lib/runtime-config/analytics.ts`) are prunable via
-  `pruneOldEvents(olderThanDays?)`. Schedule `npm run maintenance:retention`
+  `apps/web/src/lib/runtime-config/analytics.ts`) are prunable via
+  `pruneOldEvents(olderThanDays?)`. Schedule `npm run maintenance:retention -w @readwise/web`
   for safe count output and run with `--execute` to delete matched rows.
 - **Per-user erasure.** Because events do not cascade with the user, call
   `deleteEventsForUser(userId)` when erasing a user's data (GDPR / account
   deletion) to remove their analytics events explicitly. Operators should use
-  `npm run privacy:erase-ledgers -- --user-id <id>` for a dry-run and rerun with
+  `npm run privacy:erase-ledgers -w @readwise/web -- --user-id <id>` for a dry-run and rerun with
   `--execute` to delete analytics + AI ledger rows with an audit record.
 - **Enablement.** Ingestion is gated by `analyticsEnabled()` — on by default in
   dev/prod, **off under `NODE_ENV=test`** unless `ANALYTICS_ENABLED=1`, so unit
@@ -220,16 +232,20 @@ content, definitions, notes, prompts, or PII.
 
 ## Querying & dashboards
 
-- `src/lib/analytics/queries/` aggregates events into the funnel / activation
+- `apps/web/src/lib/analytics/queries/` aggregates events into the funnel / activation
   / reading-completion / study-conversion / feature-usage overview and weekly
   retention cohorts, with time-range (`days`) and segment (`level`, `topic`)
   filters. Segments resolve matching `userId`s from `Profile` (topic interests
   are stored as a JSON string array, filtered in TS).
-- `/admin/analytics` (gated `analytics.view`) renders these views with
+- `getPlatformBreakdown` (`apps/web/src/lib/analytics/queries/platform.ts`)
+  compares web and app: active learners and key events per `client`; events
+  from before clients were recorded count as "Unknown".
+- `/admin/analytics` (gated `analytics.view`) renders these views (including
+  the "Web and app" table) with
   time-range + segment controls and CSV/JSON export
-  (`GET /api/admin/analytics/export`).
+  (`GET /api/v1/admin/analytics/export`).
 - `/admin/analytics/ai` (gated `analytics.view`) renders AI cost / volume /
   latency / fallback dashboards (from the `AiInvocation` ledger) and content-ops
   health (from `ArticleProcessingStep` + the job queue) — see
-  `src/lib/ai/usage-summary.ts` and `src/lib/processing/state.ts`.
+  `apps/web/src/lib/ai/usage-summary.ts` and `apps/web/src/lib/processing/state.ts`.
 

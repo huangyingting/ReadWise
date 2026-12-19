@@ -1,8 +1,8 @@
 ---
 type: "testing"
 status: "current"
-last_updated: "2026-07-31"
-description: "Documents CI quality gates, production container builds, native coverage, test tiers, isolated Playwright configuration, UI audit sharding/artifacts, generated-doc drift checks, and release-readiness automation."
+last_updated: "2026-12-15"
+description: "Documents CI quality gates, production container builds, native coverage, the mobile app job, test tiers, isolated Playwright configuration, UI audit sharding/artifacts, generated-doc drift checks, and release-readiness automation."
 ---
 
 # Continuous Integration & release readiness
@@ -27,15 +27,17 @@ flowchart TD
 
 | Job (check name) | What it runs | Local command |
 | --- | --- | --- |
-| **Fast checks (typecheck + lint)** | `tsc --noEmit` + `eslint .` + API catalog drift check | `npm run typecheck && npm run lint` |
-| **Unit tests** | DB-free Node built-in test runner (`tests/**`) | `npm test` |
+| **Fast checks (typecheck + lint)** | Web and contract `tsc`, web `eslint`, API catalog drift, OpenAPI drift, and the docs check (frontmatter, links, cited paths, documented endpoints) | `npm run typecheck -w @readwise/web && npm run typecheck -w @readwise/contracts && npm run lint -w @readwise/web && npm run openapi -- --check && npm run docs:check` |
+| **Unit tests** | DB-free web suite (`apps/web/tests/**`), contract tests, and repository script tests | `npm test -w @readwise/web && npm test -w @readwise/contracts && npm run test:scripts` |
 | **Build** | Production Next.js build | `npm run build` |
-| **Container builds (web + worker)** | PostgreSQL production web and worker Docker targets, including non-root runtime checks | `docker build --target runner --build-arg PRISMA_SCHEMA_PATH=prisma/postgresql/schema.prisma . && docker build --target worker --build-arg PRISMA_SCHEMA_PATH=prisma/postgresql/schema.prisma .` |
+| **Container builds (web + worker + operations)** | PostgreSQL web and worker targets of the root `Dockerfile` and the operations image, with non-root, entrypoint, lean-runtime, and size checks | `docker build --target runner --build-arg PRISMA_SCHEMA_PATH=prisma/postgresql/schema.prisma . && docker build --target worker --build-arg PRISMA_SCHEMA_PATH=prisma/postgresql/schema.prisma . && docker build --file infra/ops/Dockerfile .` |
 | **PostgreSQL integration + native coverage** | PG migrate/integration, a complete PostgreSQL coverage run, a migrated SQLite provider-adapter supplement, and the merged 98% gate | See [Native Node coverage gate](#native-node-coverage-gate) |
 | **Supply-chain hygiene** | Lockfile integrity + fail-closed production/full dependency audit | `npm ci --ignore-scripts && npm run audit:dependencies` |
 | **Dependency review** | New-dep vulnerability scan (PRs only; blocks on HIGH/CRITICAL) | — (GitHub Advisory DB) |
-| **E2E smoke (Playwright)** | Small browser smoke slice (`e2e/smoke.spec.ts`) | `npm run test:e2e:smoke` |
-| **Full UI audit (Playwright)** | 560-case audit, sharded in CI when enabled | `npm run test:e2e:ui-audit:full -- --shard=1/4` |
+| **Mobile app** | Typecheck, lint, Jest, `expo-doctor`, Android and iOS `expo export` bundles, and the mobile production dependency audit (HIGH+) | See [Mobile app gate](#mobile-app-gate) |
+| **Mobile iOS build** | On macOS: `expo prebuild`, `pod install`, unsigned Release `xcodebuild` for the iOS Simulator; uploads `readwise-ios-simulator` (push to main/dev, nightly, manual; not a PR gate) | See [Mobile app gate](#mobile-app-gate) |
+| **E2E smoke (Playwright)** | Small browser smoke slice (`apps/web/e2e/smoke.spec.ts`) | `npm run test:e2e:smoke -w @readwise/web` |
+| **Full UI audit (Playwright)** | 560-case audit, sharded in CI when enabled | `npm run test:e2e:ui-audit:full -w @readwise/web -- --shard=1/4` |
 | **CI summary** | Pass/fail digest in the run summary | — |
 
 For the supply-chain and dependency hygiene policy, severity table, and how to
@@ -45,8 +47,12 @@ The **API catalog drift check** runs as a step inside **Fast checks**. See
 [API catalog drift gate](#api-catalog-drift-gate) below for details.
 
 All Node jobs use Node.js 24, matching the root `package.json` engine policy and
-the production Docker image. The jobs run in parallel (each installs dependencies
-with the `npm` cache warm),
+the production Docker image. Every job runs `npm ci` once at the repository root
+(one lockfile for all workspaces) and then runs its steps in its workspace: web
+jobs default to `working-directory: apps/web`, the mobile jobs to `apps/mobile`,
+and repository-level steps (docs, OpenAPI, API catalog, dependency audit) run at
+the root. The jobs run in parallel (each installs dependencies with the `npm`
+cache warm),
 so the slowest required gate sets the wall-clock time. Fast checks finish first,
 giving quick feedback on trivial type/lint mistakes.
 
@@ -72,7 +78,7 @@ to a few seconds, so the signal clarity is worth the small extra cost.
 
 - **Required per-PR gates:** fast checks, unit tests, host build, PostgreSQL
   web/worker container builds, PostgreSQL migrate/integration + native coverage,
-  supply-chain lockfile integrity, and dependency review. The dependency audit
+  supply-chain lockfile integrity, the mobile app job, and dependency review. The dependency audit
   blocks when the production graph contains any HIGH/CRITICAL advisory and when
   the full graph contains any unapproved HIGH/CRITICAL advisory; dependency
   review separately blocks PRs that add or update
@@ -86,7 +92,9 @@ to a few seconds, so the signal clarity is worth the small extra cost.
   does not gate PRs.
 - **Full UI audit is opt-in outside the nightly.** The 560-case audit runs on the
   nightly schedule and on manual `workflow_dispatch` only when `full_ui_audit` is
-  set to true. CI splits it into four shards.
+  set to true. CI splits it into four shards (`npm run test:e2e:ui-audit:full`,
+  scenarios in `apps/web/e2e/support/ui-audit.ts`). A failing night opens a
+  `nightly-failure` issue (see [Failure summaries](#failure-summaries)).
 
 ### E2E blocking decision (explicit)
 
@@ -103,16 +111,16 @@ The 560-case UI audit is separate from smoke:
 
 ```bash
 # Small frequent signal
-npm run test:e2e:smoke
+npm run test:e2e:smoke -w @readwise/web
 
 # High-risk browser regressions (reader/today/admin article flows + mobile viewport probes)
-npm run test:e2e:ui-audit:high-risk
+npm run test:e2e:ui-audit:high-risk -w @readwise/web
 
 # Full audit, locally sharded the same way CI shards it
-npm run test:e2e:ui-audit:full -- --shard=1/4
-npm run test:e2e:ui-audit:full -- --shard=2/4
-npm run test:e2e:ui-audit:full -- --shard=3/4
-npm run test:e2e:ui-audit:full -- --shard=4/4
+npm run test:e2e:ui-audit:full -w @readwise/web -- --shard=1/4
+npm run test:e2e:ui-audit:full -w @readwise/web -- --shard=2/4
+npm run test:e2e:ui-audit:full -w @readwise/web -- --shard=3/4
+npm run test:e2e:ui-audit:full -w @readwise/web -- --shard=4/4
 ```
 
 ### Local Playwright environment
@@ -126,7 +134,7 @@ the normal development process. The relevant optional settings are:
 | `PLAYWRIGHT_DATABASE_URL` | `file:./e2e.db`; guarded as a destructive test database and passed to the Playwright web server as `DATABASE_URL`. |
 | `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` | Optional absolute Chromium path. When the configured or local cached path does not exist, Playwright uses its normal browser resolution. |
 | `NEXT_DIST_DIR` | Optional Next.js build-output directory for ordinary runs. The Playwright web server forces `.next-e2e` so it can run alongside `npm run dev` without sharing `.next/dev/lock`. |
-| `PLAYWRIGHT_VISUAL_REGRESSION` | Set to `1` to opt into `e2e/visual-regression.spec.ts`; otherwise that suite is skipped. |
+| `PLAYWRIGHT_VISUAL_REGRESSION` | Set to `1` to opt into `apps/web/e2e/visual-regression.spec.ts`; otherwise that suite is skipped. |
 | `UI_AUDIT_ARTIFACT_DIR`, `UI_AUDIT_RUN_ID` | Override the UI audit output directory and run identifier; absent run ids are timestamped locally. |
 
 Keep `PLAYWRIGHT_DATABASE_URL` isolated from development and production data.
@@ -134,9 +142,9 @@ The safety guard rejects an unsafe target before destructive fixture setup.
 
 ### UI audit artifacts
 
-The route-family UI audit specs (`e2e/ui-audit-public-auth.spec.ts`,
-`e2e/ui-audit-reader-learning.spec.ts`, `e2e/ui-audit-classroom.spec.ts`, and
-`e2e/ui-audit-admin-operations.spec.ts`) write machine-readable audit output under
+The route-family UI audit specs (`apps/web/e2e/ui-audit-public-auth.spec.ts`,
+`apps/web/e2e/ui-audit-reader-learning.spec.ts`, `apps/web/e2e/ui-audit-classroom.spec.ts`, and
+`apps/web/e2e/ui-audit-admin-operations.spec.ts`) write machine-readable audit output under
 `test-results/ui-audit/` by default, including:
 
 - `catalog.json` — the registered 560-case matrix.
@@ -153,7 +161,7 @@ For local debugging, keep artifacts in the repository workspace and override the
 directory only when useful:
 
 ```bash
-UI_AUDIT_ARTIFACT_DIR=test-results/ui-audit-debug npm run test:e2e:ui-audit:high-risk
+UI_AUDIT_ARTIFACT_DIR=test-results/ui-audit-debug npm run test:e2e:ui-audit:high-risk -w @readwise/web
 ```
 
 ## Native Node coverage gate
@@ -169,7 +177,7 @@ CI captures two complete native reports before evaluating them:
 The same gate can consume both reports with repeated `--input` options:
 
 ```bash
-npm run coverage:node -- \
+npm run coverage:node -w @readwise/web -- \
   --summary-only \
   --threshold 98 \
   --input /tmp/coverage-postgresql.txt \
@@ -189,29 +197,29 @@ POSTGRES_COVERAGE_URL='postgresql://readwise:readwise-test-password@127.0.0.1:55
 # PostgreSQL client, schema, migrations, integration tests, and full report.
 DATABASE_URL="$POSTGRES_COVERAGE_URL" \
   PRISMA_SCHEMA_PATH=prisma/postgresql/schema.prisma \
-  npm run prisma:generate:pg
+  npm run prisma:generate:pg -w @readwise/web
 DATABASE_URL="$POSTGRES_COVERAGE_URL" \
   PRISMA_SCHEMA_PATH=prisma/postgresql/schema.prisma \
-  npm run prisma:migrate:pg
+  npm run prisma:migrate:pg -w @readwise/web
 NODE_ENV=test RUN_DB_INTEGRATION=1 \
   DATABASE_URL="$POSTGRES_COVERAGE_URL" \
   PRISMA_SCHEMA_PATH=prisma/postgresql/schema.prisma \
-  npm run coverage:report -- --test-concurrency=1 --test "tests/**/*.test.ts" \
+  npm run coverage:report -w @readwise/web -- --test-concurrency=1 --test "tests/**/*.test.ts" \
   > /tmp/coverage-postgresql.txt
 
 # Fresh, migrated SQLite supplement for the generic serialized claim adapter.
 SQLITE_COVERAGE_PATH="$(mktemp /tmp/readwise-coverage-XXXXXX.db)"
 SQLITE_COVERAGE_URL="file:$SQLITE_COVERAGE_PATH"
 DATABASE_URL="$SQLITE_COVERAGE_URL" PRISMA_SCHEMA_PATH=prisma/schema.prisma \
-  npx prisma generate --schema prisma/schema.prisma
+  npm exec -w @readwise/web -- prisma generate --schema prisma/schema.prisma
 DATABASE_URL="$SQLITE_COVERAGE_URL" PRISMA_SCHEMA_PATH=prisma/schema.prisma \
-  npx prisma migrate deploy --schema prisma/schema.prisma
+  npm exec -w @readwise/web -- prisma migrate deploy --schema prisma/schema.prisma
 NODE_ENV=test RUN_DB_INTEGRATION=1 \
   DATABASE_URL="$SQLITE_COVERAGE_URL" PRISMA_SCHEMA_PATH=prisma/schema.prisma \
-  npm run coverage:report -- --test-concurrency=1 \
+  npm run coverage:report -w @readwise/web -- --test-concurrency=1 \
   --test tests/db/discovery-claim.test.ts > /tmp/coverage-sqlite.txt
 
-npm run coverage:node -- \
+npm run coverage:node -w @readwise/web -- \
   --summary-only \
   --threshold 98 \
   --input /tmp/coverage-postgresql.txt \
@@ -221,16 +229,66 @@ rm -f "$SQLITE_COVERAGE_PATH"
 
 # Restore the client required by the next local task (SQLite shown here).
 DATABASE_URL=file:./dev.db PRISMA_SCHEMA_PATH=prisma/schema.prisma \
-  npx prisma generate --schema prisma/schema.prisma
+  npm exec -w @readwise/web -- prisma generate --schema prisma/schema.prisma
 ```
 
-The gate uses Node's native `--experimental-test-coverage` output, measures the
-configured source prefixes (`src/`, `scripts/`, and `eslint-rules/`), and fails
+Run these from the repository root; each `-w @readwise/web` command runs in
+`apps/web`, so its paths are relative to the web app. The gate uses Node's
+native `--experimental-test-coverage` output, measures the web app's
+`apps/web/src/`, `apps/web/scripts/`, and `apps/web/eslint-rules/`, and fails
 the job when any measured file drops below **98% line coverage**, no coverage
 table is produced, or the include filters match no measured file. When a file
 appears in both provider reports, the gate selects the higher complete-run row;
 it never combines partial line hits into a synthetic percentage. The static
 denominator and route inventory run over the union of measured files.
+
+## Docs structure gate
+
+The **Docs structure check** step in **Fast checks** runs `npm run docs:check`
+(also covered by `scripts/docs-index.test.ts`). It fails when a document under
+`docs/` has invalid frontmatter, no `# Title`, a broken relative link, a cited
+repository path or glob that no longer exists, or an `/api/v1` operation that
+`packages/contracts` does not define, when it sits outside a flat
+`docs/<subsystem>/` folder, or when a generated index in a `README.md` is
+stale. Fix with `npm run docs:index` and commit the regenerated
+files; see [`documentation-governance.md`](./documentation-governance.md).
+
+## OpenAPI drift gate
+
+`docs/platform/openapi-v1.json` is generated from `packages/contracts` (see
+[API v1](./api-v1.md)). The **OpenAPI drift check** step in **Fast checks** runs
+`npm run openapi -- --check`, and `packages/contracts/test/contracts.test.ts` asserts the same in
+the unit suite. Fix with `npm run openapi` and commit the regenerated file.
+
+## Mobile app gate
+
+The **Mobile app** job installs at the root (the app is the `@readwise/mobile`
+workspace) and runs in `apps/mobile`. It needs no Android SDK or Xcode:
+`expo export` runs the full Metro bundle for each platform, which proves module
+resolution (including the `@readwise/contracts` workspace), Babel transforms,
+and the route tree. Reproduce locally from the repository root:
+
+```bash
+npm ci
+cd apps/mobile
+npm run typecheck && npm run lint && npm test -- --ci
+npx expo-doctor
+npm run export:android && npm run export:ios
+cd ../.. && npm audit --omit=dev --audit-level=high --workspace @readwise/mobile
+```
+
+The **Mobile iOS build** job compiles the native iOS app, which needs macOS and
+Xcode, so it runs on a `macos-26` runner (Xcode 26) after the mobile job passes. It builds
+an unsigned Release app for the iOS Simulator (no Apple account), boots an
+iPhone Simulator, installs and launches the app, fails if it is no longer
+running after 30 seconds, writes the CPU the app uses over a further 30
+idle seconds to the job summary (an idle loop drains batteries; see
+[Battery use](../mobile/mobile-app.md#battery-use)), and uploads the `readwise-ios-simulator` artifact
+(`ReadWise.app` zipped, plus an `ios-launch.png` screenshot; kept 14 days).
+Like E2E it skips pull requests, because macOS runner minutes are expensive.
+Signed device and store builds come from EAS, outside CI.
+
+See [the mobile app reference](../mobile/mobile-app.md) for the code map.
 
 ## API catalog drift gate
 
@@ -248,7 +306,7 @@ the same output on every run for the same route files.
 
 ### When does it fail?
 
-- A new `src/app/api/**/route.ts` was added without regenerating the catalog.
+- A new `apps/web/src/app/api/**/route.ts` was added without regenerating the catalog.
 - An existing route changed its auth wrapper, capability, response format, or
   HTTP methods without regenerating.
 - `docs/platform/api-catalog.json` or `.md` was manually edited.
@@ -262,17 +320,18 @@ git commit -m "chore: regenerate API catalog"
 ```
 
 See [API catalog](./api-catalog.md) for the full catalog reference and
-[`src/tools/api-catalog.ts`](../../src/tools/api-catalog.ts) for the generator.
+[`apps/web/scripts/lib/api-catalog.ts`](../../apps/web/scripts/lib/api-catalog.ts) for the generator.
 
 ## Dependency caching
 
-- **npm:** every job uses `actions/setup-node@v6` with `cache: "npm"`, so the
-  dependency download is cached across runs and keyed on `package-lock.json`.
+- **npm:** every job uses `actions/setup-node@v7` with `cache: "npm"`, so the
+  dependency download is cached across runs and keyed on the root
+  `package-lock.json`.
 - **Playwright browsers:** the E2E smoke and UI audit jobs cache
   `~/.cache/ms-playwright` with
   `actions/cache@v6`, keyed on the resolved `@playwright/test` version, so Chromium
   is only re-downloaded when the Playwright dependency changes. The job still runs
-  `npx playwright install --with-deps chromium` every time (fast on a cache hit) to
+  `npm exec -w @readwise/web -- playwright install --with-deps chromium` every time (fast on a cache hit) to
   install the OS-level libraries Chromium needs.
 
 ## Failure summaries
@@ -281,19 +340,26 @@ See [API catalog](./api-catalog.md) for the full catalog reference and
   to the run summary (`$GITHUB_STEP_SUMMARY`) — a green checklist on success or a
   table highlighting which gate failed. It is informational (always exits 0); the
   individual jobs remain the gating checks.
+- The **Nightly failure tracker** job runs only on the nightly schedule. While any
+  nightly job fails (the full UI audit runs nowhere else), it keeps one open issue
+  labelled `nightly-failure`, commenting with the failing jobs and run link each
+  failing night, and closes it on the first night everything passes.
 - The **Build** job adds a failure-only diagnosis note to the summary with the most
   common causes (including the `.next` race below) and the exact local reproduction
   steps.
 
 ## Test data and fixtures
 
-Unit tests use in-memory fakes from `tests/support/`; integration tests seed
-prefixed rows (`dbit_`) via helpers in `tests/db/support/`.  See
+Unit tests use in-memory fakes from `apps/web/tests/support/`; integration tests seed
+prefixed rows (`dbit_`) via helpers in `apps/web/tests/db/support/`.  See
 [test data and fixture governance](./test-data-governance.md) for the full
 policy covering shared helper usage, the `dbit_` prefix, cleanup, and privacy
 rules.
 
 ## Reproducing each gate locally
+
+Run from the repository root. Web commands use `-w @readwise/web`, so their
+relative paths (such as `file:./ci.db`) resolve inside `apps/web`.
 
 ```bash
 # Shared environment (SQLite). Real secrets are never needed for CI gates.
@@ -302,47 +368,50 @@ export NEXTAUTH_SECRET=dev-secret
 export NEXTAUTH_URL=http://localhost:3000
 
 npm ci
-npx prisma generate
+npm exec -w @readwise/web -- prisma generate
 
 # Fast checks
-npm run typecheck
-npm run lint
-
-# API catalog drift check (part of Fast checks — no DB needed)
+npm run typecheck -w @readwise/web && npm run typecheck -w @readwise/contracts
+npm run lint -w @readwise/web
 npm run api-catalog
 git diff --exit-code docs/platform/api-catalog.json docs/platform/api-catalog.md && echo "NO DRIFT"
+npm run openapi -- --check
+npm run docs:check
 
-# Unit tests (DB-free; they mock @/lib/prisma)
-npm test
+# Unit tests (DB-free; they mock @/lib/database/prisma)
+npm test -w @readwise/web
+npm test -w @readwise/contracts
+npm run test:scripts
 
 # Capture provider reports and run the native coverage gate (same threshold as
 # CI) with the explicit generate/migrate/provider-switch sequence in the
 # Native Node coverage gate section above.
 
 # Build (migrate first so statically-generated routes have a schema)
-npx prisma migrate deploy
-rm -rf .next && npm run build
+npm exec -w @readwise/web -- prisma migrate deploy
+rm -rf apps/web/.next && npm run build
 
-# PostgreSQL production containers (same commands as the container-builds gate)
+# Production containers (same commands as the container-builds gate)
 docker build --target runner --build-arg PRISMA_SCHEMA_PATH=prisma/postgresql/schema.prisma -t readwise-ci-web:postgres .
 docker build --target worker --build-arg PRISMA_SCHEMA_PATH=prisma/postgresql/schema.prisma -t readwise-ci-worker:postgres .
+docker build --file infra/ops/Dockerfile -t readwise-ci-ops:postgres .
 
 # PostgreSQL migrate / integration (needs a running PostgreSQL — see docs/platform/database.md)
-npm run test:db
+npm run test:db -w @readwise/web
 
 # E2E smoke (Playwright) — installs the matching Chromium on first run
-npx playwright install --with-deps chromium
-npm run test:e2e:smoke
+npm exec -w @readwise/web -- playwright install --with-deps chromium
+npm run test:e2e:smoke -w @readwise/web
 
 # UI audit slices
-npm run test:e2e:ui-audit:high-risk
-npm run test:e2e:ui-audit:full -- --shard=1/4
+npm run test:e2e:ui-audit:high-risk -w @readwise/web
+npm run test:e2e:ui-audit:full -w @readwise/web -- --shard=1/4
 ```
 
 ## ⚠️ The `.next` dev/build race (#83)
 
 The dev server (`npm run dev`) and a production build (`npm run build`) share the
-`.next/` output directory. Running a build **while the dev server is active**
+`.next/` output directory in `apps/web`. Running a build **while the dev server is active**
 causes a file-write race that reproducibly triggers `PageNotFoundError` for
 `(app)` route-group pages. The build output is scrambled and the error is
 non-deterministic.
@@ -351,9 +420,9 @@ non-deterministic.
 first:
 
 ```bash
-rm -rf .next && npm run build
+rm -rf apps/web/.next && npm run build
 ```
 
-CI follows this rule: the **Build** job runs `rm -rf .next` immediately before
+CI follows this rule: the **Build** job runs `rm -rf .next` (in `apps/web`) immediately before
 `npm run build` so a stale or cached `.next/` can never race the build. If a build
 fails in CI, the failure-diagnosis summary points back here.

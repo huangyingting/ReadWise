@@ -1,7 +1,7 @@
 ---
 type: "runbook"
 status: "current"
-last_updated: "2026-07-19"
+last_updated: "2026-12-14"
 description: "Documents common lifecycle and health model for optional external providers. Captures current provider states, credential rotation, outage response, degradation, drift handling, and operator actions."
 ---
 
@@ -18,7 +18,7 @@ Cross-references:
 [capacity-planning.md](./capacity-planning.md) ·
 [admin-operations.md](./admin-operations.md) ·
 [docs/platform/health-readiness.md](../platform/health-readiness.md) ·
-Issue #723 (kill-switch flags, planned)
+[runtime configuration § feature kill switches](../platform/runtime-config.md)
 
 ## Provider lifecycle
 
@@ -71,7 +71,7 @@ across readiness responses, structured log lines, and this document.
   ┌──────────────────┐
   │    DEGRADED      │  fallback active; feature partially works
   └────────┬─────────┘
-           │ sustained failure or operator kill-switch (#723)
+           │ sustained failure or operator kill switch (FEATURE_*_ENABLED)
            ▼
   ┌──────────────────┐
   │    DISABLED      │  explicit operator action; no fallback attempted
@@ -86,7 +86,7 @@ across readiness responses, structured log lines, and this document.
 | `unconfigured` | Non-blocking warning | Feature silently no-ops; no error surfaced to users |
 | `configured` | Non-blocking (ok) | Feature runs normally |
 | `degraded` | Non-blocking warning | Fallback path active; non-critical errors logged |
-| `disabled` | Non-blocking (see #723) | Feature blocked at kill-switch; graceful fallback or skip |
+| `disabled` | Not reported (readiness shows credential state only) | Feature turned off with its `FEATURE_<NAME>_ENABLED=false` kill switch; degrades exactly like `unconfigured` |
 
 `degraded` and `unconfigured` **never** make `GET /api/ready` return 503; only
 `required` sections (database, auth) block readiness.
@@ -103,7 +103,7 @@ GET /api/ready
 
 Checks only local/config-layer dependencies. The `checks.providers` object in
 the response reflects the `ConfigCheckStatus` for each provider, evaluated at
-boot by `validateRuntimeConfig()` in `src/lib/runtime-config/runtime.ts`.
+boot by `validateRuntimeConfig()` in `apps/web/src/lib/runtime-config/runtime.ts`.
 
 Provider health signals from `GET /api/ready`:
 
@@ -149,23 +149,24 @@ stored in the `ContentSource` table (`healthStatus` column). See
 
 | Env var | Required | Notes |
 | --- | --- | --- |
-| `AZURE_OPENAI_ENDPOINT` | yes | HTTPS URL, trailing slashes stripped |
-| `AZURE_OPENAI_API_KEY` | yes | Never logged or emitted to clients |
+| `AZURE_OPENAI_ENDPOINT` | yes | HTTPS URL, trailing slashes stripped; Entra auth needs the custom-domain `https://<resource>.cognitiveservices.azure.com` |
+| `AZURE_OPENAI_AUTH` | no | `key` (default) or `entra` (bearer token for the shared `AZURE_AI_*` identity; see [Entra identity](#entra-identity-for-ai-services)) |
+| `AZURE_OPENAI_API_KEY` | key auth | Never logged or emitted to clients |
 | `AZURE_OPENAI_DEPLOYMENT` | yes | Model deployment name in your Azure resource |
 | `AZURE_OPENAI_API_VERSION` | yes | `YYYY-MM-DD` or `YYYY-MM-DD-preview` |
 | `AI_PROVIDER` | no | Default `azure`; registry key for the active provider |
 | `AI_MODERATION_ENABLED` | no | Enables remote content moderation (off by default) |
 
-Sources: `src/lib/runtime-config/ai.ts`, `src/lib/ai/registry.ts`.
+Sources: `apps/web/src/lib/runtime-config/ai.ts`, `apps/web/src/lib/ai/registry.ts`.
 
 ### Health signals
 
 - **`GET /api/ready`**: `checks.providers.ai` — `configured`, `unconfigured`, or `degraded`.
-- **`GET /api/admin/ai/usage`**: request volume, error rate, latency, and fallback counts derived from the AI invocation ledger (`AiInvocation` table).
-- **`GET /api/admin/slo`**: `ai.availability` SLI — tracks completion success rate.
+- **`GET /api/v1/admin/ai/usage`**: request volume, error rate, latency, and fallback counts derived from the AI invocation ledger (`AiInvocation` table).
+- **`GET /api/v1/admin/slo`**: `ai.availability` SLI — tracks completion success rate.
 - **Structured logs**: `ai.*` log messages; `ai.chat_completion` span in traces.
 
-`isAiConfigured()` (from `src/lib/ai/facade.ts`) is the feature gate used by
+`isAiConfigured()` (from `apps/web/src/lib/ai/facade.ts`) is the feature gate used by
 all AI helpers internally. It returns `false` when any required var is absent.
 
 ### Lifecycle
@@ -173,13 +174,13 @@ all AI helpers internally. It returns `false` when any required var is absent.
 | Phase | What happens |
 | --- | --- |
 | Configure | Set all four env vars; `/api/ready` → `configured` |
-| Health-check | Poll `GET /api/admin/slo` for `ai.availability`; inspect `GET /api/admin/ai/usage` for error counts |
+| Health-check | Poll `GET /api/v1/admin/slo` for `ai.availability`; inspect `GET /api/v1/admin/ai/usage` for error counts |
 | Degrade/fallback | Credential issues → `degraded`; AI helpers return `null`; features use static fallbacks (no AI result, no quiz, no summary) |
 | Recover | Restore valid credentials; restart not required (config read at request time) |
 
 ### Common operational tasks
 
-**Rotate API key**
+**Rotate API key** (key auth)
 
 1. Create the new key in the Azure portal.
 2. Update `AZURE_OPENAI_API_KEY` in your platform secrets.
@@ -189,16 +190,15 @@ all AI helpers internally. It returns `false` when any required var is absent.
 
 **Handle outage / API quota exhaustion**
 
-- Check `GET /api/admin/slo` for `ai.availability` breach.
+- Check `GET /api/v1/admin/slo` for `ai.availability` breach.
 - See [incident-response.md §AI](./incident-response.md) for playbook.
-- Set `AI_QUOTA_GLOBAL_DAILY=0` to suspend all AI calls during incident without removing credentials.
-  - Note: kill-switch env vars are being standardized in issue #723.
+- Set `FEATURE_AI_ENABLED=false` (or `AI_QUOTA_GLOBAL_DAILY=0`) to suspend all AI calls during an incident without removing credentials; AI features fall back as if unconfigured.
 
 **Verify AI health**
 
 ```bash
 curl -s http://localhost:3000/api/ready | jq .checks.providers.ai
-curl -s http://localhost:3000/api/admin/ai/usage | jq .summary
+curl -s http://localhost:3000/api/v1/admin/ai/usage | jq .usage
 ```
 
 **Budget / quota configuration**: see [capacity-planning.md §1](./capacity-planning.md#1-ai-calls-and-budgets).
@@ -211,13 +211,48 @@ curl -s http://localhost:3000/api/admin/ai/usage | jq .summary
 
 | Env var | Required | Notes |
 | --- | --- | --- |
-| `AZURE_SPEECH_KEY` | yes | Never logged or emitted to clients |
+| `AZURE_SPEECH_AUTH` | no | `key` (default) or `entra` |
+| `AZURE_SPEECH_KEY` | key auth | Never logged or emitted to clients |
 | `AZURE_SPEECH_REGION` | yes | Azure region slug, e.g. `eastus` |
+| `AZURE_SPEECH_ENDPOINT` | entra auth | Custom-domain endpoint; its STS `issueToken` accepts bearer tokens |
 | `AZURE_SPEECH_VOICE` | no | Default `en-US-AndrewMultilingualNeural` |
 | `AZURE_SPEECH_OUTPUT_FORMAT` | no | Default `audio-24khz-96kbitrate-mono-mp3`; see `runtime.ts` for supported formats |
 | `SPEECH_TIMEOUT_MS` | no | Per-synthesis timeout in ms (default 30 000) |
 
-Sources: `src/lib/runtime-config/speech.ts`, `src/lib/speech/provider-azure.ts`.
+Sources: `apps/web/src/lib/runtime-config/speech.ts`, `apps/web/src/lib/speech/provider-azure.ts`,
+`apps/web/src/lib/speech/authorization-token.ts`.
+
+In both modes the browser only ever receives a short-lived (~10 min),
+Speech-scoped STS token from `GET /api/v1/speech/token`. In entra mode server-side
+synthesis uses the same STS token (`SpeechConfig.fromAuthorizationToken`).
+
+### Entra identity for AI services
+
+Resources with local auth disabled (`disableLocalAuth=true`) reject keys, so
+`AZURE_OPENAI_AUTH=entra` / `AZURE_SPEECH_AUTH=entra` authenticate with one
+shared runtime identity (`apps/web/src/lib/runtime-config/azure-auth.ts`,
+`apps/web/src/lib/azure/ai-token.ts`):
+
+| Env var | Notes |
+| --- | --- |
+| `AZURE_AI_TENANT_ID`, `AZURE_AI_CLIENT_ID` | Service principal (app registration) in the AI resource's tenant |
+| `AZURE_AI_CLIENT_CERTIFICATE` | PEM with private key, base64-encoded (one line) or `\n`-escaped; preferred |
+| `AZURE_AI_CLIENT_SECRET` | Alternative to the certificate |
+| `AZURE_AI_USE_MANAGED_IDENTITY` | `true` to use managed identity instead (optional user-assigned `AZURE_AI_CLIENT_ID`); only where containers may reach IMDS |
+
+Required RBAC on the AI resource: **Cognitive Services OpenAI User**,
+**Cognitive Services Speech User**, and a custom role granting only
+`Microsoft.CognitiveServices/accounts/SpeechServices/issuetoken/action` (STS
+token issuance is not part of Speech User). Managed identity does not work on
+the WebStack VM: app containers are deliberately blocked from IMDS so they
+cannot obtain the VM's backup identity, and the AI resource may live in another
+tenant. `/api/ready` reports the identity variables in place of the keys and
+warns on an undecodable certificate.
+
+**Rotate the certificate**: add a new certificate to the app registration
+(`az ad app credential reset --id <app> --cert @new.pem --append`), update
+`AZURE_AI_CLIENT_CERTIFICATE`, redeploy, confirm `/api/ready`, then remove the old
+certificate credential.
 
 ### Health signals
 
@@ -249,7 +284,7 @@ calls silently return null and narration is unavailable in the reader.
 **Switch voice or output format**
 
 - Update `AZURE_SPEECH_VOICE` and/or `AZURE_SPEECH_OUTPUT_FORMAT` without restarting.
-- Format must be one of the values in `SUPPORTED_SPEECH_OUTPUT_FORMATS` in `src/lib/runtime-config/runtime.ts`; unrecognised values produce a `warning` in readiness.
+- Format must be one of the values in `SUPPORTED_SPEECH_OUTPUT_FORMATS` in `apps/web/src/lib/runtime-config/runtime.ts`; unrecognised values produce a `warning` in readiness.
 
 **Run a batch TTS migration** (after switching storage backends):
 See [docs/operations/tts-jobs.md](./tts-jobs.md).
@@ -266,7 +301,7 @@ See [docs/operations/tts-jobs.md](./tts-jobs.md).
 | `VAPID_PRIVATE_KEY` | yes | Server-side signing key; never logged |
 | `VAPID_SUBJECT` | yes | `mailto:` address or HTTPS URL |
 
-Sources: `src/lib/runtime-config/push.ts`, `src/lib/push/provider.ts`.
+Sources: `apps/web/src/lib/runtime-config/push.ts`, `apps/web/src/lib/push/provider.ts`.
 
 VAPID keys are generated once (e.g. `npx web-push generate-vapid-keys`) and must
 remain stable. Rotating them invalidates all existing browser subscriptions.
@@ -274,7 +309,7 @@ remain stable. Rotating them invalidates all existing browser subscriptions.
 ### Health signals
 
 - **`GET /api/ready`**: `checks.providers.push` — `configured`, `unconfigured`, or `degraded`.
-- **`isPushConfigured()`** (`src/lib/push/provider.ts`): runtime check that also validates web-push accepts the keys.
+- **`isPushConfigured()`** (`apps/web/src/lib/push/provider.ts`): runtime check that also validates web-push accepts the keys.
 - **`PushSubscription` table**: `failureCount`, `lastSuccessAt`, `lastFailureAt` per endpoint.
 - **Structured logs**: `push.*` — `sendToSubs called but VAPID is unconfigured`, delivery errors, dead-subscription pruning.
 
@@ -326,7 +361,7 @@ will be pruned after `MAX_CONSECUTIVE_FAILURES` transient failures. See
 | `AZURE_STORAGE_KEY` | when `azure` | Account key (alternative to connection string) |
 | `AZURE_STORAGE_CONTAINER` | when `azure` | Blob container name; runtime fallback `media`, while `.env.example` explicitly selects `tts` |
 
-Sources: `src/lib/runtime-config/storage.ts`, `src/lib/storage/runtime.ts`.
+Sources: `apps/web/src/lib/runtime-config/storage.ts`, `apps/web/src/lib/storage/runtime.ts`.
 
 Do not change the container for an existing deployment without migrating its
 objects; otherwise persisted `MediaAsset.storageKey` values are looked up in
@@ -335,7 +370,7 @@ the new container and existing narration becomes unavailable.
 ### Health signals
 
 - **`GET /api/ready`**: `checks.providers.storage` — see status table below.
-- **`isObjectStorageConfigured()`** (`src/lib/storage/runtime.ts`): true when a media storage backend is active.
+- **`isObjectStorageConfigured()`** (`apps/web/src/lib/storage/runtime.ts`): true when a media storage backend is active.
 - **Structured logs**: `storage.*` — `azure_unconfigured`, `unknown_kind` warnings on startup.
 
 | `MEDIA_STORAGE` | Credentials | `checks.providers.storage` |
@@ -387,9 +422,9 @@ Scraper tuning env vars (all optional):
 | `SCRAPER_TIMEOUT_MS` | 15 000 ms | Hard request timeout (connect + body) |
 | `SCRAPER_HTML_NORMALIZE` | `false` | Enable optional HTML normalization pass |
 
-Source: `src/lib/runtime-config/scraper.ts`.
+Source: `apps/web/src/lib/runtime-config/scraper.ts`.
 
-Content source providers are code-registered in `src/lib/scraper/providers/` and
+Content source providers are code-registered in `apps/web/src/lib/scraper/providers/` and
 have a corresponding `ContentSource` row in the database, seeded/refreshed by
 `syncContentSources()`.
 
@@ -405,9 +440,9 @@ It is derived from recent crawl outcomes and stored in the `ContentSource` table
 | `failing` | `consecutiveFailures >= 3` OR `consecutiveZeroDiscovery >= 3` |
 | `unknown` | No crawl data yet; newly seeded source |
 
-Thresholds: `HEALTH_THRESHOLDS` in `src/lib/scraper/sources.ts`.
+Thresholds: `HEALTH_THRESHOLDS` in `apps/web/src/lib/scraper/sources.ts`.
 
-Source: `src/lib/scraper/sources.ts` — `computeHealthStatus()`, `recordCrawlRun()`.
+Source: `apps/web/src/lib/scraper/sources.ts` — `computeHealthStatus()`, `recordCrawlRun()`.
 
 ### Querying source health
 
@@ -458,8 +493,8 @@ WHERE providerKey = 'bbc';
 
 The next successful `recordCrawlRun` will compute a fresh health status.
 
-**Handle SSRF / robots.txt policy changes**: see `src/lib/scraper/ssrf.ts` and
-`src/lib/scraper/robots.ts`. The scraper validates all resolved IPs before the
+**Handle SSRF / robots.txt policy changes**: see `apps/web/src/lib/scraper/ssrf.ts` and
+`apps/web/src/lib/scraper/robots.ts`. The scraper validates all resolved IPs before the
 first byte is sent and respects `robots.txt` directives. No operator config is
 required; policy is enforced in code.
 
@@ -484,7 +519,7 @@ required; policy is enforced in code.
 | `AZURE_AD_CLIENT_SECRET` | yes | Never logged or emitted to clients |
 | `AZURE_AD_TENANT_ID` | yes | |
 
-Sources: `src/lib/runtime-config/oauth.ts`.
+Sources: `apps/web/src/lib/runtime-config/oauth.ts`.
 
 ### Health signals
 
@@ -526,7 +561,7 @@ Sources: `src/lib/runtime-config/oauth.ts`.
 | `ERROR_REPORTING_PROVIDER` | no | Default `log`; set to an aggregator key for external error reporting |
 | `ERROR_ALERT_THRESHOLD` | no | Occurrences before `error.alert` fires (default 10) |
 
-Source: `src/lib/runtime-config/observability.ts`.
+Source: `apps/web/src/lib/runtime-config/observability.ts`.
 
 ### Health signals
 
@@ -563,11 +598,13 @@ curl -s http://localhost:3000/api/ready | jq .checks
 
 ### Respond to a provider outage
 
-1. Identify the affected provider from `GET /api/ready` or `GET /api/admin/slo`.
+1. Identify the affected provider from `GET /api/ready` or `GET /api/v1/admin/slo`.
 2. Apply the subsystem-specific playbook in
    [incident-response.md](./incident-response.md).
-3. Use provider-level env vars to reduce load or disable the feature during the
-   outage (explicit kill-switches are being standardized in issue #723).
+3. Reduce load with provider-level env vars, or turn the feature off with its
+   kill switch (`FEATURE_AI_ENABLED`, `FEATURE_TTS_ENABLED`,
+   `FEATURE_PUSH_ENABLED`, `FEATURE_SCRAPER_ENABLED` set to `false`); see
+   [runtime configuration](../platform/runtime-config.md).
 4. Restore credentials or upstream connectivity to recover.
 
 ### Confirm degraded vs. unconfigured
@@ -585,26 +622,20 @@ guidance.
 
 ## 11. Convergence checklist
 
-This checklist identifies where provider health reporting deviates from the
-unified model and tracks planned remediation (issue #723).
+This checklist shows where provider health reporting differs between providers.
 
-| Provider | Boot-time config status | Runtime health signal | Kill-switch (issue #723) | Notes |
+| Provider | Boot-time config status | Runtime health signal | Kill switch | Notes |
 | --- | --- | --- | --- | --- |
-| AI | ✅ `GET /api/ready` | ✅ SLO + admin usage | Planned (`AI_ENABLED`) | Budget env vars can suppress calls at quota level today |
-| Speech | ✅ `GET /api/ready` | ⚠️ Logs only | Planned (`SPEECH_ENABLED`) | No admin health endpoint for synthesis success rate |
-| Push | ✅ `GET /api/ready` | ⚠️ DB subscription counters | Planned (`PUSH_ENABLED`) | No aggregated admin delivery rate view |
-| Storage | ✅ `GET /api/ready` | ⚠️ Logs only | Planned (`STORAGE_ENABLED`) | No runtime probe that confirms blob write/read round-trip |
-| Scraper sources | ⚠️ Tuning section only | ✅ `ContentSource.healthStatus` | ✅ `ContentSource.enabled` per-source | Per-source disable is already available; no global kill-switch |
-| Google OAuth | ✅ `GET /api/ready` | ⚠️ Logs only | Planned | No impact on readiness; sign-in failure observable in auth logs |
-| Azure AD OAuth | ✅ `GET /api/ready` | ⚠️ Logs only | Planned | Same as Google |
+| AI | ✅ `GET /api/ready` | ✅ SLO + admin usage | ✅ `FEATURE_AI_ENABLED` | Budget env vars can also suppress calls at quota level |
+| Speech | ✅ `GET /api/ready` | ⚠️ Logs only | ✅ `FEATURE_TTS_ENABLED` | No admin health endpoint for synthesis success rate |
+| Push | ✅ `GET /api/ready` | ⚠️ DB subscription counters | ✅ `FEATURE_PUSH_ENABLED` | No aggregated admin delivery rate view |
+| Storage | ✅ `GET /api/ready` | ⚠️ Logs only | None | No runtime probe that confirms blob write/read round-trip |
+| Scraper sources | ⚠️ Tuning section only | ✅ `ContentSource.healthStatus` | ✅ `ContentSource.enabled` per-source | `FEATURE_SCRAPER_ENABLED=false` stops all fetching (import, ingest, discovery, backfill, admin trigger and force re-scrape); per-source disable stops one provider |
+| Google OAuth | ✅ `GET /api/ready` | ⚠️ Logs only | None (remove the credentials) | No impact on readiness; sign-in failure observable in auth logs |
+| Azure AD OAuth | ✅ `GET /api/ready` | ⚠️ Logs only | None (remove the credentials) | Same as Google |
 | OTel exporter | ❌ Not in readiness | ⚠️ Spans/logs only | n/a | Non-critical; omitting from readiness is intentional |
 
-**Desired target state** (see issue #723):
-
-- Every optional provider has an explicit `<PROVIDER>_ENABLED` kill-switch env
-  var that operators can set to `false` to disable the provider independently of
-  credential presence.
-- `GET /api/ready` reflects a `disabled` status for kill-switched providers.
-- Observability exporters remain outside the readiness check (non-critical path).
-- All kill-switch flags are documented in `docs/platform/health-readiness.md`.
+Kill-switched features are not reported separately by `GET /api/ready`, which
+reflects credential configuration only; the flags are listed in the
+[runtime configuration reference](../platform/runtime-config.md).
 

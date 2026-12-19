@@ -29,12 +29,12 @@ flowchart TD
 
 | Area | Code | Purpose |
 | --- | --- | --- |
-| Provider orchestration | `src/lib/ai/facade.ts` | Single chat-completion entry point; applies quotas, retries, metrics, tracing, and ledger writes. |
-| Ledger writer | `src/lib/ai/ledger.ts` | Metadata-only `AiInvocation` persistence, best-effort and test-gated. |
-| Quotas/budgets | `src/lib/ai/budget.ts` | Fixed-window per-user, per-feature, and global budget counters. |
-| Usage read model | `src/lib/ai/usage-summary.ts` | Aggregates ledger rows for admin analytics and budget status. |
-| Config | `src/lib/runtime-config/ai.ts` | Provider, retry/timeout, cost-rate, ledger, and quota environment parsing. |
-| Admin surface | `src/app/admin/analytics/ai/page.tsx`, `src/app/api/admin/ai/usage/route.ts` | Cost, volume, latency, fallback, and feature usage views. |
+| Provider orchestration | `apps/web/src/lib/ai/facade.ts` | Single chat-completion entry point; applies quotas, retries, metrics, tracing, and ledger writes. |
+| Ledger writer | `apps/web/src/lib/ai/ledger.ts` | Metadata-only `AiInvocation` persistence, best-effort and test-gated. |
+| Quotas/budgets | `apps/web/src/lib/ai/budget.ts` | Fixed-window per-user, per-feature, and global budget counters. |
+| Usage read model | `apps/web/src/lib/ai/usage-summary.ts` | Aggregates ledger rows for admin analytics and budget status. |
+| Config | `apps/web/src/lib/runtime-config/ai.ts` | Provider, retry/timeout, cost-rate, ledger, and quota environment parsing. |
+| Admin surface | `apps/web/src/app/admin/analytics/ai/page.tsx`, `apps/web/src/app/api/v1/admin/ai/usage/route.ts` | Cost, volume, latency, fallback, and feature usage views. |
 
 ## Ledger contract
 
@@ -90,7 +90,7 @@ the source of truth for blocking decisions.
 
 ## Cache and fallback interaction
 
-Feature helpers use the shared cache-first lifecycle in `src/lib/ai/cache.ts`:
+Feature helpers use the shared cache-first lifecycle in `apps/web/src/lib/ai/cache.ts`:
 
 1. Return cached derived content when present.
 2. Load an access-checked article or selected text context.
@@ -119,11 +119,11 @@ HTTP/browser/storage cache hits.
 - `userId` and `articleId` are plain strings, not foreign keys, so ledger history
   can survive entity deletion for operations reporting. Apply explicit retention
   or erasure policy when required.
-- Schedule `npm run maintenance:retention` for safe count output across AI,
+- Schedule `npm run maintenance:retention -w @readwise/web` for safe count output across AI,
   analytics, audit, and job retention helpers; add `--execute` only after counts
   are reviewed.
 - For user-specific privacy requests, run
-  `npm run privacy:erase-ledgers -- --user-id <id>` to count AI + analytics rows,
+  `npm run privacy:erase-ledgers -w @readwise/web -- --user-id <id>` to count AI + analytics rows,
   then rerun with `--execute --operator-id <operator-id>` to delete them and
   write an `admin.ledger_erasure` audit row. The workflow stores only ids and
   counts, never prompt/response text or article content.
@@ -140,6 +140,6 @@ HTTP/browser/storage cache hits.
 
 ## Tests
 
-Relevant tests include `tests/ai-ledger.test.ts`, `tests/ai-budget.test.ts`,
-`tests/ai-cache-selection.test.ts`, `tests/ai-provider.test.ts`,
-`tests/ai-runner.test.ts`, and admin AI analytics route tests.
+Relevant tests include `apps/web/tests/ai-ledger.test.ts`, `apps/web/tests/ai-budget.test.ts`,
+`apps/web/tests/ai-cache-selection.test.ts`, `apps/web/tests/ai-provider.test.ts`,
+`apps/web/tests/ai-runner.test.ts`, and admin AI analytics route tests.

@@ -1,7 +1,7 @@
 ---
 type: "design"
 status: "current"
-last_updated: "2026-07-19"
+last_updated: "2026-12-14"
 description: "Documents organization, membership, classroom, assignment, tenant-cache, and tenant-reporting boundaries. Captures current tenant roles, classroom ownership, assignment access, cache scoping, analytics privacy, and migration behavior."
 ---
 
@@ -34,11 +34,13 @@ flowchart LR
 
 | Model | Purpose |
 | --- | --- |
-| `Organization` | The tenant boundary. `name`, unique `slug`, optional `settings` Json. |
+| `Organization` | The tenant boundary: `name` and unique `slug`. |
 | `Membership` | Joins a `User` to an `Organization` with a tenant `role`. `@@unique([userId, orgId])` — a user MAY belong to multiple orgs. Cascades with both. |
 | `Classroom` | Belongs to an org; has one primary `teacherId`. |
 | `ClassroomMembership` | Joins a `User` to a `Classroom` with a `ClassroomRole`. `@@unique([classroomId, userId])`. |
-| `Assignment` | A `Classroom` ↔ `Article` reading assignment with optional `dueDate`/`instructions`. |
+| `TextSet` / `TextSetItem` | Teacher-curated reading units owned within one organization (`PRIVATE` or `ORG`-shared with its teachers; never visible across organizations). Cascade with the organization; `ownerId` is `SetNull`. Assigned sets link classroom assignments through `Assignment.textSetId`. See [text sets](../learning/text-sets.md). |
+| `ClassroomJoinCode` | At most one per classroom (`@@unique classroomId`): a unique self-enrollment `code` with optional `expiresAt` / `maxUses`, a `useCount`, and `disabledAt`. Cascades with the classroom; `createdById` is `SetNull` when the issuer is deleted. |
+| `Assignment` | A `Classroom` ↔ `Article` reading assignment: optional `title`, `dueDate`, `instructions`, `points`, and `writePrompt`; a `publishState` (`DRAFT`, `SCHEDULED` with `publishAt`, or `PUBLISHED`); whole-class or targeted delivery (`wholeClass`, `AssignmentTarget` rows, sticky `everTargeted`); an optional reading-level lock (`lockedLevelKey`); and an optional `textSetId`. |
 | `AssignmentCompletion` | A student's progress on an assignment (`status`, optional `quizScore`, `completedAt`). `@@unique([assignmentId, studentId])`. |
 
 `AssignmentStatus` values are `ASSIGNED`, `IN_PROGRESS`, and `COMPLETED` (mapped
@@ -48,15 +50,16 @@ from the request body.
 
 ### Roles — two independent axes
 
-- **Global `Role`** (`Admin` | `Reader`) lives on `session.user.role`. A global
-  `Admin` is a ReadWise *system* admin and is treated as a **super-user across
-  every org** (defense-in-depth).
+- **Global `Role`** (`Admin`, `Reader`, or a scoped staff role: `Moderator`,
+  `ContentEditor`, `SupportAgent`; see [RBAC](rbac.md)) lives on
+  `session.user.role`. A global `Admin` is a ReadWise *system* admin and is
+  treated as a **super-user across every org** (defense-in-depth).
 - **Tenant `MembershipRole`** (`OrgAdmin` | `Teacher` | `Member` | `Student`)
   lives on `Membership` rows. It does NOT change the global role: an `OrgAdmin`
   is not a system admin.
 - **`ClassroomRole`** (`Teacher` | `Student`) lives on `ClassroomMembership`.
 
-Tenant capabilities resolve through the SAME `@/lib/rbac` capability table as
+Tenant capabilities resolve through the SAME `@/lib/access/rbac` capability table as
 global roles. `membershipCapabilities(role)` / `membershipHasCapability(role,
 cap)` map a tenant role onto capabilities, so a `Teacher` membership yields
 `classroom.manage`, an `OrgAdmin` yields `org.manage` + `org.members.manage` +
@@ -76,7 +79,7 @@ that would disrupt the FTS5 triggers on `Article`. The PostgreSQL schema keeps i
 as a plain indexed `TEXT` column too, so the two databases stay in lockstep.
 Referential integrity for org ownership is enforced in application code.
 
-`src/lib/article-library/tenant-integrity.ts` is the central integrity seam for
+`apps/web/src/lib/article-library/tenant-integrity.ts` is the central integrity seam for
 this soft reference. It provides:
 
 - `orgScopedArticleWhere(orgId)` for ORG article read predicates.
@@ -92,7 +95,7 @@ this soft reference. It provides:
 > public listing and cache key behaves identically after the migration. Tenancy
 > is purely opt-in.
 
-### Helpers — `src/lib/org/`
+### Helpers — `apps/web/src/lib/org/`
 
 - `createOrganization(input, creatorUserId)` — creates the org and seats the
   creator as its first `OrgAdmin`, in one transaction.
@@ -104,14 +107,14 @@ this soft reference. It provides:
 - `orgCapabilities` / `hasOrgCapability` / `isSystemAdmin` — capability checks.
 - `requireOrgMembership` / `requireOrgCapability` / `requireOrgAdmin` — **page**
   guards (redirect to `/forbidden`). Their **API** twins live in
-  `src/lib/tenant-api.ts` (`requireOrgCapabilityApi`,
+  `apps/web/src/lib/api/tenant.ts` (`requireOrgCapabilityApi`,
   `requireClassroomManageApi`) and throw `ApiError` instead.
 
 ---
 
 ## 2. Classrooms, assignments & teacher workflows (RW-061)
 
-### Authorization layers (`src/lib/classroom/`)
+### Authorization layers (`apps/web/src/lib/classroom/`)
 
 - A **system admin** manages any classroom.
 - An **org admin** (`org.manage`) manages any classroom in their org.
@@ -123,7 +126,7 @@ this soft reference. It provides:
 and full progress reads.
 
 Once that authorization succeeds, `createArticleAssignment` in
-`src/lib/classroom/article-assignments.ts` owns the assignment write invariant.
+`apps/web/src/lib/classroom/article-assignments.ts` owns the assignment write invariant.
 It delegates organization/article integrity to
 `getOrganizationAssignableArticle`, preserves its controlled `404` and `409`
 results, validates the optional due date only after article eligibility, trims
@@ -134,34 +137,116 @@ rules.
 
 | Route | Audience | What it shows |
 | --- | --- | --- |
-| `/teacher` | Teachers / org admins | Their classrooms + create-classroom (and create-org bootstrap) forms. |
-| `/teacher/classrooms/[id]` | Teacher / org admin / system admin | Class KPIs, assignments, **role-scoped** student progress, assign-article + add-student forms. |
-| `/assignments` | Students | Their assigned readings with their OWN completion status + "mark complete". |
+| `/teacher` | Any signed-in user | Their classrooms and assignments, create-classroom (and create-org bootstrap) forms, archived classrooms, and org member management for org admins. |
+| `/teacher/classrooms/[id]` | Teacher / org admin / system admin | Class KPIs, assignments, **role-scoped** student progress and reading skills, assign-reading sheet, roster, join-code card, CSV/JSON export. |
+| `/teacher/classrooms/[id]/assignments/[assignmentId]/responses` | Classroom managers | Write-prompt responses with rubric review ([write prompts](../learning/write-prompts.md)). |
+| `/teacher/classrooms/[id]/assignments/[assignmentId]/annotations` | Classroom managers | Guided-prompt replies and shared evidence ([classroom annotations](../learning/classroom-annotations.md)). |
+| `/teacher/text-sets`, `/teacher/text-sets/new`, `/teacher/text-sets/[id]` | Teachers / org admins | Text set authoring and assignment ([text sets](../learning/text-sets.md)). |
+| `/assignments` | Students | Their assigned readings with their OWN completion status + "mark complete", plus a "Join a class" entry point. |
+| `/join-class` | Any signed-in user | Class-code entry form; `?code=` prefills it (the teacher's copyable join link). Also embedded in Settings → Classes. |
 
 The student completion API accepts `{ status?, quizScore? }`; when omitted,
 status defaults to `COMPLETED`. Scores are clamped to 0-100 in the route/schema
 layer.
 
-All three are added to `middleware.ts` (`PROTECTED_PREFIXES` + `config.matcher`)
-and gate server-side via `requireSession` plus the membership/role checks above.
+All of them are protected prefixes in `apps/web/src/lib/auth/route-policy.ts`
+(enforced by `apps/web/src/proxy.ts`) and gate server-side via `requireSession`
+plus the membership/role checks above.
 
-### API routes (all via `createHandler` + `src/lib/tenant-api.ts` guards)
+### API routes (declared in `packages/contracts`, implemented with `defineV1Route` and the `apps/web/src/lib/api/tenant.ts` guards)
+
+The main routes are below; the generated [API catalog](../platform/api-catalog.md)
+lists every classroom, assignment, and text-set operation.
 
 | Method + path | Guard | Body |
 | --- | --- | --- |
-| `POST /api/orgs` | any session | `{ name, slug? }` → creator becomes OrgAdmin |
-| `POST /api/orgs/[id]/members` | `org.members.manage` | `{ userId, role }` |
-| `POST /api/classrooms` | `classroom.manage` in org | `{ orgId, name }` |
-| `POST /api/classrooms/[id]/members` | manage classroom | `{ userId, role? }` |
-| `POST /api/classrooms/[id]/assignments` | manage classroom | `{ articleId, dueDate?, instructions? }` |
-| `GET /api/classrooms/[id]/analytics` | teacher / org admin / system admin | — (role-scoped result) |
-| `POST /api/assignments/[id]/completion` | enrolled student | `{ status?, quizScore? }` (studentId from session, never the body) |
+| `POST /api/v1/orgs` | any session | `{ name, slug? }` → creator becomes OrgAdmin |
+| `POST /api/v1/orgs/[id]/members` | `org.members.manage` | `{ userId, role }` |
+| `POST /api/v1/classrooms` | `classroom.manage` in org | `{ orgId, name }` |
+| `POST /api/v1/classrooms/[id]/members` | manage classroom | `{ userId, role? }` |
+| `GET /api/v1/classrooms/[id]/join-code` | manage classroom | — → `{ joinCode: view \| null }` |
+| `POST /api/v1/classrooms/[id]/join-code` | manage **active** classroom (409 when archived) | `{ expiresInDays: 1–365 \| null, maxUses: 1–1000 \| null }` → generates or rotates |
+| `DELETE /api/v1/classrooms/[id]/join-code` | manage classroom (archived allowed) | — → disables (idempotent); 404 when the classroom has no code |
+| `POST /api/v1/classrooms/join` | any session, rate limited (see join codes) | `{ code }` → `{ ok, alreadyMember, classroom: { id, name } }`; failures 400/404/409/410 |
+| `POST /api/v1/classrooms/[id]/assignments` | manage classroom | `{ articleId, title?, dueDate?, instructions?, points?, studentIds?, publishState?, publishAt?, lockedLevelKey? }` |
+| `GET /api/v1/classrooms/[id]/analytics` | teacher / org admin / system admin | — (role-scoped result) |
+| `POST /api/v1/assignments/[id]/completion` | enrolled student | `{ status?, quizScore? }` (studentId from session, never the body) |
+
+### Classroom join codes (#1309)
+
+`apps/web/src/lib/classroom/join-codes.ts` lets signed-in learners enroll themselves.
+The client-safe format and view contract (alphabet, length, input bounds,
+`normalizeJoinCode`, `formatJoinCode`, `JoinCodeView`) live in
+`apps/web/src/lib/classroom/join-code-format.ts`, shared by the server and the UI.
+
+- **Format.** 8 characters from an unambiguous 31-character alphabet (no
+  `0`/`O`/`1`/`I`/`L`), displayed as `ABCD-2345`. Input is normalized
+  (case-insensitive, spaces and hyphens ignored, at most 16 raw characters);
+  ambiguous characters are rejected, not guessed — the form catches malformed
+  input locally before spending a rate-limited request. Codes are stored
+  normalized (not hashed) so teachers can re-display them; guessing is bounded
+  by rate limits, rotation, expiry, `maxUses`, and the ~8.5×10¹¹ code space.
+- **Lifecycle.** Generate/rotate issues a fresh code, resets `useCount`, clears
+  `disabledAt`, and applies the chosen expiry (1–365 days or none) and seat
+  limit (1–1000 or unlimited); the previous code stops working immediately.
+  Disable keeps the row (and usage) but stops redemption; repeating it is a
+  no-op (`already_disabled`) and is not audited again. Archived classrooms
+  cannot issue codes (409) but can still disable one, and refuse redemption.
+- **Redemption.** In one transaction: the code must exist, its classroom must be
+  active, and the code must be active (not disabled, expired, or at `maxUses`).
+  A conditional increment (`useCount < maxUses`, re-checked under the row lock,
+  and scoped to the code value so a concurrent rotation cannot admit the old
+  code) enforces the seat limit exactly under concurrency; a whole class
+  joining an uncapped code at once all succeed. The learner gets a `Student`
+  org `Membership` only when they have none (existing roles are never
+  downgraded) and a `Student` `ClassroomMembership`. Joining a classroom you
+  are already in succeeds without consuming a use, even if the code was since
+  disabled; concurrent duplicate joins resolve to one enrollment. If concurrent
+  claims keep winning for five attempts the result is `contention` (retryable),
+  never a false "full".
+- **Responses.** Unknown and teacher-disabled codes share one message; the other
+  reasons only reach someone already holding a real code, so they are named:
+
+  | Reason | Status | Message |
+  | --- | --- | --- |
+  | `invalid_format` | 400 | "Class codes are 8 letters and numbers, like ABCD-2345." |
+  | `not_found`, `disabled` | 404 | "That class code isn't valid. Check it with your teacher." |
+  | `expired` | 410 | "That class code has expired. Ask your teacher for a new one." |
+  | `exhausted` | 409 | "That class is full. Ask your teacher for a new code." |
+  | `archived` | 409 | "That class is no longer active." |
+  | `contention` | 409 | "Lots of students are joining right now. Try again in a moment." |
+
+  The form shows these on the code field (`aria-invalid`), and other errors
+  (rate limit, network) in a panel. Before hydration it falls back to a plain
+  GET of `/join-class?code=…`, so an early submit keeps the code.
+- **Rate limits** (`auth` scope, `RATE_LIMIT_AUTH_REQUESTS` per
+  `RATE_LIMIT_WINDOW_MS`). Every attempt is charged to
+  `classroom-join:user:<id>`. Per IP only **failed** attempts (any reason but
+  `contention`) are charged to `classroom-join:failed:<ip>`, and an IP over that
+  budget is refused up front via `assertRateLimitAvailableByKey` — so a class
+  behind one school NAT can join at once while guessing from that IP stays
+  bounded. Over-limit requests return 429 and are recorded as
+  `rate_limit.exceeded` security events by the api-handler (no audit row).
+- **Admission.** A join code does not create accounts or bypass
+  [account admission](account-admission.md); the learner must already be signed
+  in. Issuing a code is the classroom manager's opt-in; there is no separate
+  org-level switch, and classroom-scoped invitation onboarding (a code that
+  also admits a new account) is not implemented.
+- **Telemetry.** Audit actions (written in the mutation's transaction, so they
+  commit or roll back with it): `classroom.join_code.rotated` (`orgId`,
+  `replaced`, `expires`, `maxUses`), `classroom.join_code.disabled` (`orgId`),
+  and `classroom.joined_via_code` (`orgId`, `orgMembershipCreated`; new
+  enrollments only). Each rejected redemption also writes
+  `classroom.join_code.failed` (`reason`, `orgId` when the code resolved) and
+  emits a low-severity `classroom.join_code.failed` security event (`reason`),
+  which feeds spike alerting. The code itself is never logged, audited, or
+  exported; `joinCode` metadata keys are redacted as a backstop.
 
 ---
 
 ## 3. Tenant-aware cache keys (RW-062)
 
-`src/lib/cache.ts` defines three visibility scopes and a strict key contract that
+`apps/web/src/lib/cache/index.ts` defines three visibility scopes and a strict key contract that
 prevents private/tenant content leaking through a shared cache key.
 
 ### Scopes & key rules
@@ -225,7 +310,7 @@ tenant article imports, or incident response for assignment/library access:
 
 ## 4. Tenant-aware analytics & privacy (RW-063)
 
-`src/lib/analytics/tenant.ts` is the single source of truth for who can see what,
+`apps/web/src/lib/analytics/tenant.ts` is the single source of truth for who can see what,
 class-level aggregation, and redaction.
 
 ### Visibility matrix

@@ -1,7 +1,7 @@
 ---
 type: "design"
 status: "current"
-last_updated: "2026-07-19"
+last_updated: "2026-12-14"
 description: "Documents prompt registry, prompt-version ownership, and rebuild/backfill implications. Captures current prompt labels, versioned cache behavior, prompt privacy rules, and regeneration workflow."
 ---
 
@@ -9,8 +9,8 @@ description: "Documents prompt registry, prompt-version ownership, and rebuild/b
 
 This document describes the prompt template / version registry added in Epic
 **RW-E004 / RW-020**. It builds on the provider abstraction (RW-023), the AI
-ledger (`src/lib/ai/ledger.ts`, which already carries a `promptVersion` column),
-and the backfill/rebuild orchestration (`src/lib/processing/backfill.ts`). For output
+ledger (`apps/web/src/lib/ai/ledger.ts`, which already carries a `promptVersion` column),
+and the backfill/rebuild orchestration (`apps/web/src/lib/processing/backfill.ts`). For output
 validation/moderation see [`safety.md`](./safety.md); for context/chunking
 see [`context-management.md`](./context-management.md); for the evaluation harness see
 [`evaluations.md`](./evaluations.md).
@@ -36,7 +36,7 @@ Prompt text used to live **inline** inside each AI feature helper
 2. Telling whether a quality change came from a **prompt edit** vs. a model or
    parsing change.
 
-`src/lib/ai/prompts/` is now the single, code-based **source of truth** for
+`apps/web/src/lib/ai/prompts/` is now the single, code-based **source of truth** for
 every feature's prompt. Per feature it defines a `PromptTemplate`:
 
 ```ts
@@ -77,7 +77,7 @@ intentionally out of scope here.
 | `PROMPT_FEATURES` / `isPromptFeature(x)` | The registered feature keys + a type guard. |
 | `TARGET_VOCABULARY_WORDS` / `TARGET_QUIZ_QUESTIONS` / `TARGET_TAGS` | Shared generation targets so the prompt text and the helpers that slice/validate against the count never drift. |
 
-`src/lib/ai/prompts/` imports **nothing** from server-only modules (it is a pure,
+`apps/web/src/lib/ai/prompts/` imports **nothing** from server-only modules (it is a pure,
 dependency-free registry), so it
 can be imported anywhere — feature helpers, the chunking layer, and the eval
 harness — without circular-dependency risk.
@@ -92,15 +92,17 @@ label, so cached derived content and existing tests stay valid.
 
 | Feature | Active version | `maxOutputTokens` | Helper |
 | --- | --- | --- | --- |
-| `translation` | `translation/v1` | provider default | `src/lib/translation.ts` |
-| `vocabulary` | `vocabulary/v1` | provider default | `src/lib/vocabulary/service.ts` |
-| `quiz` | `quiz/v1` | provider default | `src/lib/quiz.ts` |
-| `tags` | `tags/v1` | provider default | `src/lib/article-library/collections/index.ts` |
-| `grammar` | `grammar/v1` | 256 | `src/lib/grammar.ts` |
-| `tutor` | `tutor/v1` | 2048 | `src/lib/tutor.ts` |
-| `sentence-translation` | `sentence-translation/v1` | 256 | `src/lib/sentence-translation.ts` |
+| `translation` | `translation/v1` | provider default | `apps/web/src/lib/translation/index.ts` |
+| `vocabulary` | `vocabulary/v1` | provider default | `apps/web/src/lib/vocabulary/service.ts` |
+| `quiz` | `quiz/v2` | provider default | `apps/web/src/lib/learning/quiz.ts` — v2 adds a per-question reading `skill` and an answer `explanation` (#1302); untagged questions are classified deterministically. |
+| `tags` | `tags/v1` | provider default | `apps/web/src/lib/article-library/collections/index.ts` |
+| `grammar` | `grammar/v1` | 256 | `apps/web/src/lib/reader/grammar.ts` |
+| `tutor` | `tutor/v1` | 2048 | `apps/web/src/lib/ai/tutor.ts` |
+| `sentence-translation` | `sentence-translation/v1` | 256 | `apps/web/src/lib/translation/sentence-translation.ts` |
+| `lesson-scaffold` | `lesson-scaffold/v1` | 900 | `apps/web/src/lib/lesson/scaffold.ts` — "Apply to your lesson" hook, discussion questions, and key terms for educators (#1304); deterministic fallback when AI is unavailable. |
+| `level-adapt` | `level-adapt/v1` | 2400 | `apps/web/src/lib/article-levels/variants.ts` — rewrites an article at a CEFR reading level for the `LEVEL_ADAPT` job (#1303). |
 
-Article difficulty (`src/lib/difficulty/index.ts`) is deterministic and is not an AI
+Article difficulty (`apps/web/src/lib/difficulty/index.ts`) is deterministic and is not an AI
 prompt feature.
 
 ---
@@ -127,7 +129,7 @@ the prompt text moved.
 
 ### Cache-key linkage (no schema change)
 
-`src/lib/ai/chunking.ts` derives `promptVersionFor(feature)` from the registry
+`apps/web/src/lib/ai/chunking.ts` derives `promptVersionFor(feature)` from the registry
 (`activePromptVersion`). The content cache key
 (`aiContentCacheKey`) already includes the prompt version, so cached derived
 content is implicitly partitioned by prompt version, and the AI ledger row
@@ -171,7 +173,7 @@ Bumping a feature's active prompt is the trigger for a targeted rebuild:
 
 ## 6. Tests
 
-`tests/prompts.test.ts` covers, with no mocks (the registry is pure):
+`apps/web/tests/prompts.test.ts` covers, with no mocks (the registry is pure):
 
 - every feature resolves the expected active version and is `active`,
 - `renderPrompt` produces the right message structure (system + user) and the
@@ -181,7 +183,7 @@ Bumping a feature's active prompt is the trigger for a targeted rebuild:
 - unregistered features fall back to `<feature>/v1`.
 
 Behaviour-preservation is additionally guarded by the existing
-`tests/translation.test.ts`, `tests/tutor.test.ts` (CEFR level appears in the
-system prompt), and `tests/ai-chunking.test.ts` (cache key is prefixed by
+`apps/web/tests/translation.test.ts`, `apps/web/tests/tutor.test.ts` (CEFR level appears in the
+system prompt), and `apps/web/tests/ai-chunking.test.ts` (cache key is prefixed by
 `promptVersionFor("vocabulary")`).
 

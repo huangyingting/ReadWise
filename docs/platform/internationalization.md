@@ -28,8 +28,8 @@ flowchart LR
 
 | Concept | Owner | Current location | Purpose |
 | --- | --- | --- | --- |
-| UI locale | Product UI | `src/lib/i18n/`, plus hard-coded English strings across components | Language of navigation, labels, errors, and notifications. Currently English-only. |
-| Translation target language | Reader action | `src/lib/supported-languages.ts`, `src/lib/translation.ts` | Language an article or sentence is machine-translated into. |
+| UI locale | Product UI | `apps/web/src/lib/i18n/`, plus hard-coded English strings across components | Language of navigation, labels, errors, and notifications. Currently English-only. |
+| Translation target language | Reader action | `apps/web/src/lib/translation/supported-languages.ts`, `apps/web/src/lib/translation/index.ts` | Language an article or sentence is machine-translated into. |
 | Learner reading profile | Learning | `Profile.englishLevel`, `Profile.topics`, `Profile.goalPath` | CEFR level, topics, and reading strategy used for recommendations. |
 
 These concepts are independent. Changing article translation target language or
@@ -38,11 +38,11 @@ does not alter recommendation or translation behavior.
 
 ## Current runtime behavior
 
-- `<html lang="en">` is hard-coded in `src/app/layout.tsx`.
-- `src/lib/display-format.ts` formats dates and relative times with English /
+- `<html lang="en">` is hard-coded in `apps/web/src/app/layout.tsx`.
+- `apps/web/src/lib/format/display-format.ts` formats dates and relative times with English /
   `en-US` assumptions.
-- `src/lib/i18n/index.ts` exports `t()` and currently resolves every key against
-  the English catalog in `src/lib/i18n/en.ts`.
+- `apps/web/src/lib/i18n/index.ts` exports `t()` and currently resolves every key against
+  the English catalog in `apps/web/src/lib/i18n/en.ts`.
 - `t()` accepts an unused locale parameter for call-site compatibility, but no
   active locale resolver, locale cookie, locale context, URL locale prefix, or
   `Profile.uiLocale` column exists.
@@ -54,9 +54,9 @@ The current catalog is intentionally small and typed:
 
 | File | Role |
 | --- | --- |
-| `src/lib/i18n/catalog.ts` | `MessageCatalog` interface. Every key maps to either `() => string` or a parameterized function. |
-| `src/lib/i18n/en.ts` | English fallback catalog and current source of truth. |
-| `src/lib/i18n/index.ts` | Client-safe `t()` lookup and exports. |
+| `apps/web/src/lib/i18n/catalog.ts` | `MessageCatalog` interface. Every key maps to either `() => string` or a parameterized function. |
+| `apps/web/src/lib/i18n/en.ts` | English fallback catalog and current source of truth. |
+| `apps/web/src/lib/i18n/index.ts` | Client-safe `t()` lookup and exports. |
 
 Catalog keys use dot-separated namespace segments such as
 `reader.translate.unavailable` and `push.reminder.todayBody`.
@@ -92,7 +92,7 @@ That is current behavior, not a fallback to a hidden catalog.
 
 ## Boundaries
 
-- Do not use `src/lib/i18n/` for article machine translation. Article and
+- Do not use `apps/web/src/lib/i18n/` for article machine translation. Article and
   sentence translation stay in the Reader/AI translation system.
 - Do not infer UI locale from `Profile.englishLevel`, `topics`, or `goalPath`.
   These fields describe reading personalization, not interface language.

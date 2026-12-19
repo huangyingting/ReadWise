@@ -1,7 +1,7 @@
 ---
 type: "design"
 status: "current"
-last_updated: "2026-07-19"
+last_updated: "2026-12-14"
 description: "Documents the durable per-learner local-day TodaySession workflow anchor and its plan/completion/offline boundaries. Captures current daily generation, primary/backup article ids, comprehension checks, saved-word targets, reflection, local-date semantics, and privacy constraints."
 ---
 
@@ -13,9 +13,9 @@ what backups to fall back to, and a short set of vocabulary words to review —
 without duplicating any learning content into a new table.
 
 - **Owning subsystem:** Learning / Engagement
-  (`src/lib/engagement/today-session/`)
+  (`apps/web/src/lib/engagement/today-session/`)
 - **Schema:** `TodaySession` and `TodayComprehensionFeedback` models in
-  `prisma/base.prisma`
+  `apps/web/prisma/base.prisma`
 
 ## Today Session flow
 
@@ -46,7 +46,7 @@ chooses among resume vs. Picks vs. an empty browse/import state.
 
 ## Data model
 
-`TodaySession` (see `prisma/base.prisma`). One row per `(userId, localDate)`,
+`TodaySession` (see `apps/web/prisma/base.prisma`). One row per `(userId, localDate)`,
 enforced by `@@unique([userId, localDate])` and indexed by `userId`.
 
 | Field | Type | Notes |
@@ -96,8 +96,8 @@ explanations, prompts, definitions, notes, or selected text.
 
 SQLite's Prisma provider does **not** support scalar lists, so id arrays are
 stored as `Json` (`JSONB` in both migrations) rather than `String[]`. This keeps
-a single `prisma/base.prisma` source generating both
-`prisma/schema.prisma` (SQLite) and `prisma/postgresql/schema.prisma`
+a single `apps/web/prisma/base.prisma` source generating both
+`apps/web/prisma/schema.prisma` (SQLite) and `apps/web/prisma/postgresql/schema.prisma`
 (PostgreSQL). The columns only ever hold **string ids**; the repository coerces
 them through `toIdArray()` on read, dropping any non-string entries defensively.
 
@@ -240,7 +240,7 @@ record path that calls them.
   `markTodayReadingCompleteManual`). Auto-completes when the **primary** article
   reaches `ReadingProgress.completed` or `percent >= 95`; hooked from the reader
   progress route (covers offline progress sync after the fact). A manual,
-  Today-only fallback (`POST /api/today/read-complete`) marks the day's primary
+  Today-only fallback (`POST /api/v1/today/read-complete`) marks the day's primary
   read **without** reading or mutating `ReadingProgress`. Only the current
   primary article can complete the reading step.
 - **Comprehension** (`markTodayComprehensionComplete`,
@@ -264,7 +264,7 @@ text, word text, definitions, examples, context sentences, prompts, or notes.
 
 ### Today action delivery
 
-`submitTodayAction` in `src/lib/offline/today-client.ts` owns delivery for the
+`submitTodayAction` in `apps/web/src/lib/offline/today-client.ts` owns delivery for the
 four controlled Today Session actions. Its action-discriminated interface maps
 each action to its server result type and selects between two adapters:
 
@@ -305,7 +305,7 @@ for the `TodaySession` row in the deletion/retention matrix.
 ## Module layout
 
 ```
-src/lib/engagement/today-session/
+apps/web/src/lib/engagement/today-session/
   index.ts        — root read interface: view model and comprehension check
   contracts.ts    — client-safe shared types
   actions.ts      — controlled learner intents for Today route adapters
@@ -336,7 +336,7 @@ bundles.
 
 The learner-facing Today surface sits on top of the domain service. It is gated
 end-to-end by the `FEATURE_TODAY_SESSION_ENABLED` flag
-(`src/lib/runtime-config/feature-flags.ts`, `isTodaySessionFeatureEnabled()`),
+(`apps/web/src/lib/runtime-config/feature-flags.ts`, `isTodaySessionFeatureEnabled()`),
 which defaults **on**.
 
 ### View model (`view-model.ts`)
@@ -357,35 +357,35 @@ is the server loader: it delegates learner-local-day resolution to
 `ListingArticle` cards via `getReadableArticleById` (revalidating ids against
 Article Library access rules). The payload carries **display fields only** — no
 article body, word text, definitions, prompts, or notes.
-`tests/today-view-model-loader.test.ts` exercises this loader interface with
+`apps/web/tests/today-view-model-loader.test.ts` exercises this loader interface with
 session-access and Article Library adapters, including inaccessible-backup
 filtering and content-free article selects.
 
-### API routes (`src/app/api/today/`)
+### API routes (`apps/web/src/app/api/v1/today/`)
 
 All routes return `404` when the feature flag is off and scope every query to
 the authenticated session user (never a body-supplied id):
 
-- **`GET /api/today`** — returns the `TodayViewModel` summary for the learner's
+- **`GET /api/v1/today`** — returns the `TodayViewModel` summary for the learner's
   local day. Accepts an optional `timezone` query (validated; over-long input is
   rejected with `400`).
-- **`POST /api/today/skip`** — skips today with a controlled `skipReason`
+- **`POST /api/v1/today/skip`** — skips today with a controlled `skipReason`
   (`not_interested` \| `too_busy` \| `too_hard` \| `too_easy` \| `other`);
   invalid values are rejected with `400`. Idempotent with a 1-skip/day limit.
-- **`POST /api/today/read-complete`** — the pre-existing manual reading fallback
+- **`POST /api/v1/today/read-complete`** — the pre-existing manual reading fallback
   (unchanged; reused, not duplicated).
-- **`GET /api/today/comprehension`** — returns the day's optional comprehension
+- **`GET /api/v1/today/comprehension`** — returns the day's optional comprehension
   MCQ (id + display text/options only, never `correctIndex`) plus completed /
   already-submitted flags. When no cached question exists, the UI degrades to a
   self-rating-only check.
-- **`POST /api/today/comprehension`** — submits the controlled self-rating and
+- **`POST /api/v1/today/comprehension`** — submits the controlled self-rating and
   optional MCQ selection. The answer is graded server-side; a wrong answer
   returns a reader deep-link for remediation. The persisted feedback row carries
   ids/enums/booleans only.
-- **`POST /api/today/word-review-complete`** — thin idempotent endpoint over the
+- **`POST /api/v1/today/word-review-complete`** — thin idempotent endpoint over the
   same word-review completion hook used by flashcard grading, primarily so the
   offline queue can replay `today.word-review-complete`.
-- **`POST /api/today/set-article`** — set a readable article as today's primary.
+- **`PUT /api/v1/today/article`** — set a readable article as today's primary.
   See "User-selected primary" below.
 
 ### Skip semantics (`skip.ts`)
@@ -417,7 +417,7 @@ action is idempotent (re-selecting the active user-chosen primary is a no-op),
 always scoped to the authenticated user, and emits a metadata-only
 `today_article_selected` event.
 
-- **`POST /api/today/set-article`** — body `{ articleId, timezone? }`. Flag-gated
+- **`PUT /api/v1/today/article`** — body `{ articleId, timezone? }`. Flag-gated
   (404 when off), session-scoped, returns the refreshed `TodayViewModel`. A
   blank/over-long `articleId` is rejected with `400`; inaccessible → `404`;
   processing/failed → `409`.
@@ -427,7 +427,7 @@ the shared **article card** overlay (`ArticleCardView`'s `setTodayEnabled` prop 
 used on My Imports and the Today backups), via the reusable
 `SetTodayArticleButton` client primitive.
 
-### Page (`src/app/(app)/today/page.tsx`)
+### Page (`apps/web/src/app/(app)/today/page.tsx`)
 
 A server component gated by the flag (`notFound()` when off) and
 `requireOnboardedSession`. It renders the daily plan via `loadTodayViewModel`
@@ -437,7 +437,7 @@ active, and completed states. The interactive workflow
 comprehension → word-review steps, showing per-step status, completion progress,
 a resume-vs-new framing, and the manual mark-read and skip actions (submitted
 through the Today action-delivery boundary). UI is composed only from
-`src/components/ui/*` primitives and design tokens (light/dark/mobile,
+`apps/web/src/components/ui/*` primitives and design tokens (light/dark/mobile,
 keyboard-accessible).
 
 ### Dashboard card (`dashboard/_sections/DashboardTodayCard.tsx`)
@@ -447,7 +447,7 @@ status. It is rendered only when the flag is on (the dashboard view model loads
 `todaySummary` conditionally) and reuses the `Card` primitive without changing
 other dashboard logic.
 
-### Default routing (`src/lib/learner-landing.ts`)
+### Default routing (`apps/web/src/lib/auth/learner-landing.ts`)
 
 `defaultLandingPath(role?)` returns `/today` for learners when the flag is on,
 and `/dashboard` otherwise; **admins always land on `/dashboard`**. It drives the
@@ -456,14 +456,11 @@ the already-onboarded redirect (`onboarding/page.tsx`), and the `/welcome` tour
 destinations. When the flag is off, landing behavior is unchanged. Auth/session
 semantics are untouched — only the default landing target changes.
 
-> **Note — root redirect / middleware:** `middleware.ts` also routes the
-> authenticated landing page (`/`) through `defaultLandingPath()`, but the
-> repository's `middleware.ts` lives at the project root while the app is under
-> `src/`, so Next.js does **not** currently execute it. The learner-landing
-> behavior is therefore delivered via the page-level server redirects above
-> (which do run) and verified by unit tests. Relocating middleware to
-> `src/middleware.ts` (which would also activate centralized route protection)
-> is a pre-existing, app-wide change tracked as a separate follow-up.
+> **Note — root redirect:** `apps/web/src/proxy.ts` also sends a request for
+> `/` that carries a session cookie to `defaultLandingPath()`. It only checks
+> that a session cookie is present, so the page-level server redirects above
+> remain the authoritative check (an expired cookie reaches the page, which
+> redirects to sign-in).
 
 
 ## Feature flag & rollout
@@ -479,7 +476,7 @@ FEATURE_TODAY_SESSION_ENABLED="true"   # default — feature is on
 
 Set to `"false"`, `"0"`, or `"off"` to disable. Any other value, or absent,
 keeps the feature enabled. Parsed by
-`src/lib/runtime-config/feature-flags.ts` (`isTodaySessionFeatureEnabled()`),
+`apps/web/src/lib/runtime-config/feature-flags.ts` (`isTodaySessionFeatureEnabled()`),
 which follows the same convention as `FEATURE_AI_ENABLED`, `FEATURE_TTS_ENABLED`,
 `FEATURE_PUSH_ENABLED`, and `FEATURE_SCRAPER_ENABLED`.
 
@@ -500,7 +497,7 @@ When `FEATURE_TODAY_SESSION_ENABLED` is set to a falsy value:
 | `/today` route | Returns HTTP 404 (`notFound()` in the page server component) |
 | Dashboard Today card | Hidden — `todaySummary` is not loaded; dashboard layout is unchanged |
 | Default learner landing | `/dashboard` (same as before Today Session) |
-| Today API routes (`/api/today/*`) | Return a graceful 404/disabled response |
+| Today API routes (`/api/v1/today/*`) | Return a graceful 404/disabled response |
 | Learner session/auth flow | Unchanged — only the default landing target changes |
 
 Disabling the flag does **not** delete or invalidate existing `TodaySession`

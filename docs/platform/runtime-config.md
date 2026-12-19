@@ -1,13 +1,13 @@
 ---
 type: "reference"
 status: "current"
-last_updated: "2026-10-11"
+last_updated: "2026-12-15"
 description: "Documents server-side runtime-config ownership, the direct process.env allowlist, typed environment helpers, and narrow build/test/maintenance adapters. Captures current env-var ownership, feature switches, optional-provider config, and server-only import boundaries."
 ---
 
 # Runtime configuration and process.env allowlist
 
-`src/lib/runtime-config/` is the server-side owner of all business configuration
+`apps/web/src/lib/runtime-config/` is the server-side owner of all business configuration
 and environment-variable parsing. External callers must consume typed helpers from
 this module rather than reading `process.env` directly.
 
@@ -24,7 +24,7 @@ flowchart TD
 ## Direct `process.env` allowlist
 
 Some narrow patterns are permitted to read `process.env` outside
-`src/lib/runtime-config/`. Each exception below is explicit, justified, and
+`apps/web/src/lib/runtime-config/`. Each exception below is explicit, justified, and
 should not grow without review. New business config reads must go into a typed
 helper in this module.
 
@@ -35,12 +35,12 @@ Covered by `process.env.NODE_ENV`.
 
 | File | Purpose |
 | --- | --- |
-| `src/components/ServiceWorkerRegister.tsx` | Skip SW registration outside production. |
-| `src/lib/api-handler.ts` | Suppress internal error details in production responses. |
-| `src/lib/auth/config.ts` | Secure-cookie posture for NextAuth session cookies. |
-| `src/lib/observability/errors.ts` | Tag Sentry events with the runtime environment name. |
-| `src/lib/prisma.ts` | Prisma query logging verbosity (dev vs. prod). |
-| `src/lib/security/headers.ts` | Security header defaults differ between dev and prod. |
+| `apps/web/src/components/shell/ServiceWorkerRegister.tsx` | Skip SW registration outside production. |
+| `apps/web/src/lib/api/handler.ts` | Suppress internal error details in production responses. |
+| `apps/web/src/lib/auth/config.ts` | Secure-cookie posture for NextAuth session cookies. |
+| `apps/web/src/lib/observability/errors.ts` | Tag Sentry events with the runtime environment name. |
+| `apps/web/src/lib/database/prisma.ts` | Prisma query logging verbosity (dev vs. prod). |
+| `apps/web/src/lib/security/headers.ts` | Security header defaults differ between dev and prod. |
 
 ### 2. `NEXT_RUNTIME` — Next.js edge / Node.js runtime discriminator
 
@@ -50,7 +50,8 @@ behind an edge-safe export.
 
 | File | Purpose |
 | --- | --- |
-| `src/instrumentation.ts` | Guard Node.js-only observability instrumentation. |
+| `apps/web/src/instrumentation.ts` | Guard Node.js-only observability instrumentation. |
+| `apps/web/src/lib/analytics/events/writer.ts` | Attribute events recorded during page renders (no request context inside the Next server) to the web app. |
 
 ### 3. `NEXT_PUBLIC_*` — public client-side display and metadata
 
@@ -60,7 +61,7 @@ are not server-only config.
 
 | Variable | Files | Purpose |
 | --- | --- | --- |
-| `NEXT_PUBLIC_SITE_URL` | `src/app/layout.tsx`, `src/app/robots.ts`, `src/app/sitemap.ts` | Canonical site URL for Next.js metadata, Open Graph, robots.txt, and sitemap. |
+| `NEXT_PUBLIC_SITE_URL` | `apps/web/src/app/layout.tsx`, `apps/web/src/app/robots.ts`, `apps/web/src/app/sitemap.ts` | Canonical site URL for Next.js metadata, Open Graph, robots.txt, and sitemap. |
 
 ### 4. `NEXTAUTH_URL` — site URL fallback in Next.js metadata files
 
@@ -68,21 +69,21 @@ are not server-only config.
 `siteUrl` expression as `NEXT_PUBLIC_SITE_URL` purely as a fallback for the
 Next.js metadata base URL when `NEXT_PUBLIC_SITE_URL` is absent. This is a
 **framework-level adapter use**, not a business config read. Any actual
-authentication config validation happens in `src/lib/runtime-config/runtime.ts`.
+authentication config validation happens in `apps/web/src/lib/runtime-config/runtime.ts`.
 
 | File | Purpose |
 | --- | --- |
-| `src/app/layout.tsx` | `metadataBase` URL for Next.js metadata generation. |
-| `src/app/robots.ts` | Sitemap URL in the robots.txt response. |
-| `src/app/sitemap.ts` | Canonical base URL for static and article sitemap entries. |
+| `apps/web/src/app/layout.tsx` | `metadataBase` URL for Next.js metadata generation. |
+| `apps/web/src/app/robots.ts` | Sitemap URL in the robots.txt response. |
+| `apps/web/src/app/sitemap.ts` | Canonical base URL for static and article sitemap entries. |
 
 ### 5. `DATABASE_URL` — thin Prisma infrastructure adapter
 
-`src/lib/db-utils.ts` reads `DATABASE_URL` solely to derive whether the active
+`apps/web/src/lib/database/db-utils.ts` reads `DATABASE_URL` solely to derive whether the active
 database is PostgreSQL (for Prisma raw-query dialect selection). This is a
 thin infrastructure check, not a business config read; the authoritative
 validation of `DATABASE_URL` and its `PRISMA_SCHEMA_PATH` provider match lives
-in `src/lib/runtime-config/runtime.ts`.
+in `apps/web/src/lib/runtime-config/runtime.ts`.
 
 `db-utils.ts` also exports the pure `hasPostgresUrlPrefix(url)` predicate used
 by `runtime-config/database.ts` for provider detection, keeping the URL-prefix
@@ -90,8 +91,8 @@ constant in one place.
 
 | File | Purpose |
 | --- | --- |
-| `src/lib/db-utils.ts` | `isPostgresDatabase()` — dialect selection for raw SQL queries; `hasPostgresUrlPrefix(url)` — pure URL-prefix predicate shared with runtime-config. |
-| `src/lib/runtime-config/database.ts` | `databaseProviderFromUrl()`, `prismaSchemaMismatchIssue()`, and production startup assertion for database/schema provider safety. Delegates PostgreSQL URL recognition to `db-utils`. |
+| `apps/web/src/lib/database/db-utils.ts` | `isPostgresDatabase()` — dialect selection for raw SQL queries; `hasPostgresUrlPrefix(url)` — pure URL-prefix predicate shared with runtime-config. |
+| `apps/web/src/lib/runtime-config/database.ts` | `databaseProviderFromUrl()`, `prismaSchemaMismatchIssue()`, and production startup assertion for database/schema provider safety. Delegates PostgreSQL URL recognition to `db-utils`. |
 
 ### 6. Build, test, and CI adapters
 
@@ -101,18 +102,18 @@ not enter production bundles.
 
 | Variable | Files | Purpose |
 | --- | --- | --- |
-| `NEXT_DIST_DIR` | `next.config.ts` | Optional Next.js output directory; Playwright uses `.next-e2e` to avoid the normal dev-server lock. |
-| `DATABASE_URL`, `PLAYWRIGHT_DATABASE_URL` | `src/lib/testing/db-guard.ts` | Confirm destructive test setup cannot target a production database and resolve the isolated E2E URL. |
-| `PLAYWRIGHT_BASE_URL`, `PLAYWRIGHT_DATABASE_URL`, `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` | `playwright.config.ts` | Isolated E2E origin/database and optional local browser executable. |
-| `PLAYWRIGHT_BASE_URL` | `e2e/smoke.spec.ts`, `e2e/support/seed.ts` | Reach the same isolated Playwright server from smoke setup and fixture seeding. |
-| `PLAYWRIGHT_VISUAL_REGRESSION` | `e2e/visual-regression.spec.ts` | Explicit opt-in gate for screenshot regression tests. |
-| `UI_AUDIT_ARTIFACT_DIR`, `UI_AUDIT_RUN_ID` | `e2e/support/ui-audit.ts` | Audit artifact location and deterministic CI shard/run identity. |
-| `RUN_DB_INTEGRATION` | `tests/db/support/db-config.ts` | Explicit opt-in gate for PostgreSQL integration tests. |
-| `READWISE_BENCHMARK_ALLOW_REMOTE_DB` | `scripts/benchmark-listings.ts` | Explicit safety override before a listing benchmark may use a non-SQLite database. |
+| `NEXT_DIST_DIR` | `apps/web/next.config.ts` | Optional Next.js output directory; Playwright uses `.next-e2e` to avoid the normal dev-server lock. |
+| `DATABASE_URL`, `PLAYWRIGHT_DATABASE_URL` | `apps/web/src/lib/testing/db-guard.ts` | Confirm destructive test setup cannot target a production database and resolve the isolated E2E URL. |
+| `PLAYWRIGHT_BASE_URL`, `PLAYWRIGHT_DATABASE_URL`, `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` | `apps/web/playwright.config.ts` | Isolated E2E origin/database and optional local browser executable. |
+| `PLAYWRIGHT_BASE_URL` | `apps/web/e2e/smoke.spec.ts`, `apps/web/e2e/support/seed.ts` | Reach the same isolated Playwright server from smoke setup and fixture seeding. |
+| `PLAYWRIGHT_VISUAL_REGRESSION` | `apps/web/e2e/visual-regression.spec.ts` | Explicit opt-in gate for screenshot regression tests. |
+| `UI_AUDIT_ARTIFACT_DIR`, `UI_AUDIT_RUN_ID` | `apps/web/e2e/support/ui-audit.ts` | Audit artifact location and deterministic CI shard/run identity. |
+| `RUN_DB_INTEGRATION` | `apps/web/tests/db/support/db-config.ts` | Explicit opt-in gate for PostgreSQL integration tests. |
+| `READWISE_BENCHMARK_ALLOW_REMOTE_DB` | `apps/web/scripts/benchmark-listings.ts` | Explicit safety override before a listing benchmark may use a non-SQLite database. |
 
 ### 7. Job-retention policy adapter
 
-`src/lib/jobs/retention.ts` is the sole direct owner of
+`apps/web/src/lib/jobs/retention.ts` is the sole direct owner of
 `JOB_TERMINAL_RETENTION_DAYS`. Its typed `jobTerminalRetentionDays()` helper
 accepts only positive integers and otherwise returns 90 days. The setting
 controls opt-in maintenance pruning; it does not schedule deletion itself.
@@ -121,7 +122,7 @@ controls opt-in maintenance pruning; it does not schedule deletion itself.
 
 ## Feature kill switches
 
-`src/lib/runtime-config/feature-flags.ts` exposes env-driven kill switches for
+`apps/web/src/lib/runtime-config/feature-flags.ts` exposes env-driven kill switches for
 optional features that may need to be intentionally disabled in production (cost
 containment, incident mitigation, staged rollout) even when provider credentials
 are fully configured.
@@ -133,7 +134,7 @@ are fully configured.
 | `FEATURE_AI_ENABLED` | `true` | AI chat completions, translation, quiz, vocabulary, summarisation |
 | `FEATURE_TTS_ENABLED` | `true` | Azure Speech text-to-speech narration and word timings |
 | `FEATURE_PUSH_ENABLED` | `true` | Web Push (VAPID) notification delivery |
-| `FEATURE_SCRAPER_ENABLED` | `true` | Web scraper — article import and background crawl |
+| `FEATURE_SCRAPER_ENABLED` | `true` | Kill switch for all web fetching. When off, `scrapeUrl` returns nothing (learner URL import fails as unextractable), admin ingest fails with `scraper_disabled`, discovery fetches no pages, the worker skips discovery and backfill, and the admin scrape trigger and force re-scrape return `503` (`disabled`). Disable individual sources to stop one provider. |
 | `FEATURE_TODAY_SESSION_ENABLED` | `true` | Today Session workflow — `/today` route, Dashboard Today card, default learner landing |
 
 Set to `"false"`, `"0"`, or `"off"` to disable. Any other value (or absent) keeps
@@ -154,7 +155,7 @@ if (!isFeatureEnabled("ai")) {
 ## Environment variable ownership
 
 The authoritative examples live in `.env.example`; the typed owners live in
-`src/lib/runtime-config/`. Keep both files aligned whenever a helper reads a new
+`apps/web/src/lib/runtime-config/`. Keep both files aligned whenever a helper reads a new
 variable or changes a default.
 
 ReadWise-owned account email is encrypted and queued in PostgreSQL. The private
@@ -166,6 +167,8 @@ does not import an SMTP client or hold the shared DKIM private key.
 | Env var | Default / behavior | Owner |
 | --- | --- | --- |
 | `AZURE_OPENAI_ENDPOINT`, `AZURE_OPENAI_API_KEY`, `AZURE_OPENAI_DEPLOYMENT`, `AZURE_OPENAI_API_VERSION` | Optional provider credentials; absent means AI gracefully falls back. | `ai.ts` |
+| `AZURE_OPENAI_AUTH`, `AZURE_SPEECH_AUTH` | `key` (default) or `entra`; entra replaces the key with the shared `AZURE_AI_*` identity. | `azure-auth.ts` |
+| `AZURE_AI_TENANT_ID`, `AZURE_AI_CLIENT_ID`, `AZURE_AI_CLIENT_CERTIFICATE` / `AZURE_AI_CLIENT_SECRET`, `AZURE_AI_USE_MANAGED_IDENTITY` | Entra identity for AI services (service principal or managed identity). | `azure-auth.ts` |
 | `AI_REQUEST_TIMEOUT_MS` | `30000` | `ai.ts` |
 | `AI_MAX_RETRIES` | `2` | `ai.ts` |
 | `AZURE_OPENAI_MAX_CONTEXT_TOKENS` | `128000` | `ai.ts` |
@@ -182,7 +185,7 @@ does not import an SMTP client or hold the shared DKIM private key.
 
 | Env var | Default / behavior | Owner |
 | --- | --- | --- |
-| `AZURE_SPEECH_KEY`, `AZURE_SPEECH_REGION` | Optional Speech credentials; absent disables TTS/pronunciation token features gracefully. | `speech.ts` |
+| `AZURE_SPEECH_KEY`, `AZURE_SPEECH_REGION` | Optional Speech credentials; absent disables TTS/pronunciation token features gracefully. Entra mode uses `AZURE_SPEECH_REGION` + `AZURE_SPEECH_ENDPOINT` instead of the key. | `speech.ts` |
 | `AZURE_SPEECH_VOICE` | `en-US-AndrewMultilingualNeural` | `speech.ts` |
 | `AZURE_SPEECH_OUTPUT_FORMAT` | `audio-24khz-96kbitrate-mono-mp3` | `speech.ts` |
 | `SPEECH_TIMEOUT_MS` | `30000` | `speech.ts` |
@@ -215,12 +218,15 @@ does not import an SMTP client or hold the shared DKIM private key.
 | Env var | Default / behavior | Owner |
 | --- | --- | --- |
 | `LOG_LEVEL` | `info` | `observability.ts` |
+| `SLOW_REQUEST_MS` | `2000`; API requests whose own time (excluding AI provider waits) reaches it also log `request.slow`; `0` turns it off | `observability.ts` |
 | `TRACING_ENABLED` | off unless truthy | `observability.ts` |
 | `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`, `OTEL_EXPORTER_OTLP_ENDPOINT` | optional OTLP endpoint; endpoint selects OTLP exporter | `observability.ts` |
 | `OTEL_SERVICE_NAME` | `readwise` | `observability.ts` |
 | `APP_VERSION` | package version or `0.0.0` | `observability.ts` |
 | `ERROR_REPORTING_PROVIDER` | `log` | `observability.ts` |
 | `ERROR_ALERT_THRESHOLD` | `10` | `observability.ts` |
+| `WORKER_HEARTBEAT_FILE` | `/tmp/readwise-worker-heartbeat` | `observability.ts` |
+| `OPS_HEALTH_SECRET` | unset; bearer secret (32+ characters) for `GET /api/ops/health` | `maintenance.ts` |
 | `TRUSTED_PROXY_HEADER`, `TRUSTED_PROXY_LIST`, `TRUSTED_PROXY_HOPS` | optional trusted client-IP strategies | `security.ts` |
 | `CSRF_ALLOWED_ORIGINS` | empty; `NEXTAUTH_URL`/`APP_URL`/`NEXT_PUBLIC_APP_URL` origins are always trusted | `security.ts` |
 | `CSRF_ENFORCE` | on unless `false`/`0`/`off`/`no` | `security.ts` |
@@ -228,10 +234,10 @@ does not import an SMTP client or hold the shared DKIM private key.
 | `SECURITY_EVENT_WINDOW_MS` | `60000` | `security.ts` |
 | `SECURITY_EVENT_BUFFER_SIZE` | `200`, max 2000 | `security.ts` |
 | `AUDIT_LOG_RETENTION_DAYS` | `730` | `security.ts` |
-| `JOB_TERMINAL_RETENTION_DAYS` | `90`; positive integers only; pruning is opt-in | `src/lib/jobs/retention.ts` |
+| `JOB_TERMINAL_RETENTION_DAYS` | `90`; positive integers only; pruning is opt-in | `apps/web/src/lib/jobs/retention.ts` |
 | `RATE_LIMIT_AI_REQUESTS`, `RATE_LIMIT_LOOKUP_REQUESTS`, `RATE_LIMIT_PUBLIC_REQUESTS`, `RATE_LIMIT_IMPORT_REQUESTS`, `RATE_LIMIT_ADMIN_JOB_REQUESTS`, `RATE_LIMIT_AUTH_REQUESTS`, `RATE_LIMIT_WINDOW_MS` | fixed-window thresholds | `rate-limit.ts` |
 | `RATE_LIMIT_STORE` | `auto` outside test, `memory` in test; supports `auto`, `database`, `memory` | `rate-limit.ts` |
-| `READWISE_DISABLE_LISTING_CACHE` | off unless truthy in listing-cache code | `src/lib/cache.ts` |
+| `READWISE_DISABLE_LISTING_CACHE` | off unless truthy in listing-cache code | `apps/web/src/lib/cache/index.ts` |
 | `DB_QUERY_TIMING_ENABLED` | on by default; set `0`/`false`/`off`/`no` to disable Prisma query timing | `database.ts` |
 | `DB_SLOW_QUERY_THRESHOLD_MS` | `250` | `database.ts` |
 | `ANALYTICS_ENABLED` | on outside test, off when `0`/`false` | `analytics.ts` |
@@ -247,48 +253,49 @@ does not import an SMTP client or hold the shared DKIM private key.
 
 | Module | Exported as | Env vars owned |
 | --- | --- | --- |
-| `src/lib/runtime-config/ai.ts` | `ai` | `AZURE_OPENAI_*`, `AI_PROVIDER`, `AI_MODERATION_ENABLED`, `AI_REQUEST_TIMEOUT_MS`, `AI_MAX_RETRIES`, context/output token budgets, ledger, cost, quota env vars |
-| `src/lib/runtime-config/account-admission.ts` | — | `ACCOUNT_ADMISSION_MODE`, `ACCOUNT_ADMISSION_RETENTION_DAYS`, `ACCOUNT_MAIL_WORKFLOW_ENABLED`, `ACCOUNT_MAIL_WORKER_SECRET` |
-| `src/lib/runtime-config/analytics.ts` | `analytics` | `ANALYTICS_ENABLED`, `ANALYTICS_RETENTION_DAYS` |
-| `src/lib/runtime-config/database.ts` | `database` | `DATABASE_URL`, `PRISMA_SCHEMA_PATH`, `DB_QUERY_TIMING_ENABLED`, `DB_SLOW_QUERY_THRESHOLD_MS` |
-| `src/lib/runtime-config/dictionary.ts` | `dictionary` | `DICTIONARY_PROVIDER`, `LOCAL_DICTIONARY_DIR`, `LOCAL_DICTIONARY_LANGUAGE` |
-| `src/lib/runtime-config/feature-flags.ts` | `featureFlags` | `FEATURE_AI_ENABLED`, `FEATURE_TTS_ENABLED`, `FEATURE_PUSH_ENABLED`, `FEATURE_SCRAPER_ENABLED`, `FEATURE_TODAY_SESSION_ENABLED` |
-| `src/lib/runtime-config/oauth.ts` | `oauth` | `GOOGLE_CLIENT_*`, `AZURE_AD_*` |
-| `src/lib/runtime-config/observability.ts` | `observability` | `LOG_LEVEL`, `TRACING_ENABLED`, `OTEL_*`, `OTEL_SERVICE_NAME`, `APP_VERSION`, `ERROR_REPORTING_PROVIDER`, `ERROR_ALERT_THRESHOLD` |
-| `src/lib/runtime-config/push.ts` | `push` | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` |
-| `src/lib/runtime-config/rate-limit.ts` | `rateLimit` | `RATE_LIMIT_*`, `RATE_LIMIT_WINDOW_MS`, `RATE_LIMIT_STORE` |
-| `src/lib/runtime-config/runtime.ts` | — (readiness only) | Composes all sections for `/api/ready`. Validates `DATABASE_URL`, `PRISMA_SCHEMA_PATH`, `NEXTAUTH_SECRET`, `NEXTAUTH_URL`. |
-| `src/lib/runtime-config/scraper.ts` | `scraper` | `SCRAPER_MAX_BYTES`, `SCRAPER_TIMEOUT_MS`, `SCRAPER_HTML_NORMALIZE`, `SCRAPER_READABILITY`, fetch fallback toggles, 429 retry knobs, quality classifier |
-| `src/lib/runtime-config/security.ts` | `security` | `TRUSTED_PROXY_*`, `CSRF_*`, `SECURITY_EVENT_*`, `AUDIT_LOG_RETENTION_DAYS` |
-| `src/lib/runtime-config/speech.ts` | `speech` | `AZURE_SPEECH_KEY`, `AZURE_SPEECH_REGION`, `AZURE_SPEECH_OUTPUT_FORMAT`, `AZURE_SPEECH_VOICE`, `SPEECH_TIMEOUT_MS` |
-| `src/lib/runtime-config/storage.ts` | `storage` | `MEDIA_STORAGE`, `MEDIA_STORAGE_DIR`, `AZURE_STORAGE_*` |
+| `apps/web/src/lib/runtime-config/ai.ts` | `ai` | `AZURE_OPENAI_*`, `AI_PROVIDER`, `AI_MODERATION_ENABLED`, `AI_REQUEST_TIMEOUT_MS`, `AI_MAX_RETRIES`, context/output token budgets, ledger, cost, quota env vars |
+| `apps/web/src/lib/runtime-config/account-admission.ts` | — | `ACCOUNT_ADMISSION_MODE`, `ACCOUNT_ADMISSION_RETENTION_DAYS`, `ACCOUNT_MAIL_WORKFLOW_ENABLED`, `ACCOUNT_MAIL_WORKER_SECRET` |
+| `apps/web/src/lib/runtime-config/analytics.ts` | `analytics` | `ANALYTICS_ENABLED`, `ANALYTICS_RETENTION_DAYS` |
+| `apps/web/src/lib/runtime-config/database.ts` | `database` | `DATABASE_URL`, `PRISMA_SCHEMA_PATH`, `DB_QUERY_TIMING_ENABLED`, `DB_SLOW_QUERY_THRESHOLD_MS` |
+| `apps/web/src/lib/runtime-config/dictionary.ts` | `dictionary` | `DICTIONARY_PROVIDER`, `LOCAL_DICTIONARY_DIR`, `LOCAL_DICTIONARY_LANGUAGE` |
+| `apps/web/src/lib/runtime-config/feature-flags.ts` | `isFeatureEnabled`, `isAiFeatureEnabled`, `isTtsFeatureEnabled`, `isPushFeatureEnabled`, `isScraperFeatureEnabled` | `FEATURE_AI_ENABLED`, `FEATURE_TTS_ENABLED`, `FEATURE_PUSH_ENABLED`, `FEATURE_SCRAPER_ENABLED`, `FEATURE_TODAY_SESSION_ENABLED` |
+| `apps/web/src/lib/runtime-config/oauth.ts` | `oauth` | `GOOGLE_CLIENT_*`, `AZURE_AD_*` |
+| `apps/web/src/lib/runtime-config/observability.ts` | `observability` | `LOG_LEVEL`, `TRACING_ENABLED`, `OTEL_*`, `OTEL_SERVICE_NAME`, `APP_VERSION`, `ERROR_REPORTING_PROVIDER`, `ERROR_ALERT_THRESHOLD`, `WORKER_HEARTBEAT_FILE`, `SLOW_REQUEST_MS` |
+| `apps/web/src/lib/runtime-config/push.ts` | `push` | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` |
+| `apps/web/src/lib/runtime-config/rate-limit.ts` | `rateLimit` | `RATE_LIMIT_*`, `RATE_LIMIT_WINDOW_MS`, `RATE_LIMIT_STORE` |
+| `apps/web/src/lib/runtime-config/runtime.ts` | — (readiness only) | Composes all sections for `/api/ready`. Validates `DATABASE_URL`, `PRISMA_SCHEMA_PATH`, `NEXTAUTH_SECRET`, `NEXTAUTH_URL`. |
+| `apps/web/src/lib/runtime-config/scraper.ts` | `scraper` | `SCRAPER_MAX_BYTES`, `SCRAPER_TIMEOUT_MS`, `SCRAPER_HTML_NORMALIZE`, `SCRAPER_READABILITY`, fetch fallback toggles, 429 retry knobs, quality classifier |
+| `apps/web/src/lib/runtime-config/security.ts` | `security` | `TRUSTED_PROXY_*`, `CSRF_*`, `SECURITY_EVENT_*`, `AUDIT_LOG_RETENTION_DAYS` |
+| `apps/web/src/lib/runtime-config/speech.ts` | `speech` | `AZURE_SPEECH_AUTH`, `AZURE_SPEECH_KEY`, `AZURE_SPEECH_REGION`, `AZURE_SPEECH_ENDPOINT`, `AZURE_SPEECH_OUTPUT_FORMAT`, `AZURE_SPEECH_VOICE`, `SPEECH_TIMEOUT_MS` |
+| `apps/web/src/lib/runtime-config/azure-auth.ts` | (shared) | `AZURE_OPENAI_AUTH`, `AZURE_SPEECH_AUTH`, `AZURE_AI_TENANT_ID`, `AZURE_AI_CLIENT_ID`, `AZURE_AI_CLIENT_CERTIFICATE`, `AZURE_AI_CLIENT_SECRET`, `AZURE_AI_USE_MANAGED_IDENTITY` |
+| `apps/web/src/lib/runtime-config/storage.ts` | `storage` | `MEDIA_STORAGE`, `MEDIA_STORAGE_DIR`, `AZURE_STORAGE_*` |
 
 All modules are server-only. Never import them from a `"use client"` file or any
 module that can enter a client bundle.
 
 ## Adding new business config
 
-1. Add a typed helper in the appropriate `src/lib/runtime-config/<subsystem>.ts`
-   module (or create a new one following the pattern in `env.ts`).
-2. Export the helper from `src/lib/runtime-config/index.ts`.
-3. Add the env var to `.env.example` with a comment.
-4. If the var affects readiness, update `src/lib/runtime-config/runtime.ts` and
+1. Add a typed helper in the appropriate `apps/web/src/lib/runtime-config/<subsystem>.ts`
+   module (or create a new one following the pattern in `env.ts`); callers import
+   that module directly.
+2. Add the env var to `apps/web/.env.example` with a comment.
+3. If the var affects readiness, update `apps/web/src/lib/runtime-config/runtime.ts` and
    the runtime config table in `docs/platform/health-readiness.md`.
-5. Update the module reference table above.
+4. Update the module reference table above.
 
 ## Import boundary enforcement
 
-All `src/lib/runtime-config/*` modules are **server-only**. Importing them from
+All `apps/web/src/lib/runtime-config/*` modules are **server-only**. Importing them from
 a `"use client"` file or any module that can enter a client bundle is blocked by
 the ESLint rule `readwise/no-server-imports-in-client` (REF-076).
 
-The rule is defined in `eslint-rules/no-server-imports-in-client.js` and
+The rule is defined in `apps/web/eslint-rules/no-server-imports-in-client.js` and
 automatically covers `@/lib/runtime-config` and all its submodules. If you add
 a new runtime-config module, verify the rule catches it:
 
 ```sh
 # Verify the rule flags a client import of the new module
-npx eslint --no-eslintrc --rule '{"readwise/no-server-imports-in-client": "error"}' \
+npm exec -w @readwise/web -- eslint --no-eslintrc --rule '{"readwise/no-server-imports-in-client": "error"}' \
   --rulesdir eslint-rules \
   --stdin --stdin-filename src/components/TestWidget.tsx \
   <<< '"use client"; import { myConfig } from "@/lib/runtime-config/my-new-module";'
@@ -296,5 +303,5 @@ npx eslint --no-eslintrc --rule '{"readwise/no-server-imports-in-client": "error
 
 If a file genuinely must import a runtime-config module from a client-adjacent
 path, add a justified allowlist entry to
-`eslint-rules/import-boundary-allowlist.json` following the instructions in
+`apps/web/eslint-rules/import-boundary-allowlist.json` following the instructions in
 [`docs/architecture/0010-subsystem-boundaries-and-import-contracts.md §How to add an allowlist entry`](../architecture/0010-subsystem-boundaries-and-import-contracts.md).

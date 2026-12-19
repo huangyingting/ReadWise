@@ -31,12 +31,14 @@ concurrency:
 #   db-integration    — PostgreSQL migrate/test + multi-provider coverage (every PR)
 #   supply-chain      — lockfile + dependency audit (every PR; blocks on HIGH/CRITICAL)
 #   dependency-review — new-dep vulnerability scan (PRs only, blocks on HIGH)
+#   mobile            — Expo app typecheck + lint + jest + Android/iOS bundles (every PR)
+#   mobile-ios        — iOS Simulator build on macOS (push to main/dev + nightly + manual; NOT on PRs)
 #   e2e-smoke         — Playwright smoke          (push to main/dev + nightly + manual; NOT on PRs)
 #   e2e-ui-audit      — 560-case Playwright audit (nightly + manual full_ui_audit; sharded)
 #   ci-summary        — writes a pass/fail digest to the run summary
 #
 # Required per-PR gates: fast-checks, unit-tests, build, container-builds,
-# db-integration (including coverage), supply-chain, and dependency-review.
+# db-integration (including coverage), supply-chain, mobile, and dependency-review.
 # dependency-review is PR-only but does NOT feed ci-summary (it runs in parallel).
 # E2E is intentionally tiered off PRs so a slower/flakier browser run can never
 # block a merge — it still runs post-merge, nightly, and on demand.
@@ -50,6 +52,10 @@ jobs:
   fast-checks:
     name: Fast checks (typecheck + lint)
     runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: apps/web
 
     env:
       DATABASE_URL: file:./ci.db
@@ -67,13 +73,16 @@ jobs:
           cache: "npm"
 
       - name: Install dependencies
+        working-directory: .
         run: npm ci
 
       - name: Generate Prisma client
         run: npx prisma generate
 
-      - name: Typecheck
-        run: npm run typecheck
+      - name: Typecheck (web + contracts)
+        run: |
+          npm run typecheck
+          npm run typecheck --workspace @readwise/contracts
 
       - name: Lint
         run: npm run lint
@@ -87,6 +96,7 @@ jobs:
       # Fix: run `npm run api-catalog` locally and commit the updated files.
       # -----------------------------------------------------------------------
       - name: API catalog drift check
+        working-directory: .
         run: |
           npm run api-catalog
           if ! git diff --exit-code docs/platform/api-catalog.json docs/platform/api-catalog.md; then
@@ -104,13 +114,30 @@ jobs:
           fi
           echo "✅  API catalog is up to date — no drift detected."
 
+      # OpenAPI drift check: docs/platform/openapi-v1.json is generated from
+      # packages/contracts. Fix: run `npm run openapi` and commit the result.
+      - name: OpenAPI drift check
+        working-directory: .
+        run: npm run openapi -- --check
+
+      # Docs structure check: frontmatter, flat layout, links, and generated
+      # docs indexes (see docs/platform/documentation-governance.md).
+      # Fix: run `npm run docs:index` locally and commit the result.
+      - name: Docs structure check
+        working-directory: .
+        run: npm run docs:check
+
   # ---------------------------------------------------------------------------
-  # Tier 2 — Unit tests. These are DB-free (they mock @/lib/prisma), so no
+  # Tier 2 — Unit tests. These are DB-free (they mock @/lib/database/prisma), so no
   # migration step is needed; only the generated client.
   # ---------------------------------------------------------------------------
   unit-tests:
     name: Unit tests
     runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: apps/web
 
     env:
       DATABASE_URL: file:./ci.db
@@ -128,13 +155,22 @@ jobs:
           cache: "npm"
 
       - name: Install dependencies
+        working-directory: .
         run: npm ci
 
       - name: Generate Prisma client
         run: npx prisma generate
 
-      - name: Unit tests
+      - name: Web unit tests
         run: npm test
+
+      - name: Contract package tests
+        working-directory: .
+        run: npm test --workspace @readwise/contracts
+
+      - name: Repository script tests (docs index, dependency audit)
+        working-directory: .
+        run: npm run test:scripts
 
   # ---------------------------------------------------------------------------
   # Tier 3 — Build: the production Next.js build. Runs the SQLite migrations so
@@ -143,6 +179,10 @@ jobs:
   build:
     name: Build
     runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: apps/web
 
     env:
       # -----------------------------------------------------------------------
@@ -166,6 +206,7 @@ jobs:
           cache: "npm"
 
       - name: Install dependencies
+        working-directory: .
         run: npm ci
 
       - name: Generate Prisma client
@@ -196,7 +237,7 @@ jobs:
             echo "Reproduce locally:"
             echo '```bash'
             echo "export DATABASE_URL=file:./ci.db NEXTAUTH_SECRET=dev NEXTAUTH_URL=http://localhost:3000"
-            echo "npm ci && npx prisma generate && npx prisma migrate deploy"
+            echo "npm ci && cd apps/web && npx prisma generate && npx prisma migrate deploy"
             echo "rm -rf .next && npm run build"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
@@ -221,7 +262,7 @@ jobs:
         run: docker build --target worker --build-arg PRISMA_SCHEMA_PATH=prisma/postgresql/schema.prisma --tag readwise-ci-worker:postgres .
 
       - name: Build PostgreSQL operations image
-        run: docker build --file Dockerfile.ops --tag readwise-ci-ops:postgres .
+        run: docker build --file infra/ops/Dockerfile --tag readwise-ci-ops:postgres .
 
       - name: Verify non-root runtime users
         run: |
@@ -229,9 +270,15 @@ jobs:
           test "$(docker image inspect readwise-ci-worker:postgres --format '{{.Config.User}}')" = "nextjs"
           test "$(docker image inspect readwise-ci-ops:postgres --format '{{.Config.User}}')" = "node"
 
+      - name: Verify worker entrypoint starts
+        run: |
+          # Placeholder URL: the entrypoint validates schema pairing; --help never connects.
+          docker run --rm -e DATABASE_URL="postgresql://ci:ci@127.0.0.1:5432/ci?schema=public" \
+            readwise-ci-worker:postgres npm run --silent worker -- --help | grep -q "npm run worker"
+
       - name: Verify lean web runtime
         run: |
-          test "$(docker run --rm --entrypoint sh readwise-ci-web:postgres -c 'test ! -e node_modules/prisma/build/index.js && echo lean')" = "lean"
+          test "$(docker run --rm --entrypoint sh readwise-ci-web:postgres -c 'test ! -e /app/node_modules/prisma/build/index.js && echo lean')" = "lean"
           size="$(docker image inspect readwise-ci-web:postgres --format '{{.Size}}')"
           test "$size" -lt 536870912
 
@@ -241,6 +288,10 @@ jobs:
   db-integration:
     name: PostgreSQL integration + native coverage
     runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: apps/web
 
     services:
       postgres:
@@ -274,6 +325,7 @@ jobs:
           cache: "npm"
 
       - name: Install dependencies
+        working-directory: .
         run: npm ci
 
       - name: Generate PostgreSQL Prisma client
@@ -424,6 +476,10 @@ jobs:
   e2e-smoke:
     name: E2E smoke (Playwright)
     runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: apps/web
     if: ${{ github.event_name != 'pull_request' }}
 
     env:
@@ -443,6 +499,7 @@ jobs:
           cache: "npm"
 
       - name: Install dependencies
+        working-directory: .
         run: npm ci
 
       - name: Generate Prisma client
@@ -477,8 +534,8 @@ jobs:
         with:
           name: playwright-report
           path: |
-            playwright-report/
-            test-results/
+            apps/web/playwright-report/
+            apps/web/test-results/
           retention-days: 7
           if-no-files-found: ignore
 
@@ -490,6 +547,10 @@ jobs:
   e2e-ui-audit:
     name: E2E full UI audit (shard ${{ matrix.shard }}/${{ matrix.total }})
     runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: apps/web
     if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_ui_audit) }}
 
     strategy:
@@ -524,6 +585,7 @@ jobs:
           cache: "npm"
 
       - name: Install dependencies
+        working-directory: .
         run: npm ci
 
       - name: Generate Prisma client
@@ -554,11 +616,160 @@ jobs:
         with:
           name: ui-audit-shard-${{ matrix.shard }}-of-${{ matrix.total }}
           path: |
-            test-results/ui-audit/
-            test-results/
-            playwright-report/
+            apps/web/test-results/ui-audit/
+            apps/web/test-results/
+            apps/web/playwright-report/
           retention-days: 14
           if-no-files-found: ignore
+
+  # ---------------------------------------------------------------------------
+  # Mobile — the Expo app in apps/mobile (see docs/mobile/mobile-app.md). It has
+  # its own lockfile and consumes packages/contracts from source. `expo export`
+  # runs the full Metro bundle for both platforms without native SDKs; native
+  # binaries are built by EAS, not CI.
+  # ---------------------------------------------------------------------------
+  mobile:
+    name: Mobile app (typecheck + lint + tests + bundles)
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: apps/mobile
+
+    env:
+      EXPO_PUBLIC_API_URL: https://readwise.example
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: "npm"
+
+      - name: Install dependencies
+        working-directory: .
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Unit tests
+        run: npm test -- --ci
+
+      - name: Expo config and dependency check
+        run: npx expo-doctor
+
+      - name: Bundle Android
+        run: npm run export:android
+
+      - name: Bundle iOS
+        run: npm run export:ios
+
+      - name: Dependency audit (production, HIGH+)
+        working-directory: .
+        run: npm audit --omit=dev --audit-level=high --workspace @readwise/mobile
+
+  # ---------------------------------------------------------------------------
+  # iOS Simulator build of the Expo app. Compiling iOS needs macOS and Xcode, so
+  # this runs on a macOS runner; unsigned Simulator builds need no Apple account.
+  # Tiered like E2E (push to main/dev, nightly, manual) because macOS minutes
+  # are expensive; it is not a required PR gate.
+  # ---------------------------------------------------------------------------
+  mobile-ios:
+    name: Mobile app (iOS Simulator build)
+    if: github.event_name != 'pull_request'
+    needs: mobile
+    # Expo SDK 59 native modules need Swift 6.2, which ships with Xcode 26.
+    runs-on: macos-26
+    # The build takes 25-35 minutes, and a fresh Simulator can spend another
+    # 20 on its first-boot data migration and the app install.
+    timeout-minutes: 90
+
+    defaults:
+      run:
+        working-directory: apps/mobile
+
+    env:
+      EXPO_PUBLIC_API_URL: http://localhost:3000
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: "npm"
+
+      - name: Install dependencies
+        working-directory: .
+        run: npm ci
+
+      - name: Select Xcode 26
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
+          xcodebuild -version
+
+      - name: Generate the Xcode project
+        run: npx expo prebuild --platform ios --no-install
+
+      - name: Install CocoaPods dependencies
+        run: pod install
+        working-directory: apps/mobile/ios
+
+      - name: Build for the iOS Simulator
+        run: >-
+          xcodebuild build
+          -workspace ios/ReadWise.xcworkspace
+          -scheme ReadWise
+          -configuration Release
+          -sdk iphonesimulator
+          -destination "generic/platform=iOS Simulator"
+          -derivedDataPath ios/build
+          CODE_SIGNING_ALLOWED=NO
+
+      - name: Launch the app in the iOS Simulator
+        run: |
+          UDID=$(xcrun simctl list devices available --json | python3 -c '
+          import json, sys
+          devices = [d for runtime, ds in json.load(sys.stdin)["devices"].items() if "iOS" in runtime for d in ds]
+          print(next(d["udid"] for d in devices if d["name"].startswith("iPhone")))')
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl install "$UDID" ios/build/Build/Products/Release-iphonesimulator/ReadWise.app
+          xcrun simctl launch "$UDID" com.readwise.mobile
+          sleep 30
+          # A crash on launch ends the process; it must still be running.
+          xcrun simctl spawn "$UDID" launchctl list | grep -q "com.readwise.mobile"
+          xcrun simctl io "$UDID" screenshot "$GITHUB_WORKSPACE/ios-launch.png"
+          # Battery: CPU the app uses while left alone on its first screen (Simulator
+          # apps are host processes). Informational; an idle loop shows up as seconds.
+          PID=$(pgrep -f "ReadWise.app/ReadWise" | head -1 || true)
+          if [ -n "$PID" ]; then
+            cpu() { ps -o cputime= -p "$PID" | awk -F'[:.]' '{ print ($1 * 60 + $2) * 100 + $3 }'; }
+            BEFORE=$(cpu); sleep 30; AFTER=$(cpu)
+            echo "Idle CPU over 30 s on the first screen: $(( (AFTER - BEFORE) * 10 )) ms (since launch: $(( AFTER * 10 )) ms)" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Package the app
+        run: cd ios/build/Build/Products/Release-iphonesimulator && zip -qry "$GITHUB_WORKSPACE/ReadWise-simulator.zip" ReadWise.app
+
+      - name: Upload the Simulator app
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: readwise-ios-simulator
+          path: |
+            ReadWise-simulator.zip
+            ios-launch.png
+          retention-days: 14
 
   # ---------------------------------------------------------------------------
   # Digest — writes a concise pass/fail checklist of the required PR gates to the
@@ -568,7 +779,7 @@ jobs:
   ci-summary:
     name: CI summary
     runs-on: ubuntu-latest
-    needs: [fast-checks, unit-tests, build, container-builds, db-integration, supply-chain]
+    needs: [fast-checks, unit-tests, build, container-builds, db-integration, supply-chain, mobile]
     if: ${{ always() }}
 
     steps:
@@ -580,6 +791,7 @@ jobs:
           CONTAINER_BUILDS: ${{ needs.container-builds.result }}
           DB_INTEGRATION: ${{ needs.db-integration.result }}
           SUPPLY_CHAIN: ${{ needs.supply-chain.result }}
+          MOBILE: ${{ needs.mobile.result }}
         run: |
           icon() {
             case "$1" in
@@ -603,8 +815,9 @@ jobs:
             echo "| Container builds (web + worker) | $(icon "$CONTAINER_BUILDS") $CONTAINER_BUILDS |"
             echo "| PostgreSQL integration + native coverage | $(icon "$DB_INTEGRATION") $DB_INTEGRATION |"
             echo "| Supply-chain hygiene (lockfile + audit) | $(icon "$SUPPLY_CHAIN") $SUPPLY_CHAIN |"
+            echo "| Mobile app (typecheck + lint + tests + bundles) | $(icon "$MOBILE") $MOBILE |"
             echo ""
-            if [ "$FAST_CHECKS" = "success" ] && [ "$UNIT_TESTS" = "success" ] && [ "$BUILD" = "success" ] && [ "$CONTAINER_BUILDS" = "success" ] && [ "$DB_INTEGRATION" = "success" ] && [ "$SUPPLY_CHAIN" = "success" ]; then
+            if [ "$FAST_CHECKS" = "success" ] && [ "$UNIT_TESTS" = "success" ] && [ "$BUILD" = "success" ] && [ "$CONTAINER_BUILDS" = "success" ] && [ "$DB_INTEGRATION" = "success" ] && [ "$SUPPLY_CHAIN" = "success" ] && [ "$MOBILE" = "success" ]; then
               echo "All required gates passed. ✅"
             else
               echo "One or more required gates did not pass — see the table above and the failing job's logs."
@@ -615,3 +828,39 @@ jobs:
             echo "_Dependency review runs on PRs only and is not included in this summary._"
             echo "_The supply-chain dependency audit blocks unapproved HIGH or CRITICAL advisories._"
           } >> "$GITHUB_STEP_SUMMARY"
+
+  # ---------------------------------------------------------------------------
+  # Nightly failure tracker — the nightly run is the only one with the full UI
+  # audit, and its failures used to go unnoticed for days. On a scheduled run,
+  # keeps one open `nightly-failure` issue while any job fails (commenting on
+  # each further failing night) and closes it on the first green night.
+  # ---------------------------------------------------------------------------
+  nightly-tracker:
+    name: Nightly failure tracker
+    runs-on: ubuntu-latest
+    needs: [fast-checks, unit-tests, build, container-builds, db-integration, supply-chain, e2e-smoke, e2e-ui-audit, mobile, mobile-ios]
+    if: ${{ always() && github.event_name == 'schedule' }}
+    permissions:
+      issues: write
+    steps:
+      - name: Open, update, or close the nightly-failure issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RESULTS: ${{ toJSON(needs) }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -Eeuo pipefail
+          failed="$(jq -r 'to_entries[] | select(.value.result == "failure" or .value.result == "cancelled") | .key' <<<"$RESULTS" | paste -sd ',' - | sed 's/,/, /g')"
+          open="$(gh issue list --label nightly-failure --state open --limit 1 --json number --jq '.[0].number // empty')"
+          if [ -n "$failed" ]; then
+            body="Nightly CI failed: ${failed}. [Run](${RUN_URL})"
+            if [ -n "$open" ]; then
+              gh issue comment "$open" --body "$body"
+            else
+              gh label create nightly-failure --color d73a4a --description "Opened and closed by the nightly CI run" 2>/dev/null || true
+              gh issue create --title "Nightly CI failing: ${failed}" --label nightly-failure --body "$body"
+            fi
+          elif [ -n "$open" ]; then
+            gh issue close "$open" --comment "Nightly CI passed again. [Run](${RUN_URL})"
+          fi

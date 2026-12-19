@@ -1,6 +1,10 @@
 # syntax=docker/dockerfile:1
 # =============================================================================
-# ReadWise — multi-stage production Dockerfile
+# ReadWise — multi-stage production Dockerfile for the web app (apps/web).
+#
+# The default target is the lean web runner; build the background worker with
+# `--target worker`. The deploy pipeline builds this file from the repository
+# root, so it stays here even though the app lives in apps/web.
 #
 # Required runtime environment variables (set via docker run -e or compose):
 #   DATABASE_URL        - Prisma datasource URL. Use PostgreSQL for production
@@ -20,17 +24,24 @@
 #   LOG_LEVEL           - Logging verbosity (default: info)
 # =============================================================================
 
-# ---- Stage 1: install ALL dependencies (needed for prisma generate + build) -
+# ---- Stage 1: install the web workspace's dependencies (incl. dev, for the build)
 FROM node:24.18.1-alpine@sha256:f70403e87646dc51b45295f4b8b70cdad0b63d2297c4c9899119b03f7af7a6b3 AS deps
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
 
-COPY package*.json ./
-COPY prisma.config.ts ./
-COPY prisma/schema.prisma prisma/
-COPY src/lib/database-provider-policy.mjs ./src/lib/database-provider-policy.mjs
+# The root lockfile lists every workspace, so each workspace manifest must be
+# present; only the web app's dependency tree (and the contract package it
+# depends on) is installed.
+COPY package.json package-lock.json ./
+COPY apps/web/package.json apps/web/
+COPY apps/mobile/package.json apps/mobile/
+COPY packages/contracts/package.json packages/contracts/
+# `postinstall` runs `prisma generate`, which loads the Prisma config.
+COPY apps/web/prisma.config.ts apps/web/
+COPY apps/web/prisma/schema.prisma apps/web/prisma/
+COPY apps/web/src/lib/database/database-provider-policy.mjs apps/web/src/lib/database/database-provider-policy.mjs
 
-RUN npm ci
+RUN npm ci --workspace @readwise/web
 
 # ---- Stage 2: build the Next.js application -----------------------------
 FROM node:24.18.1-alpine@sha256:f70403e87646dc51b45295f4b8b70cdad0b63d2297c4c9899119b03f7af7a6b3 AS build
@@ -38,8 +49,10 @@ WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
 ARG PRISMA_SCHEMA_PATH=prisma/postgresql/schema.prisma
 
-COPY --from=deps /app/node_modules ./node_modules
+COPY --from=deps /app ./
 COPY . .
+
+WORKDIR /app/apps/web
 
 # Generate Prisma client for the current platform
 RUN npx prisma generate --schema "$PRISMA_SCHEMA_PATH"
@@ -58,13 +71,13 @@ RUN case "$PRISMA_SCHEMA_PATH" in \
 
 # ---- Stage 2b: production-only dependencies for CLI/worker runtime --------
 FROM deps AS production-deps
-RUN npm prune --omit=dev --ignore-scripts
+RUN npm prune --omit=dev --ignore-scripts --workspace @readwise/web
 
 # ---- Stage 3: background worker / maintenance CLI runtime -----------------
 # Build explicitly with `--target worker`. The default final target remains the
 # web runner below, preserving existing `docker build .` behavior.
 FROM node:24.18.1-alpine@sha256:f70403e87646dc51b45295f4b8b70cdad0b63d2297c4c9899119b03f7af7a6b3 AS worker
-WORKDIR /app
+WORKDIR /app/apps/web
 
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
@@ -73,31 +86,36 @@ ENV PRISMA_SCHEMA_PATH=$PRISMA_SCHEMA_PATH
 
 RUN addgroup --system --gid 1001 nodejs \
  && adduser --system --uid 1001 nextjs \
- && mkdir -p /app/.media \
- && chown nextjs:nodejs /app/.media
+ && mkdir -p /app/apps/web/.media \
+ && chown nextjs:nodejs /app/apps/web/.media
 
-COPY --from=production-deps --chown=nextjs:nodejs /app/node_modules ./node_modules
+COPY --from=production-deps --chown=nextjs:nodejs /app/node_modules /app/node_modules
 # Use the schema-selected client generated in the build stage, not the default
 # client generated during the dependency install.
-COPY --from=build --chown=nextjs:nodejs /app/node_modules/.prisma ./node_modules/.prisma
-COPY --from=build --chown=nextjs:nodejs /app/node_modules/@prisma/client ./node_modules/@prisma/client
-COPY --from=build --chown=nextjs:nodejs /app/package.json /app/package-lock.json /app/tsconfig.json ./
-COPY --from=build --chown=nextjs:nodejs /app/src ./src
-COPY --from=build --chown=nextjs:nodejs /app/scripts ./scripts
-COPY --from=build --chown=nextjs:nodejs /app/prisma ./prisma
-COPY --from=build --chown=nextjs:nodejs /app/prisma.config.ts ./prisma.config.ts
-COPY --from=build --chown=nextjs:nodejs /app/dict ./dict
-COPY --chown=nextjs:nodejs scripts/validate-database-schema-config.mjs ./scripts/validate-database-schema-config.mjs
-COPY --chown=nextjs:nodejs docker-worker-entrypoint.sh ./docker-worker-entrypoint.sh
-RUN chmod +x ./docker-worker-entrypoint.sh
+COPY --from=build --chown=nextjs:nodejs /app/node_modules/.prisma /app/node_modules/.prisma
+COPY --from=build --chown=nextjs:nodejs /app/node_modules/@prisma/client /app/node_modules/@prisma/client
+COPY --from=build --chown=nextjs:nodejs /app/package.json /app/package-lock.json /app/
+COPY --from=build --chown=nextjs:nodejs /app/packages/contracts /app/packages/contracts
+COPY --from=build --chown=nextjs:nodejs /app/apps/web/package.json /app/apps/web/tsconfig.json ./
+COPY --from=build --chown=nextjs:nodejs /app/apps/web/src ./src
+COPY --from=build --chown=nextjs:nodejs /app/apps/web/scripts ./scripts
+COPY --from=build --chown=nextjs:nodejs /app/apps/web/prisma ./prisma
+COPY --from=build --chown=nextjs:nodejs /app/apps/web/prisma.config.ts ./prisma.config.ts
+COPY --from=build --chown=nextjs:nodejs /app/apps/web/dict ./dict
+COPY --chown=nextjs:nodejs infra/worker-entrypoint.sh /app/infra/worker-entrypoint.sh
+RUN chmod +x /app/infra/worker-entrypoint.sh
 
 USER nextjs
-ENTRYPOINT ["./docker-worker-entrypoint.sh"]
+# Healthy while the job loop makes progress: the worker touches this file every
+# 30 seconds and stops touching it when the loop stalls (#1341).
+HEALTHCHECK --interval=30s --timeout=5s --start-period=120s --retries=3 \
+  CMD node -e "const f=process.env.WORKER_HEARTBEAT_FILE||'/tmp/readwise-worker-heartbeat';process.exit(Date.now()-require('fs').statSync(f).mtimeMs<120000?0:1)"
+ENTRYPOINT ["/app/infra/worker-entrypoint.sh"]
 CMD ["npm", "run", "worker"]
 
 # ---- Stage 4: lean production web runner --------------------------------
 FROM node:24.18.1-alpine@sha256:f70403e87646dc51b45295f4b8b70cdad0b63d2297c4c9899119b03f7af7a6b3 AS runner
-WORKDIR /app
+WORKDIR /app/apps/web
 
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
@@ -109,23 +127,24 @@ ENV PRISMA_SCHEMA_PATH=$PRISMA_SCHEMA_PATH
 # Non-root user for security
 RUN addgroup --system --gid 1001 nodejs \
  && adduser  --system --uid 1001 nextjs \
- && mkdir -p /app/.media \
- && chown nextjs:nodejs /app/.media
+ && mkdir -p /app/apps/web/.media \
+ && chown nextjs:nodejs /app/apps/web/.media
 
-# Next.js standalone bundle (server.js + traced node_modules subset)
-COPY --from=build --chown=nextjs:nodejs /app/.next/standalone ./
+# Next.js standalone bundle traced from the monorepo root: apps/web/server.js
+# plus the subset of root node_modules the server needs.
+COPY --from=build --chown=nextjs:nodejs /app/apps/web/.next/standalone /app/
 # Static assets served by Next.js
-COPY --from=build --chown=nextjs:nodejs /app/.next/static ./.next/static
+COPY --from=build --chown=nextjs:nodejs /app/apps/web/.next/static ./.next/static
 # Public assets are not included in Next.js standalone output.
-COPY --from=build --chown=nextjs:nodejs /app/public ./public
+COPY --from=build --chown=nextjs:nodejs /app/apps/web/public ./public
 # Bundled local dictionary files used by LocalDictionaryProvider.
-COPY --from=build --chown=nextjs:nodejs /app/dict ./dict
+COPY --from=build --chown=nextjs:nodejs /app/apps/web/dict ./dict
 
 # Readiness compares the deployed database with the packaged migration history.
-COPY --from=build --chown=nextjs:nodejs /app/prisma ./prisma
-COPY --from=build --chown=nextjs:nodejs /app/src/lib/database-provider-policy.mjs ./src/lib/database-provider-policy.mjs
+COPY --from=build --chown=nextjs:nodejs /app/apps/web/prisma ./prisma
+COPY --from=build --chown=nextjs:nodejs /app/apps/web/src/lib/database/database-provider-policy.mjs ./src/lib/database/database-provider-policy.mjs
 
-COPY --chown=nextjs:nodejs scripts/validate-database-schema-config.mjs ./scripts/validate-database-schema-config.mjs
+COPY --chown=nextjs:nodejs apps/web/scripts/validate-database-schema-config.mjs ./scripts/validate-database-schema-config.mjs
 
 USER nextjs
 EXPOSE 3000

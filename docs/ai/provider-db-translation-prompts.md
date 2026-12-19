@@ -1,23 +1,23 @@
 ---
 type: "reference"
 status: "current"
-last_updated: "2026-10-15"
+last_updated: "2026-12-19"
 description: "Category-aware Simplified Chinese translation prompts, offline batch translation, and a resumable vLLM-backed service for missing provider-db translations."
 ---
 
 # Provider-DB translation
 
 This documents the **offline experiment** used to pick Simplified Chinese
-(zh-CN) translation prompts for articles stored in `prisma/provider-dbs/*.db`,
+(zh-CN) translation prompts for articles stored in `apps/web/prisma/provider-dbs/*.db`,
 targeting a locally hosted `Qwen/Qwen3.6-27B` served by vLLM
 (`http://localhost:8000/v1`, OpenAI-compatible).
 
 The prompt-selection lab reads a sample of articles, translates the sample,
 and scores the result without changing provider databases.
 `translate-articles.ts` also keeps provider databases read-only and saves
-title/body translations to separate `prisma/provider-db-translations` stores.
+title/body translations to separate `apps/web/prisma/provider-db-translations` stores.
 The explicitly writable `provider-worker.ts` service instead fills missing
-`Translation` rows in `prisma/provider-dbs/*.db`; it never changes English
+`Translation` rows in `apps/web/prisma/provider-dbs/*.db`; it never changes English
 article titles or bodies.
 
 ## Why category-aware prompts
@@ -38,14 +38,14 @@ these registers:
   literal word order.
 - **Sports** (`sports`) has its own terminology and energetic tone.
 
-`scripts/translation-prompt-lab/categories.ts` maps all 14 categories onto
+`apps/web/scripts/translation-prompt-lab/categories.ts` maps all 14 categories onto
 these four **profiles**, and `prompts.ts` holds one or more candidate prompts
 per profile.
 
 ## Lab pipeline
 
 ```
-scripts/translation-prompt-lab/
+apps/web/scripts/translation-prompt-lab/
   categories.ts    category → profile mapping
   prompts.ts       candidate prompts per profile + recommendedPrompt()
   vllm-client.ts    minimal OpenAI-compatible client for the local vLLM server
@@ -57,17 +57,17 @@ scripts/translation-prompt-lab/
 ```
 
 ```bash
-npm run translation-lab:sample -- --per-category 1 --max-chars 1800 --db new-yorker
-npm run translation-lab:translate -- --variants all
-npm run translation-lab:evaluate
+npm run translation-lab:sample -w @readwise/web -- --per-category 1 --max-chars 1800 --db new-yorker
+npm run translation-lab:translate -w @readwise/web -- --variants all
+npm run translation-lab:evaluate -w @readwise/web
 ```
 
 All three write their working data (article text, translations, per-sample
-judge output) to `.translation-lab/` at the repo root, which is **gitignored
+judge output) to `.translation-lab/` in `apps/web`, which is **gitignored
 and must never be committed** — it contains copyrighted provider article
 text. Console output from every script is aggregate-only (counts, timings,
 scores); no article text, title, or translation is ever printed. This mirrors
-the existing convention in `scripts/difficulty-eval.ts`.
+the existing convention in `apps/web/scripts/difficulty-eval.ts`.
 
 ### vLLM thinking mode
 
@@ -147,7 +147,7 @@ either prompt.
 
 ## Current recommendation
 
-`scripts/translation-prompt-lab/prompts.ts` exports
+`apps/web/scripts/translation-prompt-lab/prompts.ts` exports
 `recommendedPrompt(profile)` / `recommendedPromptForCategory(category)`,
 currently pointing at the specialized prompt for every profile
 (`news/v2-specialized`, `technical/v2-specialized`,
@@ -213,7 +213,7 @@ in-flight requests; already committed translations remain durable.
 ### systemd installation
 
 The template is
-[`scripts/translation-prompt-lab/provider-translations.service`](../../scripts/translation-prompt-lab/provider-translations.service).
+[`apps/web/scripts/translation-prompt-lab/provider-translations.service`](../../apps/web/scripts/translation-prompt-lab/provider-translations.service).
 Render its placeholders for the checkout, Node 24 executable, service user,
 and **actual model ID returned by vLLM**:
 
@@ -224,12 +224,12 @@ sed \
   -e "s|@REPO_ROOT@|$(pwd)|g" \
   -e "s|@NODE_BIN@|$(command -v node)|g" \
   -e "s|@VLLM_MODEL@|$MODEL|g" \
-  scripts/translation-prompt-lab/provider-translations.service \
+  apps/web/scripts/translation-prompt-lab/provider-translations.service \
   | sudo tee /etc/systemd/system/readwise-provider-translations.service >/dev/null
 
 # Recover vLLM after failures and prevent simultaneous GPU model services.
 sudo install -d /etc/systemd/system/vllm.service.d
-sudo install -m 644 scripts/translation-prompt-lab/vllm-translations.conf \
+sudo install -m 644 apps/web/scripts/translation-prompt-lab/vllm-translations.conf \
   /etc/systemd/system/vllm.service.d/readwise-translations.conf
 sudo systemctl daemon-reload
 
@@ -298,11 +298,11 @@ the optimal full-article concurrency for the current model.
 ## Related documents
 
 - [`ai/prompts.md`](./prompts.md) — the production prompt registry
-  (`src/lib/ai/prompts/`) that this lab deliberately does not touch; provider-db
+  (`apps/web/src/lib/ai/prompts/`) that this lab deliberately does not touch; provider-db
   translation is an offline concern with its own local model, not a
   registered application AI feature.
 - [`ai/evaluations.md`](./evaluations.md) — the production offline/live AI
-  evaluation harness (`scripts/eval.ts`, `evals/*.json`), which this lab
+  evaluation harness (`apps/web/scripts/eval.ts`, `apps/web/evals/*.json`), which this lab
   mirrors in spirit (heuristics + judged samples) but runs independently
   since it targets a different transport (local vLLM, not the configured
   production provider).

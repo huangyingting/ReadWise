@@ -1,7 +1,7 @@
 ---
 type: "runbook"
 status: "current"
-last_updated: "2026-07-19"
+last_updated: "2026-12-14"
 description: "Documents subsystem capacity assumptions, limits, observable signals, and scaling levers. Captures current throughput constraints, provider bottlenecks, cache/queue/storage limits, Redis adoption gate, and follow-up gaps."
 ---
 
@@ -59,7 +59,7 @@ flowchart TD
 | Per-feature daily quota | `AI_QUOTA_FEATURE_<NAME>_DAILY` | `AI_QUOTA_FEATURE_DEFAULT_DAILY` | Per feature |
 | Quota window | `AI_QUOTA_WINDOW_MS` | 86 400 000 ms (24 h) | All quota counters |
 
-Sources: `src/lib/runtime-config/ai.ts`, `src/lib/ai/budget.ts`.
+Sources: `apps/web/src/lib/runtime-config/ai.ts`, `apps/web/src/lib/ai/budget.ts`.
 
 Quotas are **disabled (unlimited) when their env vars are unset**, so
 development and CI run without budget configuration by default. Set limits before
@@ -86,9 +86,9 @@ Article difficulty is deterministic and does not consume AI quota.
 ### Signals to watch
 
 ```
-GET /api/admin/ai/usage      # ledger summary: count, tokens, cost, fallback rate, cache hits
-GET /api/admin/slo           # ai_availability SLI (objective: 0.90, measured via recordAiCall)
-GET /api/admin/metrics       # ai_call_total{feature, outcome} counter;
+GET /api/v1/admin/ai/usage      # ledger summary: count, tokens, cost, fallback rate, cache hits
+GET /api/v1/admin/slo           # ai_availability SLI (objective: 0.90, measured via recordAiCall)
+GET /api/v1/admin/metrics       # ai_call_total{feature, outcome} counter;
                              # ai_call_duration_ms histogram
 ```
 
@@ -130,9 +130,9 @@ Key alert conditions (see [incident-response.md](./incident-response.md)):
 
 | Parameter | Value | Source |
 | --- | --- | --- |
-| Poll interval | 5 000 ms (default) | `src/lib/worker/loop.ts:47` |
-| Lock TTL (stale-lock detection) | 10 min | `src/lib/jobs/types.ts` — `DEFAULT_LOCK_TTL_MS` |
-| Worker concurrency | **1 job at a time per process** (single-claim loop) | `src/lib/worker/loop.ts` |
+| Poll interval | 5 000 ms (default) | `apps/web/src/lib/worker/loop.ts:47` |
+| Lock TTL (stale-lock detection) | 10 min | `apps/web/src/lib/jobs/types.ts` — `DEFAULT_LOCK_TTL_MS` |
+| Worker concurrency | **1 job at a time per process** (single-claim loop) | `apps/web/src/lib/worker/loop.ts` |
 
 Workers are single-threaded claim loops. Horizontal scaling is achieved by
 running additional worker processes; each claims a separate job under `FOR UPDATE
@@ -147,8 +147,9 @@ SKIP LOCKED` (PostgreSQL) or a serialized transaction (SQLite).
 | `AI_REBUILD` | 4 | 5 s | 10 min |
 | `TTS_GENERATE` | 3 | 5 s | 10 min |
 | `PUSH_REMINDER` | 3 | 1 s | 60 s |
+| `LEVEL_ADAPT` | 3 | 5 s | 10 m |
 
-Source: `src/lib/jobs/retry-policy.ts`.
+Source: `apps/web/src/lib/jobs/retry-policy.ts`.
 
 A job that exhausts all attempts moves to `DEAD_LETTER` status. Dead-letter
 recovery requires manual admin intervention (re-enqueue or delete via
@@ -157,13 +158,13 @@ recovery requires manual admin intervention (re-enqueue or delete via
 ### Signals to watch
 
 ```
-GET /api/admin/jobs/stats          # pending / claimed / running / failed / dead-letter counts
-GET /api/admin/metrics             # worker_job_total{outcome} counter;
+GET /api/v1/admin/jobs/stats          # pending / claimed / running / failed / dead-letter counts
+GET /api/v1/admin/metrics             # worker_job_total{outcome} counter;
                                    # worker_job_duration_ms histogram;
                                    # job_queue_event_total{event,type} counter;
                                    # job_lock_age_ms histogram (stale-lock detection);
                                    # job_queue_depth{type,status} gauge
-GET /api/admin/slo                 # worker_processing_latency SLI
+GET /api/v1/admin/slo                 # worker_processing_latency SLI
 ```
 
 Alert conditions:
@@ -206,7 +207,7 @@ Alert conditions:
 | `filesystem` | Local filesystem | Legacy alias for `local` |
 | `azure` | Azure Blob Storage | Recommended for multi-node or large audio libraries |
 
-Source: `src/lib/storage/`, `src/lib/storage/config.ts`.
+Source: `apps/web/src/lib/storage/`, `apps/web/src/lib/storage/config.ts`.
 
 Objects are article-scoped and content-addressed:
 `speech/<digest128><ext>`, scoped by article id. Repeated synthesis of unchanged audio for
@@ -216,9 +217,9 @@ one article is idempotent without coupling deletion across articles.
 
 | Limit | Value | Source |
 | --- | --- | --- |
-| Audio cache header | `private, max-age=3600` | `src/app/api/reader/[id]/speech/audio/route.ts` |
-| Storage key length | Bounded by SHA-256 + hint prefix | `src/lib/storage/key.ts` |
-| Scraper body cap | 5 MiB (default) | `src/lib/runtime-config/scraper.ts` |
+| Audio cache header | `private, max-age=3600` | `apps/web/src/app/api/v1/articles/[id]/speech/audio/route.ts` |
+| Storage key length | Bounded by SHA-256 + hint prefix | `apps/web/src/lib/storage/key.ts` |
+| Scraper body cap | 5 MiB (default) | `apps/web/src/lib/runtime-config/scraper.ts` |
 
 No hard per-account or per-article storage quota is enforced in code. Object
 storage growth is driven by TTS audio output.
@@ -238,7 +239,7 @@ storage growth is driven by TTS audio output.
 
 ```
 GET /api/ready                # checks.providers.storage (degraded = credentials missing)
-GET /api/admin/metrics        # No storage-specific counters today (follow-up § 9)
+GET /api/v1/admin/metrics        # No storage-specific counters today (follow-up § 9)
 ```
 
 Alert conditions:
@@ -264,31 +265,31 @@ Alert conditions:
 | --- | --- | --- | --- |
 | Response body cap | `SCRAPER_MAX_BYTES` | 5 242 880 (5 MiB) | Hard abort at this size |
 | Request timeout | `SCRAPER_TIMEOUT_MS` | 15 000 ms | Connect + redirect + body read |
-| Robots cache | — | 1 000 entries (LRU) | `src/lib/scraper/robots.ts` |
+| Robots cache | — | 1 000 entries (LRU) | `apps/web/src/lib/scraper/robots.ts` |
 | HTML normalizer | `SCRAPER_HTML_NORMALIZE` | `false` | Optional post-processing pass |
 
-Sources: `src/lib/runtime-config/scraper.ts`, `src/lib/scraper/robots.ts`.
+Sources: `apps/web/src/lib/runtime-config/scraper.ts`, `apps/web/src/lib/scraper/robots.ts`.
 
-SSRF protections (`src/lib/scraper/ssrf.ts`) block private/loopback ranges
+SSRF protections (`apps/web/src/lib/scraper/ssrf.ts`) block private/loopback ranges
 regardless of the above limits.
 
 ### Provider coverage
 
-12 structured providers are registered (`src/lib/scraper/providers/`):
-BBC, BBC Learning English, HuffPost, Knowable, NatGeo, Nautilus, NBC, Noema,
-Smithsonian, Technology Review, Time, Undark. Unknown
-providers fall back to generic HTML extraction.
+21 structured providers are registered (`PROVIDERS` in
+`apps/web/src/lib/scraper/providers/index.ts`; the list is in
+[content policy](../content/content-policy.md#source-usage)). Unknown providers
+fall back to generic HTML extraction.
 
 ### Signals to watch
 
 ```
-GET /api/admin/metrics    # content_ingestion_run_total{outcome} counter;
-                          # content_processing_step_total{step, outcome} counter
+GET /api/v1/admin/metrics    # readwise_ingestion_runs_total{provider, outcome, health};
+                             # readwise_content_processing_steps_total{step, status}
 ```
 
 Alert conditions:
 
-- `content_ingestion_run_total{outcome="error"}` rising → provider blocked or
+- `readwise_ingestion_runs_total{outcome="error"}` rising → provider blocked or
   network issue.
 - Repeated `timeout` outcomes → increase `SCRAPER_TIMEOUT_MS` or investigate
   slow providers.
@@ -319,10 +320,10 @@ Alert conditions:
 
 | Limit | Value | Source |
 | --- | --- | --- |
-| Sends per reminder run | 1 notification per eligible subscriber | `src/lib/push/scheduler.ts` |
+| Sends per reminder run | 1 notification per eligible subscriber | `apps/web/src/lib/push/scheduler.ts` |
 | Subscriptions per user | Unlimited (one per browser endpoint) | Schema: `PushSubscription` |
-| Consecutive failure threshold | 8 failures → subscription pruned | `src/lib/push/subscription-health.ts` — `MAX_CONSECUTIVE_FAILURES` |
-| Delivery parallelism | All subscriptions sent in parallel (`Promise.all`) | `src/lib/push/delivery.ts` |
+| Consecutive failure threshold | 8 failures → subscription pruned | `apps/web/src/lib/push/subscription-health.ts` — `MAX_CONSECUTIVE_FAILURES` |
+| Delivery parallelism | All subscriptions sent in parallel (`Promise.all`) | `apps/web/src/lib/push/delivery.ts` |
 
 ### Reminder scheduling
 
@@ -334,8 +335,8 @@ quiet hours, timezone.
 ### Signals to watch
 
 ```
-GET /api/admin/metrics        # No dedicated push counter today (follow-up § 9)
-scripts/push-reminders.ts     # Returns { usersWithDue, sent, skipped, suppressed }
+GET /api/v1/admin/metrics        # No dedicated push counter today (follow-up § 9)
+apps/web/scripts/push-reminders.ts     # Returns { usersWithDue, sent, skipped, suppressed }
 GET /api/ready                # checks.providers.push: configured | unconfigured
 ```
 
@@ -374,17 +375,16 @@ Alert conditions:
 | **SQLite** (`file:` URL) | Local development, single-node | Single process; no pool |
 | **PostgreSQL** (`postgresql://` URL) | Staging / production | Prisma connection pool |
 
-Source: `src/lib/db-utils.ts`, `src/lib/prisma.ts`, `prisma/postgresql/schema.prisma`.
+Source: `apps/web/src/lib/database/db-utils.ts`, `apps/web/src/lib/database/prisma.ts`, `apps/web/prisma/postgresql/schema.prisma`.
 
 ### Connection pooling
 
-Prisma manages a connection pool. No explicit `connection_limit` or
-`pool_size` is set in the Prisma schema (using Prisma defaults). Prisma's
-default connection pool size is `num_cpus * 2 + 1` for PostgreSQL.
-
-For serverless or edge deployments, configure PgBouncer and append
-`?pgbouncer=true&connection_limit=1` to `DATABASE_URL` to avoid connection
-exhaustion.
+PostgreSQL access goes through Prisma's driver adapter (`@prisma/adapter-pg`),
+which creates a node-postgres pool from `DATABASE_URL` with the pg defaults: up
+to 10 connections per process. Prisma's own `connection_limit` and
+`pool_timeout` URL parameters do not apply to the adapter. Plan for roughly
+10 connections per web or worker process, and put PgBouncer in front of the
+database when that exceeds the server's connection budget.
 
 ### Job-claim strategy by engine
 
@@ -393,7 +393,7 @@ exhaustion.
 | PostgreSQL | `FOR UPDATE SKIP LOCKED` | True lock-free concurrent multi-worker claim |
 | SQLite | Serialized transaction with guarded conditional update | Concurrent workers compete on a single write lock |
 
-Source: `src/lib/jobs/claim-postgres.ts`, `src/lib/jobs/claim-generic.ts`.
+Source: `apps/web/src/lib/jobs/claim-postgres.ts`, `apps/web/src/lib/jobs/claim-generic.ts`.
 
 ### Indexes of note
 
@@ -409,8 +409,8 @@ migration and operational runbooks.
 ### Signals to watch
 
 ```
-GET /api/admin/slo     # All SLIs are ultimately backed by DB queries
-GET /api/admin/metrics # api_request_duration_ms and worker_job_duration_ms
+GET /api/v1/admin/slo     # All SLIs are ultimately backed by DB queries
+GET /api/v1/admin/metrics # api_request_duration_ms and worker_job_duration_ms
                        # histograms include DB time as part of total latency
 ```
 
@@ -427,7 +427,7 @@ Alert conditions:
 
 | Problem | Lever |
 | --- | --- |
-| Connection pool exhaustion | Set `connection_limit` in `DATABASE_URL`; add PgBouncer |
+| Connection pool exhaustion | Reduce web/worker process count; add PgBouncer |
 | Slow FTS queries | Verify `Article_search_vector_idx` is present and used (`EXPLAIN ANALYZE`) |
 | High write latency (SQLite) | Migrate to PostgreSQL |
 | Large `AiInvocation` table | Run `pruneOldAiInvocations` on a schedule; tune `AI_LEDGER_RETENTION_DAYS` (default 365) |
@@ -453,9 +453,9 @@ Do **not** introduce Redis for article listing or recommendation reads until a
 measured bottleneck crosses the gates below. ReadWise already has several cache
 layers and cache-like read models:
 
-- Next.js Data Cache wrappers in `src/lib/cache.ts` for public, user-scoped,
+- Next.js Data Cache wrappers in `apps/web/src/lib/cache/index.ts` for public, user-scoped,
   and tenant-scoped listings.
-- Listing cache key/tag policy in `src/lib/listing-cache.ts`.
+- Listing cache key/tag policy in `apps/web/src/lib/cache/listing-cache.ts`.
 - Cache metrics via `recordCacheLookup` / `recordCacheMiss`.
 - DB-backed AI, speech, translation, grammar, and sentence-level caches.
 - Bounded in-process TTL cache primitive for non-listing network TTLs.
@@ -471,9 +471,9 @@ state, candidate caps, and in-memory ranking:
 
 | User path | API / page entry | Core function |
 | --- | --- | --- |
-| For You feed | `GET /api/feed` and dashboard feed load | `getPersonalizedFeed` |
-| Browse picks | `GET /api/articles?view=picks` and `/browse?view=picks` | `listScoredPicksPage` |
-| Browse category/all | `GET /api/articles?category=...` and `/browse` | `listCategoryPage` |
+| For You feed | `GET /api/v1/feed` and dashboard feed load | `getPersonalizedFeed` |
+| Browse picks | `GET /api/v1/articles?view=picks` and `/browse?view=picks` | `listScoredPicksPage` |
+| Browse category/all | `GET /api/v1/articles?category=...` and `/browse` | `listCategoryPage` |
 
 Benchmark the core functions first to isolate database access, ranking, and
 cache behavior from HTTP/auth/browser noise. Add HTTP-level load testing only
@@ -548,8 +548,8 @@ Interpretation guide:
 
 Enter Redis design only when all of these are true:
 
-1. PostgreSQL benchmark or production-like traffic shows `GET /api/feed`,
-   `GET /api/articles`, dashboard feed load, or browse feed load with sustained
+1. PostgreSQL benchmark or production-like traffic shows `GET /api/v1/feed`,
+   `GET /api/v1/articles`, dashboard feed load, or browse feed load with sustained
    p95 latency above **800 ms** at the target scale.
 2. Function-level measurements show the listing/recommendation read path is a
    meaningful contributor, not just HTTP/auth/rendering overhead. As a rule of
@@ -616,9 +616,9 @@ pressure without increasing error rate, privacy risk, or operational fragility.
 
 | Constant | Value | Source |
 | --- | --- | --- |
-| Offline article expiry | 30 days | `src/lib/pwa/constants.ts` — `OFFLINE_ARTICLE_EXPIRY_MS` |
-| Cache name versioning | `SW_CACHE_NAME` (prefix + version) | `src/lib/cache-version.ts` |
-| Stale SW caches | Purged on `activate` | `public/sw.js` |
+| Offline article expiry | 30 days | `apps/web/src/lib/offline/article-store.ts` — `OFFLINE_ARTICLE_EXPIRY_MS` |
+| Cache name versioning | `SW_CACHE_NAME` (prefix + version) | `apps/web/src/lib/offline/cache-version.ts` |
+| Stale SW caches | Purged on `activate` | `apps/web/public/sw.js` |
 
 Pre-cached assets include: shell HTML pages (`OFFLINE_PAGE`,
 `OFFLINE_READER_PAGE`), static JS/CSS chunks, and fonts. Dynamic content is
@@ -631,7 +631,7 @@ cached per-article in IndexedDB.
 | `articles` | Offline article HTML + metadata | 30 days (`EXPIRY_MS`) |
 | `mutations` | Offline mutation queue | Drained on sync; max 5 retries (`MAX_MUTATION_RETRIES`) |
 
-Sources: `src/lib/offline/idb.ts`, `src/lib/offline-sync.ts`.
+Sources: `apps/web/src/lib/offline/idb.ts`, `apps/web/src/lib/offline/offline-sync.ts`.
 
 ### Baseline per-article footprint
 
@@ -668,7 +668,7 @@ beyond a single-tenant pilot.
 | F-7 | Database | AI/job retention helpers are opt-in and not scheduled by the app | Run `pruneOldAiInvocations` and `pruneTerminalJobs` from an approved maintenance job or cron |
 | F-8 | AI | Token-per-feature averages not measured over time | Export `ai_prompt_tokens_total` and `ai_completion_tokens_total` counters per feature |
 | F-9 | Jobs | No queue-depth metric (pending job count) | Add `job_queue_depth{type,status}` gauge to the worker poll cycle |
-| F-10 | Offline | No server-side limit on articles downloadable per user | Consider a per-user cap enforced at `GET /api/reader/[id]/offline` |
+| F-10 | Offline | No server-side limit on articles downloadable per user | Consider a per-user cap enforced at `GET /api/v1/articles/[id]/offline` |
 | F-11 | Listing/feed capacity | No repeatable synthetic benchmark for feed/listing paths | Add a benchmark script guarded by `READWISE_BENCHMARK_DB=1`, measuring `getPersonalizedFeed`, `listScoredPicksPage`, and `listCategoryPage` on SQLite and PostgreSQL |
 
 ---
@@ -676,10 +676,10 @@ beyond a single-tenant pilot.
 ## How to refresh these baselines
 
 1. **Enable the AI ledger**: set `AI_LEDGER_ENABLED=1` in production. Query
-   `GET /api/admin/ai/usage` after 7 days to obtain real token and cost
+   `GET /api/v1/admin/ai/usage` after 7 days to obtain real token and cost
    averages per feature.
 2. **Query job latency**: read `worker_job_duration_ms` histogram buckets from
-   `GET /api/admin/metrics` after the queue has processed ≥ 100 jobs of each
+   `GET /api/v1/admin/metrics` after the queue has processed ≥ 100 jobs of each
    type.
 3. **Measure audio storage**: capture total object bytes for the `speech/` prefix
    from the configured local filesystem or Azure Blob Storage metrics.

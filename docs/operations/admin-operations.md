@@ -1,7 +1,7 @@
 ---
 type: "runbook"
 status: "current"
-last_updated: "2026-07-19"
+last_updated: "2026-12-15"
 description: "Documents Operations-owned admin surfaces, persistent job queue, worker lifecycle, processing state, scripts, and audit-log relationships. Captures current job statuses, retries, locking, backfill/rebuild/repair workflows, dashboards, metrics, source operations, and operator checklists."
 ---
 
@@ -19,10 +19,10 @@ Library, Media/Speech, and Learning own those semantics. The worker is a
 durable execution harness that calls into those domains; it does not duplicate
 their logic.
 
-> **`scripts/` are CLI adapters, not business-rule owners.** Every script in
-> `scripts/` parses CLI arguments, validates provider availability, and calls
+> **`apps/web/scripts/` are CLI adapters, not business-rule owners.** Every script in
+> `apps/web/scripts/` parses CLI arguments, validates provider availability, and calls
 > into a library module. Business rules (retry policy, step orchestration,
-> backfill planning, push scheduling) live in `src/lib/`. Scripts add no
+> backfill planning, push scheduling) live in `apps/web/src/lib/`. Scripts add no
 > logic beyond argument parsing and progress formatting. See
 > [§ Scripts are CLI adapters](#scripts-are-cli-adapters) below.
 
@@ -40,20 +40,27 @@ flowchart TD
 
 | Surface | Route / API | Capability / guard | Purpose |
 | --- | --- | --- | --- |
-| Admin dashboard | `/admin`, `GET /api/admin/stats` | `admin.access` | System overview counts. |
-| Articles | `/admin/articles`, `/admin/articles/[id]`, `/api/admin/articles/**` | `articles.manage`, `content.moderate` for review/takedown | Search, inspect, delete, rebuild AI, review, takedown, ingest. |
-| Sources | `/admin/sources`, `/api/admin/sources/**` | `sources.manage` | Sync provider registry, toggle providers, inspect health/counters. |
-| Incremental governance | `/api/admin/canonical-conflicts/**`, `/api/admin/deleted-articles/**` | `sources.manage` | Resolve canonical-identity conflicts, list/recover deleted-Article candidates (see [incremental scraping design § Phase 3.5](../content/incremental-provider-scraping-design.md)). |
-| Tags | `/admin/tags`, `/api/admin/tags/**` | `tags.manage` | Rename/merge/delete global tags. |
-| Members | `/admin/members`, `/admin/members/[id]`, `/api/admin/members/**` | `members.manage`, `support.assist` for support actions | Manage roles, support tooling, session revocation, export/repair helpers. |
-| Jobs | `/admin/jobs`, `/api/admin/jobs/**` | `jobs.manage` | Queue dashboard, retry/cancel/archive, enqueue backfills. |
-| Analytics | `/admin/analytics`, `/admin/analytics/ai`, `/api/admin/analytics/**`, `/api/admin/ai/usage` | `analytics.view` | Product analytics, AI ledger, processing health, exports. |
-| Security | `/admin/security`, `/api/admin/security/events`, `/api/admin/audit-logs` | `security.view` | Security events and durable audit log reads. |
-| Metrics/SLO | `/api/admin/metrics`, `/api/admin/slo` | `security.view` | Prometheus-style metrics and SLO evaluation. |
+| Admin dashboard | `/admin`, `GET /api/v1/admin/stats` | `admin.access` | System overview counts. |
+| Articles | `/admin/articles`, `/admin/articles/[id]`, `/api/v1/admin/articles/**` | `articles.manage`, `content.moderate` for review/takedown, `sources.manage` for force re-scrape | Search, inspect, delete, rebuild AI, review, takedown, ingest, adapted levels, force re-scrape. |
+| Series | `/admin/series`, `/api/v1/admin/series/**` | `articles.manage` | Create, edit, reorder, publish, archive, and delete reading series. |
+| Reports | `/admin/reports`, `/api/v1/admin/reports/**` | `content.moderate` | Triage learner content reports (resolve or dismiss). |
+| Sources | `/admin/sources`, `/api/v1/admin/sources/**` | `sources.manage` | Sync provider registry, toggle providers, inspect health/counters. |
+| Discovery and candidate review | `/admin/discovery-sources`, `/admin/discovery-sources/[id]`, `/admin/candidates`, `/api/v1/admin/discovery-sources/**`, `/api/v1/admin/candidates/**` | `sources.manage` | Manage discovery sources and approve or reject candidates held for review. |
+| Incremental governance | `/admin/canonical-conflicts`, `/admin/deleted-articles`, `/api/v1/admin/canonical-conflicts/**`, `/api/v1/admin/deleted-articles/**` | `sources.manage` | Resolve canonical-identity conflicts, list/recover deleted-Article candidates (see [incremental scraping design § Phase 3.5](../content/incremental-provider-scraping-design.md)). |
+| Tags | `/admin/tags`, `/api/v1/admin/tags/**` | `tags.manage` | Rename/merge/delete global tags. |
+| Members | `/admin/members`, `/admin/members/[id]`, `/api/v1/admin/members/**` | `members.manage`, `support.assist` for support actions | Manage roles, support tooling, session revocation, export/repair helpers. |
+| Invitations | `/admin/invitations`, `/api/v1/admin/invitations/**` | `members.manage` | Create, rotate, and revoke account invitations ([account admission](../access/account-admission.md)). |
+| Organizations | `/admin/organizations`, `/admin/organizations/[id]`, `/api/v1/admin/organizations/**` | `organizations.manage` | Platform-wide oversight of organizations, memberships, and classrooms. |
+| Jobs | `/admin/jobs`, `/api/v1/admin/jobs/**` | `jobs.manage` | Queue dashboard, retry/cancel/archive, enqueue backfills. |
+| Analytics | `/admin/analytics`, `/admin/analytics/ai`, `/api/v1/admin/analytics/**`, `/api/v1/admin/ai/usage` | `analytics.view` | Product analytics, AI ledger, processing health, exports. |
+| Security | `/admin/security`, `/api/v1/admin/security/events`, `/api/v1/admin/audit-logs` | `security.view` | Security events and durable audit log reads. |
+| Metrics/SLO | `/api/v1/admin/metrics`, `/api/v1/admin/slo` | `security.view` | Prometheus-style metrics and SLO evaluation. |
+| Operations health | `/admin/operations`, `GET /api/ops/health` (bearer `OPS_HEALTH_SECRET`) | `operations.view` | Database, worker heartbeat, job queue, errors, account email, and AI checks ([incident response](./incident-response.md#detection-the-operations-health-summary)). |
+| Errors | `/admin/errors`, `/admin/errors/[id]`, `/api/v1/admin/errors/**` | `operations.view` | Captured error groups: trend, recent occurrences, search by request id, resolve / ignore / reopen. |
 
-Admin pages are rendered inside `src/app/admin/layout.tsx`, which requires admin
-access and shows `AdminNav`: sections grouped as Insights, Content, People, and
-Operations, rendered as a sticky rail beside the content on lg+ screens, wrapping
+Admin pages are rendered inside `apps/web/src/app/admin/layout.tsx`, which requires admin
+access and shows `AdminNav`: the sections the user's role can open, grouped as
+Insights, Content, People, and Operations, rendered as a sticky rail beside the content on lg+ screens, wrapping
 tabs on tablets, and a section picker on phones. Section pages and APIs still
 perform their own capability/admin checks for defense in depth.
 
@@ -71,7 +78,7 @@ and supports multiple workers safely.
 
 | Field | Meaning |
 | --- | --- |
-| `type` | One of `ARTICLE_INGEST`, `ARTICLE_PROCESS`, `AI_REBUILD`, `TTS_GENERATE`, `PUSH_REMINDER`. |
+| `type` | One of `ARTICLE_INGEST`, `ARTICLE_PROCESS`, `AI_REBUILD`, `TTS_GENERATE`, `PUSH_REMINDER`, `LEVEL_ADAPT`. |
 | `status` | `PENDING`, `CLAIMED`, `RUNNING`, `COMPLETED`, `FAILED`, `DEAD_LETTER`. |
 | `payload` | JSON metadata such as `articleId`, `provider`, `url`, `tts`, `translateLangs`, or `userId`. |
 | `attempts`, `maxAttempts` | Retry accounting. |
@@ -122,7 +129,7 @@ prevent stale-lock reclamation.
 ### Retry policy
 
 Default policy is 5 attempts, 1 second base backoff, 5 minute max backoff.
-Per-type overrides live in `RETRY_POLICIES` (`src/lib/jobs/retry-policy.ts`):
+Per-type overrides live in `RETRY_POLICIES` (`apps/web/src/lib/jobs/retry-policy.ts`):
 
 | Job type | Max attempts | Base backoff | Max backoff |
 | --- | ---: | ---: | ---: |
@@ -131,6 +138,7 @@ Per-type overrides live in `RETRY_POLICIES` (`src/lib/jobs/retry-policy.ts`):
 | `AI_REBUILD` | 4 | 5s | 10m |
 | `TTS_GENERATE` | 3 | 5s | 10m |
 | `PUSH_REMINDER` | 3 | 1s | 1m |
+| `LEVEL_ADAPT` | 3 | 5s | 10m |
 
 Backoff is exponential with jitter:
 
@@ -144,7 +152,7 @@ reclaimable only after the backoff window.
 
 ### Failure classification
 
-`JobError` (`src/lib/jobs/errors.ts`) carries a `kind` and an optional
+`JobError` (`apps/web/src/lib/jobs/errors.ts`) carries a `kind` and an optional
 `permanent` flag. The `classifyJobError` helper maps arbitrary thrown errors to
 a `ClassifiedError`:
 
@@ -168,7 +176,7 @@ entries are dropped automatically.
 
 ### Admin actions
 
-`runJobAction(jobId, action)` (`src/lib/jobs/admin-commands.ts`) enforces safe
+`runJobAction(jobId, action)` (`apps/web/src/lib/jobs/admin-commands.ts`) enforces safe
 transitions:
 
 | Action | Allowed statuses | Effect |
@@ -182,7 +190,7 @@ and dead-letter rows.
 
 ## Worker lifecycle
 
-`runJobWorker(options)` (`src/lib/worker/index.ts`) is the stable public entry
+`runJobWorker(options)` (`apps/web/src/lib/worker/index.ts`) is the stable public entry
 point. Internally it is split into four modules:
 
 - `loop.ts` — polls and claims Jobs, delegates claimed Jobs, and aggregates
@@ -200,6 +208,7 @@ point. Internally it is split into four modules:
 2. It creates the default `JobHandlerRegistry`:
    - `ARTICLE_INGEST`, `ARTICLE_PROCESS`, `AI_REBUILD`, `TTS_GENERATE` → all
      use `makeArticleHandler(processArticle)`.
+   - `LEVEL_ADAPT` → writes one adapted reading level with the AI provider (#1303); completes as skipped when AI is unconfigured or the level already exists
    - `PUSH_REMINDER` → single-user reminder dispatch via the push scheduler
      helper; unconfigured deployments complete as graceful no-ops.
 3. Optional `options.handlers` overrides are merged after the defaults.
@@ -228,6 +237,22 @@ executeClaimedJob
    `stoppedBySignal` is set in the returned `JobWorkerStats`.
 - **Lease safety**: heartbeat loss aborts the handler scope. A stale executor
    never calls `completeJob` or `failJob` after it loses ownership.
+- **Request context**: each claimed job runs under the request id that
+   enqueued it (`Job.originRequestId`, set by `enqueueJob` from the ambient
+   request), or `job:<jobId>` when none did, plus `jobId` and
+   `path: "job:<TYPE>"` (`jobRequestContext` in
+   `apps/web/src/lib/worker/loop.ts`). Logs, `AiInvocation.requestId`,
+   captured errors, and jobs enqueued from inside the job inherit it. The Jobs
+   page shows the request under each job and links to its errors.
+- **Worker heartbeat**: `apps/web/scripts/worker.ts` starts
+   `createWorkerHeartbeat` (`apps/web/src/lib/worker/heartbeat.ts`) with the
+   same `workerId` that owns job locks and passes its `activity` callbacks to
+   the loop (`polled`, `jobStarted`, `jobFinished`). Every 30 seconds, while
+   the loop makes progress, it touches the heartbeat file the image health
+   check reads and upserts the `WorkerHeartbeat` row (release, host, start,
+   last beat, last job, completed and failed counts); on shutdown it sets
+   `stoppedAt`. See
+   [health and readiness](../platform/health-readiness.md#worker-heartbeat).
 
 ### Worker stats
 
@@ -278,9 +303,9 @@ npm run worker -- --tts --translate es
 npm run worker -- --interval 10000
 ```
 
-The worker script (`scripts/worker.ts`) is a CLI adapter: it parses arguments
-and calls `runJobWorker`. All policy lives in `src/lib/worker/` and
-`src/lib/jobs/`.
+The worker script (`apps/web/scripts/worker.ts`) is a CLI adapter: it parses arguments
+and calls `runJobWorker`. All policy lives in `apps/web/src/lib/worker/` and
+`apps/web/src/lib/jobs/`.
 
 ### Scheduled retention maintenance
 
@@ -295,17 +320,20 @@ The CLI remains available for trusted local or operations-container use:
 
 ```bash
 # Safe count-only preview (default)
-npm run maintenance:retention
+npm run maintenance:retention -w @readwise/web
 
 # Delete rows after reviewing counts
-npm run maintenance:retention -- --execute
+npm run maintenance:retention -w @readwise/web -- --execute
 
 # One-off override example
-npm run maintenance:retention -- --execute --analytics-days 400 --ai-days 365 --audit-days 730 --jobs-days 90
+npm run maintenance:retention -w @readwise/web -- --execute --analytics-days 400 --ai-days 365 --audit-days 730 --jobs-days 90
 ```
 
 The CLI and authenticated endpoint share one orchestration module. It dispatches
-analytics, AI-ledger, audit-log, terminal-job, and Account Admission retention.
+analytics, AI-ledger, audit-log, terminal-job, Account Admission,
+device-auth (expired mobile device sessions and hand-off codes), and errors
+(captured-error occurrences and hourly counts after 30 days, error groups not
+seen for 90 days) retention.
 Both surfaces emit metadata-only JSON: area, retention window, matched count,
 and deleted count. They never read or log prompts, article text, selected text,
 definitions, translations, tokens, cookies, or credentials.
@@ -314,7 +342,8 @@ definitions, translations, tokens, cookies, or credentials.
 dead-letter jobs (90 days when unset). `--jobs-days` overrides that value for
 one CLI run. `ACCOUNT_ADMISSION_RETENTION_DAYS` controls terminal invitation
 retention; expired pending registrations and password-reset hashes are also
-cleaned by the Account Admission maintenance area.
+cleaned by the Account Admission maintenance area, and the same window applies
+to expired device sessions and hand-off codes.
 
 ### Reconcile stamped-but-unclaimed force-rescrape regeneration
 
@@ -331,13 +360,13 @@ Run this reconciler from cron/scheduler to re-drive those versions:
 
 ```bash
 # Safe count-only preview of the stamped-but-unclaimed backlog (default)
-npm run maintenance:rescrape-regen
+npm run maintenance:rescrape-regen -w @readwise/web
 
 # Re-drive up to --limit (default 100) unclaimed versions this run
-npm run maintenance:rescrape-regen -- --execute
+npm run maintenance:rescrape-regen -w @readwise/web -- --execute
 
 # Bound a single run to a smaller batch
-npm run maintenance:rescrape-regen -- --execute --limit 25
+npm run maintenance:rescrape-regen -w @readwise/web -- --execute --limit 25
 ```
 
 The sweep finds ACTIVE content versions that are stamped for regeneration but
@@ -368,13 +397,13 @@ Run this reaper from cron/scheduler to reclaim those blobs:
 
 ```bash
 # Safe count-only preview of the orphan backlog (default)
-npm run maintenance:orphan-narration
+npm run maintenance:orphan-narration -w @readwise/web
 
 # Reap up to --limit (default 200) orphaned narration blobs this run
-npm run maintenance:orphan-narration -- --execute
+npm run maintenance:orphan-narration -w @readwise/web -- --execute
 
 # Widen the grace window and bound a single run to a smaller batch
-npm run maintenance:orphan-narration -- --execute --grace-minutes 120 --limit 50
+npm run maintenance:orphan-narration -w @readwise/web -- --execute --grace-minutes 120 --limit 50
 ```
 
 The sweep selects speech `MediaAsset` rows whose `ArticleSpeech` back-relation is
@@ -395,10 +424,10 @@ policy requires ledger erasure:
 
 ```bash
 # Preview only
-npm run privacy:erase-ledgers -- --user-id <user-id>
+npm run privacy:erase-ledgers -w @readwise/web -- --user-id <user-id>
 
 # Delete analytics + AI ledger rows and write an audit record atomically
-npm run privacy:erase-ledgers -- --user-id <user-id> --operator-id <operator-id> --execute
+npm run privacy:erase-ledgers -w @readwise/web -- --user-id <user-id> --operator-id <operator-id> --execute
 ```
 
 The erasure command counts both ledgers before deleting. `--execute` runs the
@@ -415,7 +444,7 @@ these rows.
 
 ### Processing pipeline
 
-`processArticle(articleId, opts)` (`src/lib/processing/processor.ts`) is the
+`processArticle(articleId, opts)` (`apps/web/src/lib/processing/processor.ts`) is the
 idempotent enrichment orchestrator. It:
 
 1. Loads article state (difficulty, tag/vocab/quiz counts, translations, speech).
@@ -429,7 +458,7 @@ Steps are designed to be cache-first: re-running is a no-op beyond cheap reads.
 
 ### Feature registry
 
-`FEATURE_REGISTRY` (`src/lib/processing/registry.ts`) is the single source of
+`FEATURE_REGISTRY` (`apps/web/src/lib/processing/registry.ts`) is the single source of
 truth for feature keys, labels, step ordering, and missing/clear/done
 callbacks. Processing, backfill planning, step-state tracking, and admin ops
 all derive their vocabulary from this registry.
@@ -503,13 +532,13 @@ The operations subsystem provides three controlled modes:
 
 | Mode | Trigger | What it does |
 | --- | --- | --- |
-| **Backfill (missing)** | Admin UI / `npm run process -- --enqueue` | Enqueues work only for features an article is actually missing. Does not clear existing content. |
+| **Backfill (missing)** | Admin UI / `npm run process -w @readwise/web -- --enqueue` | Enqueues work only for features an article is actually missing. Does not clear existing content. |
 | **Rebuild** | Admin UI article-level action | Clears derived caches first, then enqueues regeneration. Produces fresh content regardless of what is present. |
 | **Repair** | Admin member support action | Member-level: revokes sessions, exports data, or resets user-owned state. Article-level: re-enqueues stuck/failed jobs. |
 
 ### Backfill planning (`runBackfill`)
 
-`runBackfill(opts)` (`src/lib/processing/backfill.ts`) is the
+`runBackfill(opts)` (`apps/web/src/lib/processing/backfill.ts`) is the
 controlled backfill orchestrator:
 
 1. **Scans** candidate articles (bounded by `MAX_BACKFILL_SCAN = 1000`).
@@ -552,29 +581,29 @@ caches and enqueues an `AI_REBUILD` job. The audit log records the action.
 
 Member support actions (`support.assist` capability) include:
 
-- `admin.member.revoke_sessions` — revokes all active sessions.
+- `admin.member.revoke_sessions` — revokes all active web sessions and app device tokens.
 - `admin.member.export` — exports member data.
 - `admin.member.repair` — resets user-owned state (e.g. broken reading
   progress or assignment state).
-- `admin.member.resend_help` — resends welcome/help content.
+- `admin.member.resend_help` — emails the member a password-reset link (metadata: `delivered` only).
 
 ### Process CLI
 
 ```bash
 # Enqueue durable ARTICLE_PROCESS jobs for all unprocessed drafts
-npm run process -- --all --enqueue
+npm run process -w @readwise/web -- --all --enqueue
 
 # Process specific articles inline (bypasses the queue — dev/debug only)
-npm run process -- <articleId> [<articleId> ...]
+npm run process -w @readwise/web -- <articleId> [<articleId> ...]
 
 # Dry-run: list unprocessed without doing anything
-npm run process -- --all --limit 10
+npm run process -w @readwise/web -- --all --limit 10
 
 # Include published articles that are missing enrichment steps
-npm run process -- --all --include-published --enqueue
+npm run process -w @readwise/web -- --all --include-published --enqueue
 
 # Include TTS and Spanish translations
-npm run process -- --all --enqueue --tts --translate es
+npm run process -w @readwise/web -- --all --enqueue --tts --translate es
 ```
 
 Always prefer `--enqueue` + `npm run worker` for production. Inline processing
@@ -582,31 +611,31 @@ bypasses the durable queue and its retry/observability machinery.
 
 ## Scripts are CLI adapters
 
-All scripts in `scripts/` follow a single pattern: parse CLI arguments,
-validate optional provider availability, then call into `src/lib/`. They own
+All scripts in `apps/web/scripts/` follow a single pattern: parse CLI arguments,
+validate optional provider availability, then call into `apps/web/src/lib/`. They own
 **no** business rules.
 
 | Script | Library it delegates to |
 | --- | --- |
-| `scripts/worker.ts` | `src/lib/worker` (`runJobWorker`) |
-| `scripts/process.ts` | `src/lib/processing/processor` (`processArticle`, `enqueueArticleProcess`) |
-| `scripts/scrape.ts` | `src/lib/scraper` (`scrapeAndSave`, `discoverProviderUrls`) |
-| `scripts/scrape-provider.ts` | `src/lib/scraper/incremental` (`requestIncrementalRun`) — normal provider CLI; requests an incremental discovery run, never synchronous discover-and-save (#1097). |
-| `scripts/push-reminders.ts` | `src/lib/push/scheduler` (`sendDueReminders`) |
-| `scripts/seed.ts` | `src/lib/seed` (`runSeed`) |
-| `scripts/analyze-speech-alignment.ts` | `src/lib/speech` (analysis helpers) |
-| `scripts/eval.ts` | `src/lib/ai` (eval runner) |
-| `scripts/check-schema-parity.ts` | schema comparison utilities |
-| `scripts/generate-api-catalog.ts` | API catalog generator |
-| `scripts/generate-schemas.ts` | JSON schema generator |
+| `apps/web/scripts/worker.ts` | `apps/web/src/lib/worker` (`runJobWorker`) |
+| `apps/web/scripts/process.ts` | `apps/web/src/lib/processing/processor.ts` (`processArticle`, `enqueueArticleProcess`) |
+| `apps/web/scripts/scrape.ts` | `apps/web/src/lib/scraper` (`scrapeAndSave`, `discoverProviderUrls`) |
+| `apps/web/scripts/scrape-provider.ts` | `apps/web/src/lib/scraper/incremental` (`requestIncrementalRun`) — normal provider CLI; requests an incremental discovery run, never synchronous discover-and-save (#1097). |
+| `apps/web/scripts/push-reminders.ts` | `apps/web/src/lib/push/scheduler.ts` (`sendDueReminders`) |
+| `apps/web/scripts/seed.ts` | `apps/web/scripts/lib/seed.ts` (`runSeed`) |
+| `apps/web/scripts/analyze-speech-alignment.ts` | `apps/web/src/lib/speech` (analysis helpers) |
+| `apps/web/scripts/eval.ts` | `apps/web/src/lib/ai` (eval runner) |
+| `apps/web/scripts/check-schema-parity.ts` | schema comparison utilities |
+| `apps/web/scripts/generate-api-catalog.ts` | API catalog generator |
+| `apps/web/scripts/generate-schemas.ts` | JSON schema generator |
 
 Retry policy, step orchestration, backfill planning, push scheduling, and all
-business decisions live in `src/lib/`. Scripts exist only to make those
+business decisions live in `apps/web/src/lib/`. Scripts exist only to make those
 capabilities runnable from the command line.
 
 ### Shared CLI harness
 
-Scripts use a shared harness in `scripts/lib/cli.ts`:
+Scripts use a shared harness in `apps/web/scripts/lib/cli.ts`:
 `runCli`, `isMain`, `registerShutdownSignals`, `addUniqueFromCsv`, `warnUnknown`.
 Shutdown signal registration (`SIGINT`/`SIGTERM`) also lives here so all
 long-running scripts stop cleanly on the same signal semantics as the worker.
@@ -623,7 +652,7 @@ doc updates, but the observable shape described here should remain stable.
 
 ### Job queue dashboard (`/admin/jobs`)
 
-`getJobDashboard()` (`src/lib/admin/jobs.ts`) surfaces:
+`getJobDashboard()` (`apps/web/src/lib/admin/jobs.ts`) surfaces:
 
 - Job counts broken down by `status` and `type`.
 - "Stuck" jobs: `CLAIMED` or `RUNNING` rows whose `lockedAt` is older than
@@ -637,7 +666,7 @@ do not appear.
 
 ### Content-operations overview (`/admin/analytics/ai`)
 
-`getContentOpsOverview()` (`src/lib/processing/admin-ops.ts`) reads:
+`getContentOpsOverview()` (`apps/web/src/lib/processing/admin-ops.ts`) reads:
 
 - Per-step counts by status (`generated`, `skipped`, `fallback`, `failed`)
   across the `ArticleProcessingStep` table — one row per canonical feature key.
@@ -651,10 +680,28 @@ Step vocabulary is derived from the feature registry (`PROCESSING_STEPS`), so
 the dashboard and pipeline always agree on step names without a separate
 mapping.
 
-### Metrics and SLO (`/api/admin/metrics`, `/api/admin/slo`)
+### Error groups (`/admin/errors`)
+
+`listErrorGroups()` and `getErrorGroup()`
+(`apps/web/src/lib/observability/error-groups.ts`) read the durable error
+store the web server and worker write (see
+[observability § Durable error groups](../observability/overview.md#durable-error-groups)):
+
+- Groups seen in the selected window (24 hours, 7 days, 30 days), newest
+  first, with the count inside the window and in total, status, source,
+  severity, last route, and first release ("New" when it is the running
+  release).
+- Search matches the controlled message, name, or fingerprint; a hex string of
+  six or more characters also matches the start of a stored request id, so a
+  support reference finds its group.
+- A group's page: 14 days of daily counts (UTC), up to 25 recent occurrences
+  (request id, route, client, release, scrubbed extras such as the Next.js
+  `digest` or a job id), and Resolve / Ignore / Reopen.
+
+### Metrics and SLO (`/api/v1/admin/metrics`, `/api/v1/admin/slo`)
 
 Operations emits Prometheus-style metrics via `recordJobQueueEvent` and
-`recordWorkerJob` (`src/lib/metrics`). Current metric events:
+`recordWorkerJob` (`apps/web/src/lib/metrics`). Current metric events:
 
 | Metric source | Events |
 | --- | --- |
@@ -686,7 +733,7 @@ never erases the investigation trail.
 
 ### Action taxonomy
 
-`AUDIT_ACTIONS` in `src/lib/security/audit.ts` is the source of truth. Current groups:
+`AUDIT_ACTIONS` in `apps/web/src/lib/security/audit.ts` is the source of truth. Current groups:
 
 - Articles: `admin.article.delete`, `admin.article.rebuild_ai`,
   `admin.article.ingest`, `admin.article.review`, `admin.article.takedown`,
@@ -700,6 +747,7 @@ never erases the investigation trail.
 - Jobs: `admin.job.retry`, `admin.job.cancel`, `admin.job.archive`,
   `admin.job.backfill`.
 - Privacy/retention: `admin.ledger_erasure`.
+- Operations: `admin.error_group.status`.
 - Account/self-service: `article.import`, `account.export`, `account.delete`.
 - Security: `security.admin_access_denied`, `admin.audit_logs.read`.
 
@@ -708,13 +756,13 @@ attaches session actor fields, trusted client IP, user agent, and request id.
 `tryRecordAuditLog(...)` is reserved for best-effort denied-access paths where an
 audit persistence failure must not change the auth response.
 
-`GET /api/admin/audit-logs` lists audit rows with `page`, `pageSize`, `action`,
+`GET /api/v1/admin/audit-logs` lists audit rows with `page`, `pageSize`, `action`,
 `actorId`, and `targetType` filters. Reading audit logs is itself audited as
 `admin.audit_logs.read`.
 
 ## Content-source operations
 
-Provider extraction logic remains in code (`src/lib/scraper/providers/`). The
+Provider extraction logic remains in code (`apps/web/src/lib/scraper/providers/`). The
 `ContentSource` table stores operator-controlled state and crawl health.
 
 ### Registry sync
@@ -752,7 +800,7 @@ Health derives from counters:
 
 Each recorded crawl also emits ingestion metrics and stores a bounded recent
 `CrawlRun` summary for provider-drift triage. `/admin/sources` shows the latest
-runs per provider; `GET /api/admin/sources/<providerKey>/crawl-runs?limit=N`
+runs per provider; `GET /api/v1/admin/sources/<providerKey>/crawl-runs?limit=N`
 returns the same privacy-safe summaries for tooling. Summaries include source,
 mode, duration, outcome, counts, and a controlled `crawl_*` failure reason only
 — never URLs, article text, prompts, selected text, definitions, translations,
@@ -760,9 +808,9 @@ exception prose, or private content.
 
 ### Provider trigger — explicit incremental mode (#1097)
 
-The admin provider trigger (`POST /api/admin/scrape/trigger`, capability
+The admin provider trigger (`POST /api/v1/admin/scrape/trigger`, capability
 `scrape`/`sources`, audited as `admin.scrape.trigger`) and the provider CLI
-(`scripts/scrape-provider.ts`) NO LONGER synchronously discover + scrape URLs.
+(`apps/web/scripts/scrape-provider.ts`) NO LONGER synchronously discover + scrape URLs.
 That legacy path could re-fetch and re-save a KNOWN public Article, violating the
 governing invariant of the incremental program (only identities first observed
 AFTER a completed baseline are ingested; a known public Article is never
@@ -789,7 +837,7 @@ synchronous behavior. Request body: `{ provider?, all?, limit?, mode? }` with
 controlled machine fields (mode, provider keys, counts, phase) — never URLs or
 content.
 
-**Private single-URL import is separate.** `POST /api/admin/articles/ingest`
+**Private single-URL import is separate.** `POST /api/v1/admin/articles/ingest`
 (single-URL private/user import) is NOT a public-provider workflow and is
 deliberately left on its direct path — it is not routed through public candidate
 uniqueness or baseline identity.
@@ -847,7 +895,7 @@ Operationally:
    AI** action from the article detail page. This clears derived caches and
    enqueues a fresh `AI_REBUILD` job.
 6. If no job exists at all, enqueue one via the backfill UI or
-   `npm run process -- <articleId> --enqueue`.
+   `npm run process -w @readwise/web -- <articleId> --enqueue`.
 
 ### Queue has stuck `CLAIMED`/`RUNNING` jobs
 
@@ -881,10 +929,10 @@ Operationally:
 
 1. Navigate to `/admin/jobs` → backfill panel (or use the CLI for headless
    environments).
-2. Run a **dry-run** first: `npm run process -- --all --limit 50 --enqueue`
+2. Run a **dry-run** first: `npm run process -w @readwise/web -- --all --limit 50 --enqueue`
    (omitting `--enqueue` reports what would be processed without doing it).
 3. Confirm the candidate set looks correct.
-4. Run the backfill: `npm run process -- --all --enqueue`.
+4. Run the backfill: `npm run process -w @readwise/web -- --all --enqueue`.
 5. Start (or verify) the worker is running: `npm run worker`.
 6. Monitor `/admin/analytics/ai` for step counts to increase as jobs drain.
 7. If articles remain missing after a full drain, check for permanent failures
@@ -905,7 +953,7 @@ Operationally:
 
 Support operators with `support.assist` capability can:
 
-- **Revoke sessions**: immediately signs out all devices.
+- **Revoke sessions**: immediately signs out all browsers and the phone app (web sessions and app device tokens).
 - **Export data**: generates a GDPR-compliant data export.
 - **Repair**: resets broken user-owned state (reading progress, assignment
   state).

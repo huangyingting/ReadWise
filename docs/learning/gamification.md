@@ -1,8 +1,8 @@
 ---
 type: "design"
 status: "current"
-last_updated: "2026-07-19"
-description: "Documents the Learning/Engagement-owned gamification read model and its relationship to DailyActivity, SRS due counts, and dashboard UI. GET /api/gamification/summary combines streak stats, daily-goal progress, last-seven-day activity, shield count, and due flashcards without duplicating private content."
+last_updated: "2026-11-19"
+description: "Learning/Engagement gamification read model: GET /api/v1/stats combines streaks, daily-goal progress, last-seven-day activity, shields, and due flashcards from DailyActivity and SRS without duplicating private content."
 ---
 
 # Gamification summary, streaks, and dashboard widgets
@@ -25,16 +25,16 @@ flowchart LR
 
 | Area | Code | Purpose |
 | --- | --- | --- |
-| Summary route | `src/app/api/gamification/summary/route.ts` | Single authenticated endpoint for dashboard gamification widgets. |
-| Streaks | `src/lib/engagement/streak.ts` | Current/longest streak, daily goal, last seven days, shield count. |
-| Daily activity | `src/lib/engagement/activity.ts` | Local-day distinct article counts and shield earn/spend side effects. |
-| Flashcard due count | `src/lib/learning/flashcards.ts` | SRS due-count summary for study prompt widgets. |
-| Dashboard UI | `src/app/(app)/dashboard/page.tsx`, dashboard widgets/components | Reads summary data alongside Today/current-reading blocks. |
-| Tests | `tests/gamification.test.ts`, `tests/activity.test.ts`, streak/heatmap tests | Route and pure-rule coverage. |
+| Summary route | `apps/web/src/app/api/v1/stats/route.ts` | Single authenticated endpoint for dashboard gamification widgets. |
+| Streaks | `apps/web/src/lib/engagement/streak.ts` | Current/longest streak, daily goal, last seven days, shield count. |
+| Daily activity | `apps/web/src/lib/engagement/activity.ts` | Local-day distinct article counts and shield earn/spend side effects. |
+| Flashcard due count | `apps/web/src/lib/learning/flashcards.ts` | SRS due-count summary for study prompt widgets. |
+| Dashboard UI | `apps/web/src/app/(app)/dashboard/page.tsx`, dashboard widgets/components | Reads summary data alongside Today/current-reading blocks. |
+| Tests | `apps/web/tests/gamification.test.ts`, `apps/web/tests/activity.test.ts`, streak/heatmap tests | Route and pure-rule coverage. |
 
 ## API contract
 
-`GET /api/gamification/summary` requires an authenticated session and returns:
+`GET /api/v1/stats` requires an authenticated session and returns:
 
 | Field | Meaning |
 | --- | --- |

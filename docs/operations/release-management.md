@@ -1,7 +1,7 @@
 ---
 type: "runbook"
 status: "current"
-last_updated: "2026-07-19"
+last_updated: "2026-12-14"
 description: "Documents release gates, migration workflow, deployment checks, rollback decision tree, and post-release monitoring. Captures current quality tiers, database target handling, build/dev caveats, smoke verification, and rollback process."
 ---
 
@@ -59,7 +59,7 @@ npm test
 
 # Tier 3 – production build
 # Stop the dev server first; build and dev share .next/ (see docs/platform/ci.md §⚠️)
-rm -rf .next
+rm -rf apps/web/.next
 npm run build
 ```
 
@@ -83,7 +83,7 @@ Verifies that the SQLite schema and the PostgreSQL schema are in sync. Run
 before any migration-bearing release:
 
 ```bash
-npm run schema:check-parity
+npm run schema:check-parity -w @readwise/web
 ```
 
 A non-zero exit or any reported drift means the two schemas have diverged.
@@ -108,10 +108,10 @@ Check that no unapplied migrations are waiting:
 
 ```bash
 # SQLite target (default)
-npx prisma migrate status
+npm exec -w @readwise/web -- prisma migrate status
 
 # PostgreSQL target (when PRISMA_SCHEMA_PATH is set to the pg schema)
-npx prisma migrate status --schema prisma/postgresql/schema.prisma
+npm exec -w @readwise/web -- prisma migrate status --schema prisma/postgresql/schema.prisma
 ```
 
 Any `unapplied` output means the database is behind the codebase. Apply
@@ -162,7 +162,7 @@ team operations log.
 
 ### 1.7 Worker status
 
-Check the admin job queue dashboard at `/admin/jobs` or `GET /api/admin/jobs`.
+Check the admin job queue dashboard at `/admin/jobs` or `GET /api/v1/admin/jobs`.
 Active or running jobs should be allowed to finish before a deployment that
 includes schema changes. For large migrations that may hold locks, pause
 scheduled workers first.
@@ -172,19 +172,19 @@ scheduled workers first.
 ## 2. Migration deployment steps
 
 > **Important:** Always take a backup before running migrations. Review generated
-> SQL under `prisma/migrations/<timestamp>/migration.sql` for destructive
+> SQL under `apps/web/prisma/migrations/<timestamp>/migration.sql` for destructive
 > operations, long-hold locks, or index creations that may need concurrent
 > creation on PostgreSQL. See
 > [`docs/platform/database-runbooks.md §Migration release steps`](../platform/database-runbooks.md#migration-release-steps).
 
-### 2.1 SQLite target (current default)
+### 2.1 SQLite target (local default)
 
 ```bash
 export DATABASE_URL='file:./<target>.db'
-npm run db:migrate
+npm run db:migrate -w @readwise/web
 ```
 
-`npm run db:migrate` runs `prisma migrate deploy && prisma generate`. Verify
+`npm run db:migrate -w @readwise/web` runs `prisma migrate deploy && prisma generate`. Verify
 readiness after migration:
 
 ```bash
@@ -193,21 +193,21 @@ curl --fail 'https://<staging-host>/api/ready'
 
 ### 2.2 PostgreSQL target
 
-Use when `prisma/postgresql/schema.prisma` is the deployed schema and
+Use when `apps/web/prisma/postgresql/schema.prisma` is the deployed schema and
 `DATABASE_URL` is a PostgreSQL URL:
 
 ```bash
 export DATABASE_URL='postgresql://<user>:<password>@<host>:5432/<db>?schema=public'
 export PRISMA_SCHEMA_PATH='prisma/postgresql/schema.prisma'
-npm run prisma:migrate:pg
+npm run prisma:migrate:pg -w @readwise/web
 ```
 
-`npm run prisma:migrate:pg` runs
-`prisma migrate deploy --schema prisma/postgresql/schema.prisma`. Generate the
+`npm run prisma:migrate:pg -w @readwise/web` runs
+`prisma migrate deploy --schema apps/web/prisma/postgresql/schema.prisma`. Generate the
 client afterward:
 
 ```bash
-npm run prisma:generate:pg
+npm run prisma:generate:pg -w @readwise/web
 ```
 
 Verify:
@@ -255,7 +255,7 @@ For a migration-only release (schema change, no app code change), run steps
 
 The Next.js build embeds asset hashes into HTML. After a build and deploy,
 cached service workers may serve stale references until they check in. No
-explicit cache-bust command is needed beyond a clean build (`rm -rf .next &&
+explicit cache-bust command is needed beyond a clean build (`rm -rf apps/web/.next &&
 npm run build`). Clients will refresh automatically as the service worker
 updates.
 
@@ -293,7 +293,7 @@ Manual spot checks:
 
 ### SLO monitoring
 
-After deployment, review SLO status at `GET /api/admin/slo`. Confirm that
+After deployment, review SLO status at `GET /api/v1/admin/slo`. Confirm that
 interactive SLIs (sign-in availability, dashboard latency, reader latency) are
 `ok` or `no_data` (no data is expected for fresh deployments). A `breaching`
 status immediately post-deploy warrants investigation before declaring the
@@ -395,8 +395,8 @@ For at least 30 minutes after a release (longer for migration-bearing releases):
 
 - Monitor logs for `error.captured` and `error.alert` events (see
   [`docs/observability/overview.md §Error aggregation`](../observability/overview.md#2-error-aggregation-rw-033)).
-- Check `GET /api/admin/slo` — interactive SLIs should be `ok`.
-- Check `GET /api/admin/metrics` — review `readwise_api_requests_total`,
+- Check `GET /api/v1/admin/slo` — interactive SLIs should be `ok`.
+- Check `GET /api/v1/admin/metrics` — review `readwise_api_requests_total`,
   `readwise_worker_jobs_total`, and `readwise_errors_captured_total` for
   unexpected spikes.
 - Confirm `/admin/jobs` shows no growing backlog or repeated `FAILED` jobs.
@@ -422,17 +422,17 @@ A release is declared healthy when:
 | Typecheck | `npm run typecheck` |
 | Lint | `npm run lint` |
 | Unit tests | `npm test` |
-| Integration tests (PostgreSQL) | `npm run test:db` |
-| E2E smoke | `npm run test:e2e:smoke` |
-| Production build (clean) | `rm -rf .next && npm run build` |
-| SQLite migrate + generate | `npm run db:migrate` |
-| PostgreSQL migrate | `npm run prisma:migrate:pg` |
-| PostgreSQL client generate | `npm run prisma:generate:pg` |
-| Migration status (SQLite) | `npx prisma migrate status` |
-| Migration status (PostgreSQL) | `npx prisma migrate status --schema prisma/postgresql/schema.prisma` |
-| Schema parity check | `npm run schema:check-parity` |
+| Integration tests (PostgreSQL) | `npm run test:db -w @readwise/web` |
+| E2E smoke | `npm run test:e2e:smoke -w @readwise/web` |
+| Production build (clean) | `rm -rf apps/web/.next && npm run build` |
+| SQLite migrate + generate | `npm run db:migrate -w @readwise/web` |
+| PostgreSQL migrate | `npm run prisma:migrate:pg -w @readwise/web` |
+| PostgreSQL client generate | `npm run prisma:generate:pg -w @readwise/web` |
+| Migration status (SQLite) | `npm exec -w @readwise/web -- prisma migrate status` |
+| Migration status (PostgreSQL) | `npm exec -w @readwise/web -- prisma migrate status --schema prisma/postgresql/schema.prisma` |
+| Schema parity check | `npm run schema:check-parity -w @readwise/web` |
 | API catalog (drift check) | `npm run api-catalog` |
 | Liveness probe | `curl --fail 'https://<host>/api/health'` |
 | Readiness probe | `curl --fail 'https://<host>/api/ready'` |
-| SLO status | `curl --fail 'https://<host>/api/admin/slo'` |
+| SLO status | `curl --fail 'https://<host>/api/v1/admin/slo'` |
 | Worker single-cycle run | `npm run worker -- --once` |

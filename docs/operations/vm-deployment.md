@@ -1,8 +1,8 @@
 ---
 type: "runbook"
 status: "current"
-last_updated: "2026-10-11"
-description: "Deploys ReadWise to the WebStack VM through the pinned reusable GitHub Actions workflow, a minimal Alpine web image, a separate migration image, shared PostgreSQL, authenticated account email, and scheduled retention maintenance."
+last_updated: "2026-12-15"
+description: "Deploys ReadWise to the WebStack VM through the pinned reusable GitHub Actions workflow, a minimal Alpine web image, a Compose worker service from a commit-matched worker image, a separate migration image, shared PostgreSQL, authenticated account email, and scheduled retention maintenance."
 ---
 
 # WebStack VM deployment
@@ -16,24 +16,30 @@ credentials or duplicate VM orchestration.
 
 ```text
 successful ReadWise CI on main
+  -> build ghcr.io/OWNER/readwise:{commit}-worker   (deploy-vm.yml)
   -> WebStack reusable workflow v1.0.0
   -> build ghcr.io/OWNER/readwise:{commit}
   -> build ghcr.io/OWNER/readwise-ops:{commit}
   -> Azure OIDC + VM Run Command
   -> transient operations container on webstack-apps
        -> validate PostgreSQL/schema pairing
-       -> deploy prisma/postgresql migrations
+       -> deploy apps/web/prisma/postgresql migrations
   -> webstack-deploy readwise APP_IMAGE
-  -> Docker health check + old-image rollback
+       -> Compose web    = APP_IMAGE
+       -> Compose worker = APP_IMAGE-worker
+  -> Docker health check + old-image rollback (both services)
 
-Internet -> Caddy HTTPS -> 127.0.0.1:10005 -> ReadWise container:3000
-ReadWise -> 172.30.0.1:5432 -> shared native PostgreSQL
+Internet -> Caddy HTTPS -> 127.0.0.1:10005 -> ReadWise web container:3000
+ReadWise web + worker -> 172.30.0.1:5432 -> shared native PostgreSQL
 ```
 
-`Dockerfile` produces the non-root standalone web image and retains the explicit
-`worker` target for background jobs. `Dockerfile.ops` contains only the Prisma
-CLI and PostgreSQL migration history. Keeping migrations outside the web image
-removes the full production dependency tree from the serving container.
+The root `Dockerfile` produces the non-root standalone web image and the explicit
+`worker` target for background jobs (job queue, incremental discovery, and
+backfill). It stays at the repository root because WebStack builds the root
+`Dockerfile` with the repository root as its context; the web app itself lives
+in `apps/web`. `infra/ops/Dockerfile` contains only the Prisma CLI and PostgreSQL
+migration history. Keeping migrations and the worker outside the web image
+keeps the full production dependency tree out of the serving container.
 
 ## One-time WebStack authorization
 
@@ -93,6 +99,14 @@ Optional AI, Speech, Push, OAuth, tracing, and Azure Storage settings may be
 added to `VM_APP_ENV`. Without Azure Storage configuration, local speech media
 is container-local cache and is not durable across deployments.
 
+The Azure AI Services Entra settings (`AZURE_OPENAI_AUTH=entra`,
+`AZURE_SPEECH_AUTH=entra`, `AZURE_SPEECH_ENDPOINT`, and the `AZURE_AI_*`
+service-principal identity with its base64 certificate) live in the separate
+repository secret `VM_AI_AUTH_ENV`, which `deploy-vm.yml` appends after
+`VM_APP_ENV`, so the certificate can be rotated without rewriting the main
+secret. See
+[`provider-operations.md`](./provider-operations.md#entra-identity-for-ai-services).
+
 Account email is queued transactionally in PostgreSQL and delivered by the
 private `vibewatch/sendmail` GitHub Actions repository. The WebStack VM does not
 open SMTP connections or hold the shared DKIM private key.
@@ -112,7 +126,7 @@ from a trusted operations context that has the production `DATABASE_URL`:
 
 ```bash
 printf '%s\n' "$READWISE_ADMIN_PASSWORD" |
-  npm run bootstrap:admin -- \
+  npm run bootstrap:admin -w @readwise/web -- \
   --email admin@example.com \
   --password-stdin
 ```
@@ -155,6 +169,13 @@ deployment workflow injects it into the web container, while
 daily request. `/api/ready` reports this optional worker configuration
 independently.
 
+Generate a third secret the same way for the operations health probe and store
+it as the repository secret `OPS_HEALTH_SECRET`. The deployment workflow
+injects it into the web container, and `.github/workflows/ops-health.yml` uses
+it to read `GET /api/ops/health` every ten minutes once the repository
+variables `OPS_HEALTH_URL` and `OPS_HEALTH_ENABLED=true` are set (see
+[incident response](./incident-response.md#scheduled-ops-health-check-and-incident-issues)).
+
 All participating webapps send from `noreply@genisisiq.com` through the shared
 sender. Keep its `vibewatch202610._domainkey.genisisiq.com` DKIM record, the
 single apex SPF record for legitimate mailbox providers, and the apex DMARC
@@ -189,6 +210,63 @@ reputation.
 Enable `VM_DEPLOY_ENABLED` only after the production environment, Azure OIDC
 identity, DNS, and `VM_APP_ENV` secret are ready.
 
+## Worker service
+
+The worker runs as a second service in the app's WebStack Compose project and
+uses the web image tag with a `-worker` suffix. `deploy-vm.yml` builds and
+pushes `ghcr.io/OWNER/readwise:{commit}-worker` before WebStack deploys
+`{commit}`, so `docker compose up` starts both from the same commit and an image
+rollback restores both. WebStack itself needs no worker support: the service is
+a one-time addition to `/data/apps/readwise/compose.yml` (WebStack generates
+the file once at app creation and never rewrites it).
+
+```yaml
+  worker:
+    image: ${APP_IMAGE:?Run webstack-deploy with an immutable image tag}-worker
+    restart: unless-stopped
+    init: true
+    env_file:
+      - app.env
+    environment:
+      NODE_OPTIONS: --max-old-space-size=768
+    networks:
+      - apps
+    mem_limit: 1g
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    depends_on:
+      web:
+        condition: service_healthy
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+```
+
+The worker image has its own Docker `HEALTHCHECK`: it is healthy while the
+job loop keeps touching its heartbeat file, so `docker compose up --wait`
+waits for the worker as well as the web tier, and `docker ps` shows a stalled
+worker as `unhealthy` (see
+[health and readiness](../platform/health-readiness.md#worker-heartbeat)).
+One-off maintenance containers started from the same image report
+`unhealthy` after two minutes because they run no job loop; that is expected.
+
+Add the service only after a deployment has pushed the matching `-worker` tag
+(otherwise `--wait` fails on a missing image and rolls the web tier back). Back
+up `compose.yml`, add the block above under `services:`, then start it with the
+current image: `cd /data/apps/readwise && sudo APP_IMAGE=$(sed -n 's/^APP_IMAGE=//p' image.env) docker compose up -d --no-build --wait`.
+Check `docker logs readwise-worker-1`.
+
+A fresh worker is idle by design: it registers the checked-in discovery
+canaries as `DISABLED`, drains an empty job queue, and runs backfill only for
+operator-created runs. Network discovery starts only after an operator advances
+a source in `/admin/discovery-sources`. One-off maintenance commands run in the
+same image, e.g. `docker compose run --rm --no-deps worker npm run
+backfill:discovery-baseline -- --dry-run`.
+
 ## Deployment behavior
 
 `.github/workflows/deploy-vm.yml` runs after a successful `CI` push to `main`
@@ -198,7 +276,8 @@ WebStack release `v1.0.0` with:
 - `deploy-webapp` mode;
 - first-run provisioning for `readwise.genisisiq.com:10005`;
 - the exact CI commit as the image tag;
-- `Dockerfile.ops` as the transient migration image;
+- `infra/ops/Dockerfile` as the transient migration image;
+- the commit-matched `-worker` image built by the local `build-worker` job;
 - PostgreSQL schema validation and `prisma migrate deploy` before activation;
 - `APP_VERSION` synchronized to the immutable image tag;
 - `schema=public`, required TLS, bounded pool size, and bounded timeouts.
@@ -218,7 +297,9 @@ curl --fail https://readwise.genisisiq.com/api/health
 curl --fail https://readwise.genisisiq.com/api/ready
 ```
 
-Then verify password sign-in, `/dashboard`, one reader article, `/settings`,
+Check that both containers report `healthy` (`docker ps`); the worker turns
+healthy after its first heartbeat. `/admin/operations` should show every check
+`OK` (a new release may show warnings for errors first seen in it). Then verify password sign-in, `/dashboard`, one reader article, `/settings`,
 `/admin/invitations`, and `/admin/jobs` with the appropriate accounts. Optional providers may report
 `degraded`; required configuration, PostgreSQL connectivity, and migration
 status must report healthy.
@@ -227,7 +308,10 @@ status must report healthy.
 
 For a code-only failure, redeploy a prior commit through manual workflow
 dispatch. For a schema-related failure, prefer a forward-compatible repair.
-WebStack image rollback cannot undo PostgreSQL migrations. Follow
+WebStack image rollback cannot undo PostgreSQL migrations, and the pipeline
+takes no backup before migrating; the only backups are WebStack's daily
+`pg_dumpall` (no point-in-time recovery, watched by the `Backup check`
+workflow), so take an on-demand backup before a risky migration. Follow
 [`release-management.md`](./release-management.md) and
 [`../platform/database-runbooks.md`](../platform/database-runbooks.md) for
 backup, migration, and incident procedures.

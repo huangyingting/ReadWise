@@ -1,8 +1,8 @@
 ---
 type: "design"
 status: "current"
-last_updated: "2026-07-19"
-description: "Documents the client-side Azure Speech pronunciation-assessment flow, token exchange route, persistence route, and Learning mastery side effects. Audio assessment runs in the browser with a short-lived Speech token; the server stores bounded scores and reference text only, never raw audio or SDK word/phoneme payloads."
+last_updated: "2026-11-19"
+description: "Browser-side Azure Speech pronunciation assessment with a short-lived token, attempt persistence (bounded scores and reference text only, never audio), history, and Learning mastery side effects."
 ---
 
 # Pronunciation practice
@@ -25,18 +25,18 @@ flowchart TD
 
 | Area | Code | Purpose |
 | --- | --- | --- |
-| Reader panel | `src/components/ArticlePronunciation.tsx` | Orchestrates Speak tab UI states and session flow. |
-| UI components | `src/components/pronunciation/*` | Sentence display, recording controls, score ring, sub-score bars, word bands. |
-| Assessment hook | `src/components/reader/usePronunciationAssessment.ts` | Browser-side Azure Speech SDK integration. |
-| Speech token | `src/app/api/speech/token/route.ts` | Exchanges server-held Speech key for a short-lived client token. |
-| Persistence | `src/app/api/pronunciation/attempt/route.ts`, `src/lib/pronunciation.ts` | Validates and stores bounded attempt scores. |
-| History/trends | `src/app/api/pronunciation/history/route.ts` | Newest-first attempt history, aggregate stats, per-sentence trends, and weak-sentence candidates. |
-| Learning side effects | `src/lib/learning/skill-mastery.ts`, `src/lib/learning/primitives.ts` | Best-effort pronunciation/listening skill evidence. |
-| Speech config | `src/lib/runtime-config/speech.ts` | Azure Speech key/region/voice/format/timeout. |
+| Reader panel | `apps/web/src/components/reader/ArticlePronunciation.tsx` | Orchestrates Speak tab UI states and session flow. |
+| UI components | `apps/web/src/components/pronunciation/*` | Sentence display, recording controls, score ring, sub-score bars, word bands. |
+| Assessment hook | `apps/web/src/components/reader/usePronunciationAssessment.ts` | Browser-side Azure Speech SDK integration. |
+| Speech token | `apps/web/src/app/api/v1/speech/token/route.ts` | Exchanges server-held Speech key for a short-lived client token. |
+| Persistence | `apps/web/src/app/api/v1/pronunciation/attempts/route.ts`, `apps/web/src/lib/speech/pronunciation.ts` | Validates and stores bounded attempt scores. |
+| History/trends | `apps/web/src/app/api/v1/pronunciation/attempts/route.ts` | Newest-first attempt history, aggregate stats, per-sentence trends, and weak-sentence candidates. |
+| Learning side effects | `apps/web/src/lib/learning/skill-mastery.ts`, `apps/web/src/lib/learning/primitives.ts` | Best-effort pronunciation/listening skill evidence. |
+| Speech config | `apps/web/src/lib/runtime-config/speech.ts` | Azure Speech key/region/voice/format/timeout. |
 
 ## Token exchange
 
-`GET /api/speech/token` requires an authenticated session and applies the lookup
+`GET /api/v1/speech/token` requires an authenticated session and applies the lookup
 rate limit. When Speech credentials are absent, it returns `200` with
 `{ configured: false }` so the UI can hide or degrade the feature.
 
@@ -62,7 +62,7 @@ through recording, feedback, retry, and next-sentence states.
 
 ## Attempt persistence
 
-`POST /api/pronunciation/attempt` accepts:
+`POST /api/v1/pronunciation/attempts` accepts:
 
 | Field | Validation |
 | --- | --- |
@@ -80,7 +80,7 @@ The route returns the saved attempt plus the user's all-time best `pronScore`.
 
 ## History
 
-`GET /api/pronunciation/history?limit=N` returns only the authenticated user's
+`GET /api/v1/pronunciation/attempts?limit=N` returns only the authenticated user's
 attempts, newest first, capped to `1..100` rows. It also returns:
 
 - `attemptCount`;
@@ -112,6 +112,9 @@ the pronunciation attempt still succeeds.
 ## Privacy and safety
 
 - Raw microphone audio is not stored by ReadWise.
+- The `Permissions-Policy` header (`apps/web/src/lib/security/headers.ts`) grants
+  `microphone=(self)`: only first-party pages can open the microphone; embedded
+  third-party frames cannot.
 - Azure Speech credentials stay server-side; the client receives only a short
   token.
 - Persisted attempts contain user id, optional article id, reference text, four
@@ -123,16 +126,16 @@ the pronunciation attempt still succeeds.
 
 ## Relationship to TTS generation
 
-Pronunciation practice uses Azure Speech SDK assessment and `/api/speech/token`.
+Pronunciation practice uses Azure Speech SDK assessment and `/api/v1/speech/token`.
 It is separate from text-to-speech narration generation documented in
 [`generation.md`](./generation.md). Narration creates `ArticleSpeech`/`MediaAsset`
 rows; pronunciation attempts create `PronunciationAttempt` rows.
 
 ## Tests
 
-Relevant tests include `tests/pronunciation-lib.test.ts`,
-`tests/pronunciation-routes.test.ts`, `tests/pronunciation-speech-token.test.ts`,
-`tests/practice-attempts.test.ts`, `tests/dictation.test.ts`, and Speech provider
+Relevant tests include `apps/web/tests/pronunciation-lib.test.ts`,
+`apps/web/tests/pronunciation-routes.test.ts`, `apps/web/tests/pronunciation-speech-token.test.ts`,
+`apps/web/tests/practice-attempts.test.ts`, `apps/web/tests/dictation.test.ts`, and Speech provider
 configuration tests.
 
 ## Related docs

@@ -1,14 +1,14 @@
 ---
 type: "architecture"
 status: "accepted"
-last_updated: "2026-07-19"
+last_updated: "2026-12-14"
 description: "Architecture decision record for optional object storage and media metadata. Captures storage abstraction, graceful fallback, migration consequences, and media ownership."
 ---
 
 # ADR-0007: Object storage for generated and imported media
 
 - **Status:** Accepted
-- **Date:** 2026-06-22
+- **Date:** 2026-06-22 (revised 2026-12-14)
 - **Related:** #307 (RW-049), #324 (RW-066)
 
 ## Media storage decision
@@ -46,8 +46,13 @@ visibility.
 - Cleanup jobs are needed for orphaned objects and regenerated derivatives.
 - Private media access must reuse centralized article authorization rules.
 
-## Follow-up work
+## Implementation
 
-- [x] #307: add object storage support for media.
-- [x] Revisit generated speech caching after object storage is available.
-
+- `apps/web/src/lib/storage/` provides the filesystem and Azure Blob adapters
+  behind one interface, with content-addressed keys (`key.ts`); `MEDIA_STORAGE`
+  selects the backend and local files are the fallback.
+- The `MediaAsset` model and `apps/web/src/lib/media/` own asset lifecycle,
+  retirement, and orphan cleanup (`npm run maintenance:orphan-narration -w
+  @readwise/web`).
+- Narration audio is served through `/api/v1/articles/{id}/speech/audio`,
+  which applies the article access policy (ADR-0002).

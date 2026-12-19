@@ -1,7 +1,7 @@
 ---
 type: "design"
 status: "current"
-last_updated: "2026-07-21"
+last_updated: "2026-11-14"
 description: "Documents ReaderAudioProvider, mini-player, narration transport, word highlighting, and access-checked playback initiation. Captures current playback controls, speed/loop behavior, audio-range playback, TTS integration, storage fallback, and UI state rules."
 ---
 
@@ -13,7 +13,9 @@ highlighting, speed and sentence-loop controls, and access-checked playback
 initiation.
 
 For speech generation and `ArticleSpeech` semantics, see
-[`../speech/generation.md`](../speech/generation.md). For media asset lifecycle
+[`../speech/generation.md`](../speech/generation.md). For the default
+in-browser engine, see
+[`../speech/ondevice-narration.md`](../speech/ondevice-narration.md). For media asset lifecycle
 and storage, see [`../media/assets.md`](../media/assets.md) and
 [`../media/storage.md`](../media/storage.md). For TTS job scheduling, see
 [`../operations/tts-jobs.md`](../operations/tts-jobs.md).
@@ -41,7 +43,7 @@ same-origin, access-checked audio URL and remains unaware of the storage path.
 
 ## Architecture: single audio element
 
-`ReaderAudioProvider` (`src/components/ReaderAudioProvider.tsx`) hoists a single
+`ReaderAudioProvider` (`apps/web/src/components/reader/ReaderAudioProvider.tsx`) hoists a single
 `<audio>` element into React context so both the Listen-tab transcript
 (`ArticleSpeech`) and `ReaderMiniPlayer` share one player with no duplicate
 audio elements.
@@ -49,7 +51,8 @@ audio elements.
 ```
 ReaderAudioProvider
   ├── <audio ref={audioRef} …>   — single audio element for the page
-  ├── useNarrationApi            — POST /speech metadata + audio URL
+  ├── useNarrationApi            — on-device synthesis (default) or
+  │                                POST /speech metadata + audio URL
   ├── useActiveWord              — binary-search active-word index
   └── useLoopSegment             — sentence-loop capture + seek
 ```
@@ -60,32 +63,47 @@ Components consume context via `useReaderAudio()`.
 
 | Component / Hook | File | Purpose |
 | ---------------- | ---- | ------- |
-| `ReaderAudioProvider` | `src/components/ReaderAudioProvider.tsx` | Context + single `<audio>` element. |
-| `ReaderMiniPlayer` | `src/components/ReaderMiniPlayer.tsx` | Docked fixed-bottom transport bar. |
-| `ReaderListenButton` | `src/components/ReaderListenButton.tsx` | Sticky toolbar Listen affordance. |
-| `useNarrationApi` | `src/components/reader/useNarrationApi.ts` | Narration metadata fetch + audio URL handoff. |
-| `useActiveWord` | `src/components/reader/useActiveWord.ts` | Binary-search word-highlight index. |
-| `useLoopSegment` | `src/components/reader/useLoopSegment.ts` | Sentence-loop capture and seek. |
-| `useAudioRangePlayback` | `src/components/reader/useAudioRangePlayback.ts` | Bounded-range playback for dictation/practice. |
+| `ReaderAudioProvider` | `apps/web/src/components/reader/ReaderAudioProvider.tsx` | Context + single `<audio>` element. |
+| `ReaderMiniPlayer` | `apps/web/src/components/reader/ReaderMiniPlayer.tsx` | Docked fixed-bottom transport bar. |
+| `ReaderListenButton` | `apps/web/src/components/reader/ReaderListenButton.tsx` | Sticky toolbar Listen affordance. |
+| `useNarrationApi` | `apps/web/src/components/reader/useNarrationApi.ts` | On-device synthesis or narration metadata fetch, then audio URL handoff. |
+| `useActiveWord` | `apps/web/src/components/reader/useActiveWord.ts` | Binary-search word-highlight index. |
+| `useLoopSegment` | `apps/web/src/components/reader/useLoopSegment.ts` | Sentence-loop capture and seek. |
+| `useAudioRangePlayback` | `apps/web/src/components/reader/useAudioRangePlayback.ts` | Bounded-range playback for dictation/practice. |
 
 ## Playback initiation (access-checked)
 
-Narration is fetched lazily on first Listen-tab activation or Listen-button click:
+Narration is prepared lazily on first Listen-tab activation or Listen-button
+click. `warmNarration` tries the reader's preferred engine
+(`ReaderPrefs.narration`, Settings → Narration), then the other one. By default
+narration is synthesized in the browser: `warmNarration` fetches
+`GET /api/v1/articles/[id]/speech/text` (readable article guard) and plays
+progressive WAV snapshots as described in
+[`../speech/ondevice-narration.md`](../speech/ondevice-narration.md), which also
+documents the full fallback order. The cloud path is:
 
 1. `warmNarration(articleId)` (from `useNarrationApi`) posts to
-   `POST /api/reader/[id]/speech`.
+   `POST /api/v1/articles/[id]/speech`.
 2. The route calls `getOrCreateArticleSpeech(articleId, context)` which
   enforces article-access policy before returning narration metadata.
   Unauthenticated or unauthorized requests receive `null` from the route and
   the Reader shows no audio.
-3. If the API returns `fallback: true` or no `audioUrl`, the Reader marks
+3. If the API returns `fallback: true` or no `audioUrl`, the Reader tries
+  on-device narration; only when neither engine has audio does it mark
   fallback — the mini-player never appears and the Listen button is disabled.
 4. On success, the same-origin `audioUrl` is loaded directly into the shared
   `<audio>` element. The browser then requests the authenticated audio GET
-  route; media-load failures enter the same fallback state.
+  route; a media-load failure switches to on-device narration
+  (`recoverWithOnDevice`) and enters the fallback state only if that fails.
 
 `warmNarration` is idempotent: the first successful call caches the result and
 subsequent calls are no-ops. A failed call may be retried.
+
+On-device snapshots after the first arrive through `extendAudio(src, words)`,
+which swaps the `<audio>` source and restores position, play state, and
+playback rate on `loadedmetadata`. If playback had reached the end of the
+shorter snapshot, it resumes. Superseded `blob:` URLs are revoked once the
+element has switched.
 
 ## Mini-player
 
@@ -104,8 +122,9 @@ Controls provided:
 
 The authenticated audio endpoint supports HTTP byte ranges, so skip and scrub
 controls can seek beyond the portion of Narration already buffered by the
-browser.
-| Speed select | Cycles through `[0.5, 0.75, 1, 1.25, 1.5]`; sets `audioRef.current.playbackRate`. |
+browser. On-device narration can seek within the audio synthesized so far; the
+duration grows as longer snapshots arrive.
+| Speed select | `[0.5, 0.75, 1, 1.25, 1.5]` (`NARRATION_SPEEDS`); starts at the reader's default speed and sets `audioRef.current.playbackRate`, re-applied whenever the audio source loads. |
 | Loop toggle | Activates sentence-loop mode (see below). |
 | Close (×) | Dismisses the player for the current session (per-page state). |
 
@@ -115,7 +134,7 @@ context and attaches native event listeners (`play`, `pause`, `timeupdate`,
 
 ## Word highlighting
 
-`useActiveWord` (`src/components/reader/useActiveWord.ts`) tracks the index of
+`useActiveWord` (`apps/web/src/components/reader/useActiveWord.ts`) tracks the index of
 the currently highlighted word:
 
 - Receives the `SpeechWord[]` array (word, offset ms, duration ms) from context.
@@ -136,7 +155,7 @@ the currently highlighted word:
 
 ## Sentence-loop controls
 
-`useLoopSegment` (`src/components/reader/useLoopSegment.ts`) provides
+`useLoopSegment` (`apps/web/src/components/reader/useLoopSegment.ts`) provides
 sentence-loop UX:
 
 - On `toggleLoop()`, captures the `DictationSegment` containing `audio.currentTime`.
@@ -156,10 +175,12 @@ capped Narration and its word timings share the same Reader text scope.
 
 `useNarrationApi` separates narration provisioning from audio delivery:
 
-- `POST /api/reader/{id}/speech` generates or resolves narration and returns
+- On-device narration uses same-document `blob:` WAV URLs created and revoked
+  by the Reader (CSP `media-src 'self' blob:`).
+- `POST /api/v1/articles/{id}/speech` generates or resolves narration and returns
   timing metadata plus an authenticated `audioUrl`.
 - The shared `<audio>` element uses that same-origin URL directly, so the
-  browser fetches media bytes from `GET /api/reader/{id}/speech/audio`.
+  browser fetches media bytes from `GET /api/v1/articles/{id}/speech/audio`.
 - A media-load failure enters the same graceful fallback state as an
   unavailable narration provider.
 
@@ -167,7 +188,7 @@ The Reader never receives raw storage keys or base64 narration audio.
 
 ## Bounded-range playback
 
-`useAudioRangePlayback` (`src/components/reader/useAudioRangePlayback.ts`)
+`useAudioRangePlayback` (`apps/web/src/components/reader/useAudioRangePlayback.ts`)
 provides `playRange(range, opts)` and `stopRange()` for tools (dictation,
 pronunciation practice) that need "play this sentence and stop at the boundary."
 It attaches a `timeupdate` listener, pauses the shared element at `range.endTime`,

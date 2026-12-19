@@ -1,7 +1,7 @@
 ---
 type: "reference"
 status: "current"
-last_updated: "2026-10-11"
+last_updated: "2026-12-15"
 description: "Documents invitation-only and public account admission, password registration and recovery, encrypted GitHub Actions email queueing, explicit social-account linking, admin invitation operations, bootstrap, rate limits, and retention."
 ---
 
@@ -10,6 +10,10 @@ description: "Documents invitation-only and public account admission, password r
 Account Admission decides whether a person may create a new global ReadWise
 User. It is separate from sign-in: an existing User may authenticate with a
 Password Credential and any explicitly Linked Social Accounts.
+
+This document is the source of truth for ReadWise's admission and
+authentication-method behavior; [authentication](../platform/authentication.md)
+covers sessions and device tokens.
 
 ## Admission flow
 
@@ -72,13 +76,19 @@ seven-day lifetime. Only one pending invitation may exist for an email.
 - Audit records contain invitation ids, state, delivery outcome, and expiry only;
   they never contain recipient email or secret links.
 
+Classroom join codes are not account invitations: they enroll an existing
+signed-in user in a classroom and never create a User or bypass the admission
+mode (see [Classroom join codes](multi-tenancy.md#classroom-join-codes-1309)).
+In Invitation-only mode a student without an account still needs an Account
+Invitation first; classroom-scoped invitation onboarding is not implemented.
+
 Email queueing is optional in Invitation-only mode because the admin UI exposes
 the one-time link after create/rotate. Without the workflow, forgotten-password
 recovery is unavailable.
 
 ## Password recovery
 
-`POST /api/auth/password/forgot` always returns the same accepted response,
+`POST /api/v1/auth/password/forgot` always returns the same accepted response,
 whether or not a Password Credential exists. A real credential receives a
 single-use, one-hour reset link when email delivery is available.
 
@@ -116,7 +126,7 @@ explicitly:
 
 ```bash
 printf '%s\n' "$READWISE_ADMIN_PASSWORD" |
-  npm run bootstrap:admin -- \
+  npm run bootstrap:admin -w @readwise/web -- \
   --email admin@example.com \
   --name "ReadWise Admin" \
   --password-stdin
@@ -132,18 +142,18 @@ arguments or output.
 
 | Endpoint | Access | Purpose |
 | --- | --- | --- |
-| `POST /api/auth/register` | Public | Invitation claim or public pending registration, depending on mode. |
-| `POST /api/auth/verify-email` | Public | Consume a public-registration verification token and create a Session. |
-| `POST /api/auth/password/login` | Public | Authenticate a Password Credential and create a Session. |
-| `POST /api/auth/password/forgot` | Public | Request a generic, anti-enumeration reset outcome. |
-| `POST /api/auth/password/reset` | Public | Consume a reset token and revoke existing Sessions. |
-| `POST /api/auth/invitation` | Public | Inspect a token through a masked, secret-free invitation view. |
-| `POST /api/account-mail/tick` | Worker bearer secret | Check configuration, atomically claim up to ten encrypted-outbox messages, or acknowledge a claimed message. |
-| `GET /api/account/auth-methods` | Session | List password presence and linked provider names. |
-| `PUT /api/account/auth-methods` | Session | Add or change the current User's Password Credential. |
-| `GET`, `POST /api/admin/invitations` | `members.manage` | List or create Account Invitations. |
-| `POST /api/admin/invitations/{id}/rotate` | `members.manage` | Invalidate the old token and issue a new one. |
-| `DELETE /api/admin/invitations/{id}` | `members.manage` | Revoke a pending invitation. |
+| `POST /api/v1/auth/register` | Public | Invitation claim or public pending registration, depending on mode. |
+| `POST /api/v1/auth/verify-email` | Public | Consume a public-registration verification token and create a Session. |
+| `POST /api/v1/auth/password/login` | Public | Authenticate a Password Credential and create a Session. |
+| `POST /api/v1/auth/password/forgot` | Public | Request a generic, anti-enumeration reset outcome. |
+| `POST /api/v1/auth/password/reset` | Public | Consume a reset token and revoke existing Sessions. |
+| `POST /api/v1/auth/invitation` | Public | Inspect a token through a masked, secret-free invitation view. |
+| `POST /api/account-mail/tick` | Worker bearer secret (outside `/api/v1`) | Check configuration, atomically claim up to ten encrypted-outbox messages, or acknowledge a claimed message. |
+| `GET /api/v1/account/auth-methods` | Session | List password presence and linked provider names. |
+| `PUT /api/v1/account/password` | Session | Add or change the current User's Password Credential. Changing an existing password deletes every other web session and app device token, keeping the caller's. |
+| `GET`, `POST /api/v1/admin/invitations` | `members.manage` | List or create Account Invitations. |
+| `POST /api/v1/admin/invitations/{id}/rotate` | `members.manage` | Invalidate the old token and issue a new one. |
+| `DELETE /api/v1/admin/invitations/{id}` | `members.manage` | Revoke a pending invitation. |
 
 State-changing routes use the shared same-origin/CSRF guard. Public auth
 requests are rate-limited by both trusted-proxy-aware IP key and a SHA-256
@@ -157,7 +167,7 @@ normalized-email key where an email is available.
 | `ACCOUNT_MAIL_WORKFLOW_ENABLED` | `false`; must be `true` before account mail is queued. |
 | `ACCOUNT_MAIL_WORKER_SECRET` | Shared bearer credential used only by the private sender workflow and `/api/account-mail/tick`. |
 | `ACCOUNT_ADMISSION_RETENTION_DAYS` | `90`; retention for terminal invitation records. |
-| `RATE_LIMIT_AUTH_REQUESTS` | `10` per shared rate-limit window by default. |
+| `RATE_LIMIT_AUTH_REQUESTS` | `10` per shared rate-limit window by default. Also bounds classroom join-code attempts (per user, and failed attempts per IP). |
 | `APP_URL` | Preferred public origin for generated invitation, verification, and reset links. Falls back to `NEXT_PUBLIC_APP_URL`, `NEXTAUTH_URL`, then `NEXT_PUBLIC_SITE_URL`. |
 
 Leave invitation expiry blank to use the seven-day default. The admin UI exposes
@@ -188,14 +198,17 @@ one-time copy-link fallback for administrators.
 
 ## Retention and privacy
 
-`npm run maintenance:retention -- --execute`:
+`npm run maintenance:retention -w @readwise/web -- --execute`:
 
 - deletes expired pending registrations;
 - clears expired password-reset token hashes;
 - deletes expired or terminal account-mail outbox records after clearing their
   encrypted payloads;
 - deletes terminal Account Invitations older than
-  `ACCOUNT_ADMISSION_RETENTION_DAYS`.
+  `ACCOUNT_ADMISSION_RETENTION_DAYS`;
+- deletes device sessions and device hand-off codes that expired more than
+  `ACCOUNT_ADMISSION_RETENTION_DAYS` ago (the `device-auth` area; see
+  [authentication](../platform/authentication.md#device-tokens-for-native-apps)).
 
 Production invokes the same shared maintenance policy daily through
 `POST /api/maintenance/retention`, authenticated by
@@ -212,8 +225,8 @@ record can follow its retention policy.
 
 Core coverage lives in:
 
-- `tests/account-admission*.test.ts`;
-- `tests/db/account-admission.test.ts`;
-- `tests/auth-bootstrap.test.ts`;
-- `tests/auth-providers.test.ts`;
-- `tests/auth-security-backend.test.ts`.
+- `apps/web/tests/account-admission*.test.ts`;
+- `apps/web/tests/db/account-admission.test.ts`;
+- `apps/web/tests/auth-bootstrap.test.ts`;
+- `apps/web/tests/auth-providers.test.ts`;
+- `apps/web/tests/auth-security-backend.test.ts`.

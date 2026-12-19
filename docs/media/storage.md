@@ -35,7 +35,7 @@ flowchart LR
 
 ## Configuration
 
-A single env var selects the backend (`src/lib/storage.ts`):
+A single env var selects the backend (`apps/web/src/lib/storage/index.ts`):
 
 | `MEDIA_STORAGE` | Backend | Notes |
 | --- | --- | --- |
@@ -97,14 +97,14 @@ Both local and Azure implementations are:
 - **traversal-safe** — local storage confines all keys to the base directory;
   Azure uses container scoping and sanitized keys.
 - **private** — Azure blobs are uploaded without public access; audio is served
-  only to authenticated readers via `GET /api/reader/[id]/speech/audio`.
+  only to authenticated readers via `GET /api/v1/articles/[id]/speech/audio`.
 
 To add another backend, implement `MediaStorage` and register it behind a new
 `MEDIA_STORAGE` value. Speech generation and playback go through this interface.
 
 ## How speech uses storage
 
-`src/lib/speech/index.ts` `getOrCreateArticleSpeech`:
+`apps/web/src/lib/speech/index.ts` `getOrCreateArticleSpeech`:
 
 - **Synthesis path** — new audio is written through `getMediaStorage().put()`.
   A `MediaAsset` row records the canonical `storageKey`, `mimeType`, `voice`, and
@@ -119,7 +119,7 @@ To add another backend, implement `MediaStorage` and register it behind a new
 
 ## Streaming audio endpoint
 
-`GET /api/reader/[id]/speech/audio` serves narration audio bytes directly:
+`GET /api/v1/articles/[id]/speech/audio` serves narration audio bytes directly:
 
 - **Auth-gated** — same article-access rules as the speech POST route.
 - **Storage-backed** — serves from `storageKey` via `getMediaStorage().get()`.

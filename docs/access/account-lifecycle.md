@@ -1,7 +1,7 @@
 ---
 type: "design"
 status: "current"
-last_updated: "2026-10-10"
+last_updated: "2026-12-14"
 description: "Documents account ownership, support/admin action boundaries, export/delete cascades, and access-related data lifecycle contracts. Captures current account APIs, admin support workflows, guardrails, privacy constraints, and deletion/export behavior."
 ---
 
@@ -27,39 +27,43 @@ flowchart TD
 
 | Area | Code | Purpose |
 | --- | --- | --- |
-| Self-service commands | `src/lib/account-lifecycle/account-commands.ts` | Export the current user's data and delete their own account. |
-| Personal-data policy | `src/lib/account-lifecycle/personal-data-policy.ts` | Typed export allowlist plus schema-derived coverage for every `User` relation. |
-| Personal-data ledgers | `src/lib/account-lifecycle/personal-data-ledgers.ts` | Count or transactionally erase non-cascading analytics/AI rows. |
-| Admin member mutations | `src/lib/account-lifecycle/member-commands.ts` | Update global role and delete a member. |
-| Support actions | `src/lib/account-lifecycle/support-commands.ts` | Revoke sessions, export member data, re-enqueue repair work, and record sign-in-help intent. |
-| Read models | `src/lib/account-lifecycle/member-list.ts`, `src/lib/account-lifecycle/member-detail.ts` | Admin/member detail data with no mutation side effects. |
-| API surfaces | `src/app/api/account/**`, `src/app/api/admin/members/**` | Route-layer auth, validation, request/audit context, and responses. |
-| Account Admission | `src/lib/account-admission/**`, `src/app/api/auth/**`, `src/app/api/admin/invitations/**` | New-User policy, Password Credentials, invitations, recovery, and social-linking boundaries. |
+| Self-service commands | `apps/web/src/lib/account-lifecycle/account-commands.ts` | Export the current user's data and delete their own account. |
+| Personal-data policy | `apps/web/src/lib/account-lifecycle/personal-data-policy.ts` | Typed export allowlist plus schema-derived coverage for every `User` relation. |
+| Personal-data ledgers | `apps/web/src/lib/account-lifecycle/personal-data-ledgers.ts` | Count or transactionally erase non-cascading analytics/AI rows. |
+| Admin member mutations | `apps/web/src/lib/account-lifecycle/member-commands.ts` | Update global role and delete a member. |
+| Support actions | `apps/web/src/lib/account-lifecycle/support-commands.ts` | Revoke sessions, export member data, re-enqueue repair work, and record sign-in-help intent. |
+| Read models | `apps/web/src/lib/account-lifecycle/member-list.ts`, `apps/web/src/lib/account-lifecycle/member-detail.ts` | Admin/member detail data with no mutation side effects. |
+| API surfaces | `apps/web/src/app/api/v1/account/**`, `apps/web/src/app/api/v1/admin/members/**` | Route-layer auth, validation, request/audit context, and responses. |
+| Account Admission | `apps/web/src/lib/account-admission/**`, `apps/web/src/app/api/auth/**`, `apps/web/src/app/api/v1/admin/invitations/**` | New-User policy, Password Credentials, invitations, recovery, and social-linking boundaries. |
 
 ## Export contract
 
 `exportUserData(userId, audit?)` returns a JSON bundle of data owned by that
-user: profile, saved words, progress, daily activity, reading lists, highlights,
-tutor messages, quiz attempts, pronunciation attempts, reminder preferences
-(711-A), level history, word mastery, article mastery, skill mastery, difficulty
-feedback (711-C), org memberships, classroom memberships, and assignment
-completions (711-E), and weekly `studyPlanSnapshots` metadata (1013) ordered by
-`weekStart` ascending with controlled fields:
-`weekStart`, `weekEnd`, `generatedAt`, `summary`, `isStarter`, `weakAreas`,
-`items`, `sourceVersion`, `createdAt`.
+user: the account record and linked provider names, profile, saved words,
+reading progress, daily activity, reading lists, highlights, tutor messages,
+quiz attempts, write submissions, classroom annotation responses, poll votes,
+check-for-understanding answers, pronunciation attempts, reminder preferences,
+level history, word, article, and skill mastery, coach memory, difficulty
+feedback, Today comprehension feedback, placement result, org and classroom
+memberships, assignment completions and targets, and weekly
+`studyPlanSnapshots` metadata ordered by `weekStart` ascending with controlled
+fields: `weekStart`, `weekEnd`, `generatedAt`, `summary`, `isStarter`,
+`weakAreas`, `items`, `sourceVersion`, `createdAt`. `USER_EXPORT_SELECT` in the
+personal-data policy is the exact list.
 
 Non-negotiable boundaries:
 
 - OAuth token material is never exported. Linked providers expose only provider
   name/type; `access_token`, `refresh_token`, `id_token`, scopes, and provider
   account ids are intentionally omitted.
-- Password Credential hashes/reset tokens, pending registrations, and Account
-  Invitations are operational authentication data and are explicitly excluded.
+- Password Credential hashes/reset tokens, pending registrations, Account
+  Invitations, and mobile device sessions and hand-off codes are operational
+  authentication data and are explicitly excluded.
 - Article text is not duplicated into the export through progress/list rows;
   rows identify associated article ids and user-created metadata.
 - Saved-word context sentences are not exported. For partial erasure requests,
   `clearSavedWordContextSentence(userId, word)` and
-  `POST /api/vocabulary/erase-context` null the selected context while preserving
+  `POST /api/v1/words/erase-context` null the selected context while preserving
   the saved word and SRS schedule.
 - When an audit context is supplied, the export and audit record run in the same
   transaction so the operator-visible action and exported snapshot correlate.
@@ -93,7 +97,7 @@ Important invariants:
 - **Ledgers are intentionally non-cascading.** Audit logs, product analytics,
   AI invocation rows, and jobs store plain ids for investigation/reporting. When
   a privacy workflow must remove non-FK analytics and AI ledger rows, run
-  `npm run privacy:erase-ledgers -- --user-id <id>` to preview counts and rerun
+  `npm run privacy:erase-ledgers -w @readwise/web -- --user-id <id>` to preview counts and rerun
   with `--execute` (plus `--operator-id`) to delete and audit the erasure. The
   workflow is documented in [`../operations/admin-operations.md`](../operations/admin-operations.md)
   and the ledger-specific docs.
@@ -124,7 +128,7 @@ Support commands are explicit and audited:
 | `revokeMemberSessions` | Deletes all `Session` rows for the user, signing them out everywhere. | Does not return session tokens. |
 | `exportMemberData` | Reuses `exportUserData` for a support/data-subject export. | Same token exclusions as self-service export. |
 | `triggerMemberRepair` | Re-enqueues missing enrichment for the member's imported articles via `runBackfill(..., mode: "missing")`. | Does not clear study/progress data. |
-| `resendSignInHelp` | Audited stub until transactional email is configured. | Never exposes magic links or tokens. |
+| `resendSignInHelp` | Emails a member who has a password the same single-use, one-hour reset link as **Forgot password** (`requestPasswordReset`, through the account-mail outbox). A member without a password (Google or Microsoft only) gets nothing (`no_password`); when account email cannot be delivered nothing is sent (`email_not_configured`). The intent is audited with `delivered` only. | Never returns or logs the link or token. |
 
 Support tooling is for operator assistance, not for bypassing user data rules.
 Every route must still enforce `support.assist` / `members.manage` capability and
@@ -142,6 +146,6 @@ must source the acting operator from the session.
 
 ## Tests
 
-Relevant coverage lives in `tests/account.test.ts`, `tests/admin-members.test.ts`,
-`tests/admin-member-detail.test.ts`, `tests/auth-bootstrap.test.ts`, and route
+Relevant coverage lives in `apps/web/tests/account.test.ts`, `apps/web/tests/admin-members.test.ts`,
+`apps/web/tests/admin-member-detail.test.ts`, `apps/web/tests/auth-bootstrap.test.ts`, and route
 tests for admin/member APIs.

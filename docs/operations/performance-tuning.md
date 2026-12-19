@@ -1,7 +1,7 @@
 ---
 type: "runbook"
 status: "current"
-last_updated: "2026-07-19"
+last_updated: "2026-12-14"
 description: "Performance tuning guide for database query timing, PostgreSQL slow-query logging, pg_stat_statements, pooling, and listing/feed benchmark runs."
 ---
 
@@ -19,8 +19,8 @@ flowchart TD
 ```
 ## App-side database metrics
 
-ReadWise times Prisma operations in `src/lib/prisma.ts` by default and exports
-content-free metrics from `GET /api/admin/metrics`:
+ReadWise times Prisma operations in `apps/web/src/lib/database/prisma.ts` by default and exports
+content-free metrics from `GET /api/v1/admin/metrics`:
 
 | Metric | Meaning |
 | --- | --- |
@@ -84,8 +84,11 @@ version in staging.
 
 Common deployment levers:
 
-- Add `connection_limit=<n>` to the PostgreSQL connection URL when the platform
-  needs a hard Prisma pool cap.
+- Count connections per process: the PostgreSQL driver adapter
+  (`@prisma/adapter-pg`) uses a node-postgres pool with its default limit of
+  10 connections and ignores Prisma's `connection_limit` URL parameter, so the
+  total is about 10 × the number of web and worker processes. Cap it by
+  limiting processes or by putting PgBouncer in front of the database.
 - Run workers with a separate connection budget from web/API processes.
 - Keep migration jobs out of the request pool.
 
@@ -94,13 +97,13 @@ Common deployment levers:
 Use the guarded local benchmark for listing paths:
 
 ```bash
-npm run benchmark:listings -- --iterations 10 --limit 12 --cold
+npm run benchmark:listings -w @readwise/web -- --iterations 10 --limit 12 --cold
 ```
 
 Add a personalized feed run only with a non-sensitive test user id:
 
 ```bash
-npm run benchmark:listings -- --iterations 10 --user-id <test-user-id>
+npm run benchmark:listings -w @readwise/web -- --iterations 10 --user-id <test-user-id>
 ```
 
 The command refuses non-SQLite `DATABASE_URL` values unless

@@ -1,7 +1,7 @@
 ---
 type: "design"
 status: "current"
-last_updated: "2026-07-19"
+last_updated: "2026-12-14"
 description: "Documents article and sentence translation caches, AI prompt versions, chunking, access checks, and privacy boundaries. Captures current cache keys, full-article/sentence translation flows, fallbacks, route behavior, and metadata constraints."
 ---
 
@@ -25,12 +25,14 @@ flowchart TD
 
 | Area | Code | Purpose |
 | --- | --- | --- |
-| Full-article translation | `src/lib/translation.ts` | Article-level cache, chunked generation, language labels. |
-| Sentence translation | `src/lib/sentence-translation.ts` | Selection-level cache by normalized text hash. |
-| Supported languages | `src/lib/supported-languages.ts` | Language codes and display labels. |
-| AI lifecycle | `src/lib/ai/cache.ts` | Cache-first generation and no-cache fallback contract. |
-| Prompts | `src/lib/ai/prompts/translation.ts`, `src/lib/ai/prompts/sentence-translation.ts` | Prompt templates and versions. |
-| Routes | `src/app/api/reader/[id]/translate/route.ts`, `src/app/api/reader/[id]/translate-sentence/route.ts` | Auth, validation, request context, responses. |
+| Full-article translation | `apps/web/src/lib/translation/index.ts` | Article-level cache, chunked generation, language labels. |
+| Sentence translation | `apps/web/src/lib/translation/sentence-translation.ts` | Selection-level cache by normalized text hash. |
+| Supported languages | `packages/contracts/src/schemas/reader.ts` (`TRANSLATION_LANGUAGES`), re-exported by `apps/web/src/lib/translation/supported-languages.ts` | Language codes and display labels shared by the server, web, and mobile app. |
+| Web reader | `apps/web/src/components/reader/BilingualBody.tsx`, `apps/web/src/components/reader/SentenceTranslatePopover.tsx` | Bilingual view (each translated paragraph under its source paragraph) and the selection **Translate** popover. |
+| Mobile app | `apps/mobile/src/app/article/[id]/translation.tsx` | Whole-article translation screen. |
+| AI lifecycle | `apps/web/src/lib/ai/cache.ts` | Cache-first generation and no-cache fallback contract. |
+| Prompts | `apps/web/src/lib/ai/prompts/translation.ts`, `apps/web/src/lib/ai/prompts/sentence-translation.ts` | Prompt templates and versions. |
+| Routes | `apps/web/src/app/api/v1/articles/[id]/translation/route.ts`, `apps/web/src/app/api/v1/articles/[id]/sentence-translation/route.ts` | Auth, validation, request context, responses. |
 
 ## Full-article translations
 
@@ -46,6 +48,11 @@ On a cache miss:
 5. all chunks must succeed,
 6. the joined result is persisted with the current AI model name.
 
+The stored translation is plain text: chunk results joined with blank lines.
+Clients split it on blank lines to recover paragraphs (the web bilingual view
+aligns them with the source paragraphs; the mobile app renders them as escaped
+paragraphs).
+
 If any chunk fails or AI is unconfigured, the function returns a language-aware
 fallback message and writes nothing to the cache.
 
@@ -59,8 +66,8 @@ Rules:
 - text is normalized by trimming and collapsing whitespace,
 - maximum source length is `MAX_SENTENCE_CHARS = 1000`,
 - unsupported languages return a fallback result,
-- cache key is `(articleId, SHA-256(normalized text), targetLang)`,
-- source text is stored normalized for inspection/debugging,
+- cache key is `(articleId, SHA-256(normalized text), targetLang)`; only the
+  hash is stored, never the selected source text,
 - failed/unconfigured AI calls are not cached.
 
 Article existence and access are checked before the selection AI lifecycle runs.
@@ -92,7 +99,7 @@ The AI ledger stores feature/model/status/token metadata, not text.
 
 ## Tests
 
-Relevant tests include `tests/translation.test.ts`,
-`tests/sentence-translation.test.ts`, `tests/ai-chunking.test.ts`,
-`tests/prompts.test.ts`, and reader translation route tests.
+Relevant tests include `apps/web/tests/translation.test.ts`,
+`apps/web/tests/sentence-translation.test.ts`, `apps/web/tests/ai-chunking.test.ts`,
+`apps/web/tests/prompts.test.ts`, and reader translation route tests.
 

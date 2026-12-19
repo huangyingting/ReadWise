@@ -1,7 +1,7 @@
 ---
 type: "reference"
 status: "current"
-last_updated: "2026-07-19"
+last_updated: "2026-12-14"
 description: "Documents SQLite/PostgreSQL database setup, schema generation, migration workflows, local parity stack, and performance tuning entry points. Captures current Prisma schemas, DATABASE_URL/PRISMA_SCHEMA_PATH usage, migration tests, and data migration notes."
 ---
 
@@ -11,23 +11,24 @@ ReadWise uses the SQLite Prisma schema as the default local development
 database. The package exposes only two database commands for day-to-day work:
 
 ```bash
-npm run db:migrate
-npm run db:reset
+npm run db:migrate -w @readwise/web
+npm run db:reset -w @readwise/web
 ```
 
 - `db:migrate` applies the current baseline migration and regenerates the Prisma
   client.
 - `db:reset` drops and recreates the local SQLite database from the current
-  baseline. It is destructive; back up `prisma/dev.db` first if you need to keep
+  baseline. It is destructive; back up `apps/web/prisma/dev.db` first if you need to keep
   local data.
 
 The current local fixture is intentionally small: 10 articles with flat
 `.media/speech/<file>.mp3` audio files.
 
-Prisma 7 reads connection URLs from `prisma.config.ts` instead of the schema
-files. Keep `DATABASE_URL` and `PRISMA_SCHEMA_PATH` in sync: the default local
-SQLite path uses `file:./dev.db` plus `prisma/schema.prisma`; PostgreSQL
-workflows use the PostgreSQL URL plus `prisma/postgresql/schema.prisma`.
+Prisma 7 reads connection URLs from `apps/web/prisma.config.ts` instead of the schema
+files. Keep `DATABASE_URL` and `PRISMA_SCHEMA_PATH` in sync (both relative to
+`apps/web`): the default local SQLite setup uses `file:./dev.db` with
+`PRISMA_SCHEMA_PATH=prisma/schema.prisma`; PostgreSQL workflows use the
+PostgreSQL URL with `PRISMA_SCHEMA_PATH=prisma/postgresql/schema.prisma`.
 Production startup and `/api/ready` fail closed when the URL and schema point to
 different providers.
 
@@ -43,19 +44,19 @@ flowchart LR
 ```
 ## Migration and integration checks
 
-The PostgreSQL baseline lives in `prisma/postgresql/migrations/`. Run checks
+The PostgreSQL baseline lives in `apps/web/prisma/postgresql/migrations/`. Run checks
 against a disposable PostgreSQL database:
 
 ```bash
 export DATABASE_URL="postgresql://readwise:readwise-dev-password@localhost:55432/readwise?schema=public"
 export PRISMA_SCHEMA_PATH="prisma/postgresql/schema.prisma"
-npx prisma generate --schema prisma/postgresql/schema.prisma
-npx prisma migrate deploy --schema prisma/postgresql/schema.prisma
-npm run test:db
-npx prisma migrate status --schema prisma/postgresql/schema.prisma
+npm exec -w @readwise/web -- prisma generate --schema prisma/postgresql/schema.prisma
+npm exec -w @readwise/web -- prisma migrate deploy --schema prisma/postgresql/schema.prisma
+npm run test:db -w @readwise/web
+npm exec -w @readwise/web -- prisma migrate status --schema prisma/postgresql/schema.prisma
 ```
 
-The normal `npm test` suite remains mocked and DB-free; `npm run test:db` is the
+The normal `npm test` suite remains mocked and DB-free; `npm run test:db -w @readwise/web` is the
 real-engine coverage for migrations and representative constraints.
 
 Current PostgreSQL integration coverage applies the PostgreSQL baseline from
@@ -71,7 +72,7 @@ and listing/feed benchmark guidance, see
 ## Docker image with PostgreSQL schema
 
 Docker images are PostgreSQL-first by default. The build arg and runtime
-environment both default to `prisma/postgresql/schema.prisma`; keep the explicit
+environment both default to `apps/web/prisma/postgresql/schema.prisma`; keep the explicit
 values below in deployment manifests so the generated Prisma client, migration
 image, and startup validation agree:
 
@@ -79,7 +80,7 @@ image, and startup validation agree:
 docker build --target runner \
   --build-arg PRISMA_SCHEMA_PATH=prisma/postgresql/schema.prisma \
   -t readwise:postgres .
-docker build -f Dockerfile.ops -t readwise-ops:postgres .
+docker build -f infra/ops/Dockerfile -t readwise-ops:postgres .
 docker run --rm \
   -e DATABASE_URL="postgresql://<user>:<password>@<host>:5432/<database>?schema=public" \
   readwise-ops:postgres \
@@ -119,10 +120,10 @@ Recommended safe path for a one-time migration:
 
 1. Stop app and worker processes so SQLite is read-only during export.
 2. Back up the SQLite database file.
-3. Create an empty PostgreSQL database and apply `npx prisma migrate deploy --schema prisma/postgresql/schema.prisma`.
+3. Create an empty PostgreSQL database and apply `npm exec -w @readwise/web -- prisma migrate deploy --schema prisma/postgresql/schema.prisma`.
 4. Export SQLite tables in foreign-key order to CSV with the `sqlite3` CLI.
 5. Import those CSVs with `psql \copy`, preserving IDs and timestamps.
-6. Compare row counts table-by-table, then run `npm run test:db` against the
+6. Compare row counts table-by-table, then run `npm run test:db -w @readwise/web` against the
    migrated database.
 7. Start the app with the PostgreSQL `DATABASE_URL`,
    `PRISMA_SCHEMA_PATH=prisma/postgresql/schema.prisma`, and
@@ -140,7 +141,7 @@ secret stores.
 
 ## Follow-up to fully flip the primary datasource
 
-The default `prisma/schema.prisma` is still SQLite to avoid breaking current
+The default `apps/web/prisma/schema.prisma` is still SQLite to avoid breaking current
 local and CI workflows in the same PR that introduces PostgreSQL coverage. The
 remaining flip is to make the PostgreSQL schema the default, archive or replace
 the SQLite baseline, and require the PostgreSQL path in all deployment
@@ -155,24 +156,24 @@ workflow, and the checklist to follow for every model change.
 
 ### Parity contract
 
-`prisma/base.prisma` is the single source of truth. `npm run schema:generate`
+`apps/web/prisma/base.prisma` is the single source of truth. `npm run schema:generate -w @readwise/web`
 renders the committed generated schemas:
 
-- `prisma/schema.prisma` (SQLite)
-- `prisma/postgresql/schema.prisma` (PostgreSQL)
+- `apps/web/prisma/schema.prisma` (SQLite)
+- `apps/web/prisma/postgresql/schema.prisma` (PostgreSQL)
 
 The generated schemas must be **byte-identical** except for a single line in the
 `datasource db` block. The connection URL is intentionally not present in any
-schema; `prisma.config.ts` supplies `DATABASE_URL` to Prisma CLI commands.
+schema; `apps/web/prisma.config.ts` supplies `DATABASE_URL` to Prisma CLI commands.
 
 | File | datasource provider line |
 |------|--------------------------|
-| `prisma/schema.prisma` | `provider = "sqlite"` |
-| `prisma/postgresql/schema.prisma` | `provider = "postgresql"` |
+| `apps/web/prisma/schema.prisma` | `provider = "sqlite"` |
+| `apps/web/prisma/postgresql/schema.prisma` | `provider = "postgresql"` |
 
 Every other byte — models, enums, relations, indexes, comments, whitespace —
-must match exactly and must be generated from `prisma/base.prisma`. Drift is
-caught by `npm test` (via `tests/db-schema.test.ts`) and by the standalone
+must match exactly and must be generated from `apps/web/prisma/base.prisma`. Drift is
+caught by `npm test` (via `apps/web/tests/schema-governance.test.ts`) and by the standalone
 parity script (see below).
 
 ### Allowed differences
@@ -183,8 +184,8 @@ Only the following differences are permitted between the two schema files:
 |------|-------------|-----------------|
 | `datasource db.provider` | `"sqlite"` | `"postgresql"` |
 
-Differences in migration SQL (`prisma/migrations/*/migration.sql` vs
-`prisma/postgresql/migrations/*/migration.sql`) are expected and allowed:
+Differences in migration SQL (`apps/web/prisma/migrations/*/migration.sql` vs
+`apps/web/prisma/postgresql/migrations/*/migration.sql`) are expected and allowed:
 PostgreSQL emits `CREATE TYPE … AS ENUM` statements that SQLite omits, and uses
 PostgreSQL-specific DDL for indexes and constraints. The migration SQL is
 engine-generated; only the migration *directory names* (timestamps + slug) must
@@ -192,7 +193,7 @@ stay aligned between the two migration trees.
 
 If a future schema change requires a provider-specific Prisma feature (e.g.
 `@db.Text`, `@db.Uuid`, array types, or `directUrl`), record the divergence
-explicitly in this section and update `scripts/check-schema-parity.ts` to
+explicitly in this section and update `apps/web/scripts/check-schema-parity.ts` to
 account for it.
 
 ### Parity check script
@@ -200,13 +201,13 @@ account for it.
 Run the parity and schema validation checks manually or in CI:
 
 ```bash
-npm run schema:check-parity
-npm run schema:validate
+npm run schema:check-parity -w @readwise/web
+npm run schema:validate -w @readwise/web
 ```
 
-The script (`scripts/check-schema-parity.ts`) is deterministic and requires no
+The script (`apps/web/scripts/check-schema-parity.ts`) is deterministic and requires no
 database connection. It exits 0 when both generated schemas match
-`prisma/base.prisma` and both migration directory listings are in parity, and
+`apps/web/prisma/base.prisma` and both migration directory listings are in parity, and
 exits 1 with a diff when drift is detected. `schema:validate` runs
 `prisma validate` against both generated schemas with provider-appropriate
 placeholder URLs.
@@ -216,18 +217,18 @@ placeholder URLs.
 Follow this sequence every time you add, remove, or rename a model field,
 relation, index, enum value, or unique constraint:
 
-1. **Edit `prisma/base.prisma`** — make the intended change once.
-2. **Regenerate the provider schemas** — run `npm run schema:generate`.
-3. **Run the parity and schema checks** — `npm run schema:check-parity` and
-   `npm run schema:validate` must exit 0.
+1. **Edit `apps/web/prisma/base.prisma`** — make the intended change once.
+2. **Regenerate the provider schemas** — run `npm run schema:generate -w @readwise/web`.
+3. **Run the parity and schema checks** — `npm run schema:check-parity -w @readwise/web` and
+   `npm run schema:validate -w @readwise/web` must exit 0.
 4. **Generate the SQLite migration**:
    ```bash
-   npx prisma migrate dev --name <slug>
+   npm exec -w @readwise/web -- prisma migrate dev --name <slug>
    ```
 5. **Generate the PostgreSQL migration** (requires a running PostgreSQL
    instance; see §Migration and integration checks):
    ```bash
-   npx prisma migrate dev --schema prisma/postgresql/schema.prisma --name <slug>
+   npm exec -w @readwise/web -- prisma migrate dev --schema prisma/postgresql/schema.prisma --name <slug>
    ```
    The migration *directory name* (timestamp + slug) generated in step 4 and
    step 5 must match. If the timestamps differ, rename one directory so both
@@ -235,13 +236,13 @@ relation, index, enum value, or unique constraint:
 6. **Commit all schema artefacts together** — the base schema, both generated
    schema files, and both migration directories must land in the same commit:
    ```
-   prisma/base.prisma
-   prisma/schema.prisma
-   prisma/postgresql/schema.prisma
-   prisma/migrations/<timestamp>_<slug>/migration.sql
-   prisma/postgresql/migrations/<timestamp>_<slug>/migration.sql
+   apps/web/prisma/base.prisma
+   apps/web/prisma/schema.prisma
+   apps/web/prisma/postgresql/schema.prisma
+   apps/web/prisma/migrations/<timestamp>_<slug>/migration.sql
+   apps/web/prisma/postgresql/migrations/<timestamp>_<slug>/migration.sql
    ```
-7. **Run tests** — `npm test` (schema parity) and optionally `npm run test:db`
+7. **Run tests** — `npm test` (schema parity) and optionally `npm run test:db -w @readwise/web`
    (PostgreSQL integration) must pass.
 
 ### Schema-change checklist
@@ -251,10 +252,10 @@ For the full privacy, retention, and export guidance see
 [`docs/platform/schema-change-checklist.md`](./schema-change-checklist.md)
 and the [data-lifecycle matrix](../security/data-lifecycle-matrix.md).
 
-- [ ] **Parity** — `npm run schema:generate`, `npm run schema:check-parity`,
-  and `npm run schema:validate` exit 0.
+- [ ] **Parity** — `npm run schema:generate -w @readwise/web`, `npm run schema:check-parity -w @readwise/web`,
+  and `npm run schema:validate -w @readwise/web` exit 0.
 - [ ] **Migration committed** — new migration directories are present in both
-  `prisma/migrations/` and `prisma/postgresql/migrations/` with matching names.
+  `apps/web/prisma/migrations/` and `apps/web/prisma/postgresql/migrations/` with matching names.
 - [ ] **Cascades** — foreign-key `onDelete`/`onUpdate` behaviour is intentional.
   Hard-delete cascades that silently destroy audit or analytics rows are
   often wrong; prefer `Restrict` or `SetNull` with an explicit design decision.
@@ -272,7 +273,7 @@ and the [data-lifecycle matrix](../security/data-lifecycle-matrix.md).
   abstraction owns the lifecycle and whether deletion cascades to the storage
   layer.
 - [ ] **Seed / test data** — if new required fields or non-nullable relations are
-  added, update `scripts/seed.ts` and any test factories accordingly.  See
+  added, update `apps/web/scripts/seed.ts` and any test factories accordingly.  See
   [test data and fixture governance](./test-data-governance.md#3-schema-change-obligations)
   for the full checklist.
 - [ ] **Indexes** — every column used in `WHERE`, `ORDER BY`, or `@@unique`
@@ -287,7 +288,7 @@ The following files must not be committed as source-of-truth:
 
 | Path pattern | Reason |
 |---|---|
-| `prisma/dev.db`, `prisma/*.db` | Local development database; regenerated by `npm run db:reset` |
+| `apps/web/prisma/dev.db`, `apps/web/prisma/*.db` | Local development database; regenerated by `npm run db:reset -w @readwise/web` |
 | `*.db.bak`, `*.db-journal` | SQLite temporary and backup files |
 | `/backups/` | One-time data-export artefacts; treat as sensitive production data |
 
