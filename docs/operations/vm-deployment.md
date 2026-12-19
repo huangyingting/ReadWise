@@ -1,7 +1,7 @@
 ---
 type: "runbook"
 status: "current"
-last_updated: "2026-12-15"
+last_updated: "2026-12-19"
 description: "Deploys ReadWise to the WebStack VM through the pinned reusable GitHub Actions workflow, a minimal Alpine web image, a Compose worker service from a commit-matched worker image, a separate migration image, shared PostgreSQL, authenticated account email, and scheduled retention maintenance."
 ---
 
@@ -15,7 +15,7 @@ credentials or duplicate VM orchestration.
 ## Architecture
 
 ```text
-successful ReadWise CI on main
+successful ReadWise CI on main -> GitHub Release tag
   -> build ghcr.io/OWNER/readwise:{commit}-worker   (deploy-vm.yml)
   -> WebStack reusable workflow v1.0.0
   -> build ghcr.io/OWNER/readwise:{commit}
@@ -269,13 +269,15 @@ backfill:discovery-baseline -- --dry-run`.
 
 ## Deployment behavior
 
-`.github/workflows/deploy-vm.yml` runs after a successful `CI` push to `main`
-and supports manual deployment of an explicit ref. It delegates to the immutable
-WebStack release `v1.0.0` with:
+`.github/workflows/release.yml` runs after a `CI` push to `main` completes.
+It requires green **CI summary** and **E2E smoke (Playwright)**, creates a
+semantic GitHub Release, then calls `.github/workflows/deploy-vm.yml` with its
+tag. The deploy workflow also supports manual deployment of an explicit ref
+for rollback. It delegates to the immutable WebStack release `v1.0.0` with:
 
 - `deploy-webapp` mode;
 - first-run provisioning for `readwise.genisisiq.com:10005`;
-- the exact CI commit as the image tag;
+- the exact release commit as the image tag (the release tag resolves to it);
 - `infra/ops/Dockerfile` as the transient migration image;
 - the commit-matched `-worker` image built by the local `build-worker` job;
 - PostgreSQL schema validation and `prisma migrate deploy` before activation;

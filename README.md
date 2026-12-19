@@ -179,8 +179,10 @@ docker build -f infra/ops/Dockerfile -t readwise-ops:postgres .
 ```
 
 The web image serves `GET /api/health` (liveness) and `GET /api/ready`
-(readiness: configuration, database, migrations, and provider status). Pushes
-to `main` deploy through the VM workflow after CI passes; see
+(readiness: configuration, database, migrations, and provider status). Push
+to `dev` for integration, then promote `dev` to protected `main` through a pull
+request. A successful `main` CI creates a GitHub Release and deploys through
+the VM workflow; see
 [VM deployment](docs/operations/vm-deployment.md) and
 [release management](docs/operations/release-management.md).
 

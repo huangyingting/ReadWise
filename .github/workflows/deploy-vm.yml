@@ -1,10 +1,12 @@
 name: Deploy VM
 
 on:
-  workflow_run:
-    workflows: ["CI"]
-    types: [completed]
-    branches: [main]
+  workflow_call:
+    inputs:
+      ref:
+        description: Git ref to deploy (normally the published release tag)
+        required: true
+        type: string
   workflow_dispatch:
     inputs:
       ref:
@@ -23,16 +25,7 @@ jobs:
   # so the worker image must exist under the web image's tag before WebStack
   # deploys. Same commit, same tag: deploy and rollback move both together.
   build-worker:
-    if: >-
-      vars.VM_DEPLOY_ENABLED == 'true'
-      && (
-        github.event_name == 'workflow_dispatch'
-        || (
-          github.event.workflow_run.conclusion == 'success'
-          && github.event.workflow_run.event == 'push'
-          && github.event.workflow_run.head_repository.full_name == github.repository
-        )
-      )
+    if: vars.VM_DEPLOY_ENABLED == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -40,7 +33,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || inputs.ref }}
+          ref: ${{ inputs.ref }}
       - name: Determine worker image tag
         id: image
         env:
@@ -65,16 +58,7 @@ jobs:
 
   deploy:
     needs: build-worker
-    if: >-
-      vars.VM_DEPLOY_ENABLED == 'true'
-      && (
-        github.event_name == 'workflow_dispatch'
-        || (
-          github.event.workflow_run.conclusion == 'success'
-          && github.event.workflow_run.event == 'push'
-          && github.event.workflow_run.head_repository.full_name == github.repository
-        )
-      )
+    if: vars.VM_DEPLOY_ENABLED == 'true'
     uses: huangyingting/webstack/.github/workflows/webstack-deploy.yml@v1.0.0
     with:
       mode: deploy-webapp
@@ -82,7 +66,7 @@ jobs:
       app_domain: readwise.genisisiq.com
       container_port: 3000
       host_port: 10005
-      ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || inputs.ref }}
+      ref: ${{ inputs.ref }}
       operations_dockerfile: infra/ops/Dockerfile
       operations_command: node scripts/validate-database-schema-config.mjs && node node_modules/prisma/build/index.js migrate deploy --schema prisma/postgresql/schema.prisma
       release_env_var: APP_VERSION
