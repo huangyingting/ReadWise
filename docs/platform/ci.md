@@ -109,7 +109,10 @@ later if more maintainers are available.
 
 `dev` is the integration branch and allows direct development pushes. Dependabot
 targets `dev` for npm and GitHub Actions updates; merge those PRs there after
-their checks pass, then promote `dev` to `main` with a squash PR. The release
+their checks pass, then promote `dev` to `main` with a squash PR. GitHub opens
+Dependabot security updates against the default branch, so
+`.github/workflows/dependabot-dev.yml` retargets those PRs to `dev` as well.
+The release
 workflow waits for **CI summary** and **E2E smoke (Playwright)** from the
 post-merge `main` push. The mobile iOS Simulator build remains post-merge and
 does not gate release creation; it runs on `dev` pushes, nightly, and manual
@@ -118,7 +121,9 @@ dispatch, not on `main` pushes.
 After a squash merge, `.github/workflows/sync-dev.yml` merges `main` back into
 `dev` so the integration branch stays up to date for the next promotion. If
 developers changed the same files on `dev` meanwhile, resolve that sync conflict
-manually; the workflow never force-pushes.
+manually; the workflow never force-pushes. It retries concurrent `dev` updates
+and explicitly dispatches CI after a successful sync, because pushes made with
+the default `GITHUB_TOKEN` do not start workflows themselves.
 
 The versioned GitHub protection payload is
 `.github/branch-protection.json`. An administrator can apply it with:

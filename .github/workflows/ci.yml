@@ -5,6 +5,7 @@ on:
     branches: [main, dev]
   pull_request:
     branches: [main, dev]
+    types: [opened, synchronize, reopened, edited]
   # Nightly full run (fast checks + unit + build + db/coverage + E2E + UI audit) for release-readiness.
   schedule:
     - cron: "0 6 * * *"

@@ -37,6 +37,12 @@ current commit is considered and the safe default is patch. The existing
 build runs on `dev` pushes, nightly, and manual dispatch, not on `main` pushes,
 so it cannot delay release creation.
 
+The release rechecks `main` immediately before publishing and again after the
+worker image build, before deployment; a superseded commit is skipped. The
+reusable deploy workflow receives the required repository secrets explicitly.
+If `VM_APP_ENV` also exists as an environment secret, keep it synchronized
+with the repository-level value used by the release caller.
+
 After a squash merge, `.github/workflows/sync-dev.yml` merges `main` back into
 `dev` automatically so the next promotion starts from an up-to-date branch. It
 never force-pushes; resolve conflicts manually if development continued on

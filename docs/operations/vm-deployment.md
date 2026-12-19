@@ -73,8 +73,10 @@ WebStack:
 | `AZURE_VM_NAME` | WebStack VM name |
 | `VM_APP_NAME` | `readwise` |
 
-Store application settings in the `VM_APP_ENV` environment secret. A minimal
-production configuration is:
+Store application settings in the `VM_APP_ENV` secret. The automatic release
+caller passes the repository-level secret explicitly; if a production
+environment copy also exists, keep it synchronized. A minimal production
+configuration is:
 
 ```dotenv
 NEXTAUTH_SECRET=<generated-high-entropy-secret>
