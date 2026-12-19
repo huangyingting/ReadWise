@@ -62,13 +62,14 @@ jobs:
           fi
           current="$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq '.object.sha')"
           if [ "$sha" != "$current" ]; then
-            echo "Refusing to release a superseded main commit." >&2
-            exit 1
+            echo "Superseded main commit; release will be handled by the newer push."
+            exit 0
           fi
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
           echo "run=$run" >> "$GITHUB_OUTPUT"
 
       - name: Require release gates
+        if: steps.resolve.outputs.run != ''
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -85,17 +86,20 @@ jobs:
           done
 
       - name: Checkout release commit and tags
+        if: steps.resolve.outputs.run != ''
         uses: actions/checkout@v7
         with:
           ref: ${{ steps.resolve.outputs.sha }}
           fetch-depth: 0
 
       - name: Set up Node.js 24
+        if: steps.resolve.outputs.run != ''
         uses: actions/setup-node@v7
         with:
           node-version: "24"
 
       - name: Compute semantic release tag
+        if: steps.resolve.outputs.run != ''
         id: version
         env:
           SHA: ${{ steps.resolve.outputs.sha }}
@@ -105,6 +109,7 @@ jobs:
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
       - name: Create GitHub release
+        if: steps.resolve.outputs.run != ''
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -128,6 +133,7 @@ jobs:
 
   deploy:
     needs: release
+    if: needs.release.outputs.tag != ''
     uses: ./.github/workflows/deploy-vm.yml
     with:
       ref: ${{ needs.release.outputs.tag }}

@@ -35,7 +35,7 @@ flowchart TD
 | **Supply-chain hygiene** | Lockfile integrity + fail-closed production/full dependency audit | `npm ci --ignore-scripts && npm run audit:dependencies` |
 | **Dependency review** | New-dep vulnerability scan (PRs only; blocks on HIGH/CRITICAL) | — (GitHub Advisory DB) |
 | **Mobile app** | Typecheck, lint, Jest, `expo-doctor`, Android and iOS `expo export` bundles, and the mobile production dependency audit (HIGH+) | See [Mobile app gate](#mobile-app-gate) |
-| **Mobile iOS build** | On macOS: `expo prebuild`, `pod install`, unsigned Release `xcodebuild` for the iOS Simulator; uploads `readwise-ios-simulator` (push to main/dev, nightly, manual; not a PR gate) | See [Mobile app gate](#mobile-app-gate) |
+| **Mobile iOS build** | On macOS: `expo prebuild`, `pod install`, unsigned Release `xcodebuild` for the iOS Simulator; uploads `readwise-ios-simulator` (push to dev, nightly, manual; not a PR or main-release gate) | See [Mobile app gate](#mobile-app-gate) |
 | **E2E smoke (Playwright)** | Small browser smoke slice (`apps/web/e2e/smoke.spec.ts`) | `npm run test:e2e:smoke -w @readwise/web` |
 | **Full UI audit (Playwright)** | 560-case audit, sharded in CI when enabled | `npm run test:e2e:ui-audit:full -w @readwise/web -- --shard=1/4` |
 | **CI summary** | Pass/fail digest in the run summary | — |
@@ -112,7 +112,13 @@ targets `dev` for npm and GitHub Actions updates; merge those PRs there after
 their checks pass, then promote `dev` to `main` with a squash PR. The release
 workflow waits for **CI summary** and **E2E smoke (Playwright)** from the
 post-merge `main` push. The mobile iOS Simulator build remains post-merge and
-does not gate release creation.
+does not gate release creation; it runs on `dev` pushes, nightly, and manual
+dispatch, not on `main` pushes.
+
+After a squash merge, `.github/workflows/sync-dev.yml` merges `main` back into
+`dev` so the integration branch stays up to date for the next promotion. If
+developers changed the same files on `dev` meanwhile, resolve that sync conflict
+manually; the workflow never force-pushes.
 
 The versioned GitHub protection payload is
 `.github/branch-protection.json`. An administrator can apply it with:

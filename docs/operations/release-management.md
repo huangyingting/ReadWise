@@ -33,7 +33,14 @@ the same commit; if the previous tag is outside `main` ancestry, only the
 current commit is considered and the safe default is patch. The existing
 `v0.1.0` tag is the baseline. Preview the next tag with
 `npm run release:version`. To retry a completed main-push CI run, dispatch
-`Release` with its exact commit SHA; it is idempotent.
+`Release` with its exact commit SHA; it is idempotent. The mobile iOS Simulator
+build runs on `dev` pushes, nightly, and manual dispatch, not on `main` pushes,
+so it cannot delay release creation.
+
+After a squash merge, `.github/workflows/sync-dev.yml` merges `main` back into
+`dev` automatically so the next promotion starts from an up-to-date branch. It
+never force-pushes; resolve conflicts manually if development continued on
+`dev` during the promotion.
 
 ## Release workflow
 
@@ -86,7 +93,8 @@ rm -rf apps/web/.next
 npm run build
 ```
 
-All four required CI jobs must be green before proceeding:
+All required CI jobs must be green before proceeding; **CI summary** is the
+protected branch check:
 
 | Gate | CI job name | Required |
 | --- | --- | :-: |
@@ -94,7 +102,11 @@ All four required CI jobs must be green before proceeding:
 | Unit tests | `unit-tests` | ✅ |
 | Production build | `build` | ✅ |
 | PostgreSQL migrate + integration | `db-integration` | ✅ |
-| E2E smoke (Playwright) | `e2e-smoke` | post-merge |
+| PostgreSQL container builds | `container-builds` | ✅ |
+| Supply-chain hygiene | `supply-chain` | ✅ |
+| Mobile typecheck, lint, tests and bundles | `mobile` | ✅ |
+| Dependency review (PRs only) | `dependency-review` | ✅ |
+| E2E smoke (Playwright) | `e2e-smoke` | post-merge release gate |
 
 E2E smoke runs automatically after merge to `main` and nightly; it is not a PR
 gate. Verify the most recent nightly or post-merge E2E run is green before
