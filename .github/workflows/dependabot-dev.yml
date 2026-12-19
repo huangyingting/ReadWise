@@ -1,0 +1,38 @@
+name: Route Dependabot security updates
+
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize]
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: Existing Dependabot PR to retarget to dev
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  route:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.pull_request.user.login == 'dependabot[bot]' &&
+       github.event.pull_request.base.ref == 'main')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Retarget Dependabot security PRs to dev
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ inputs.pr_number || github.event.pull_request.number }}
+        run: |
+          set -Eeuo pipefail
+          author="$(gh pr view "$PR_NUMBER" --json author --jq '.author.login')"
+          base="$(gh pr view "$PR_NUMBER" --json baseRefName --jq '.baseRefName')"
+          if [ "$author" != "dependabot[bot]" ] || [ "$base" != "main" ]; then
+            echo "Not a Dependabot PR targeting main; no change."
+            exit 0
+          fi
+          gh pr edit "$PR_NUMBER" --base dev

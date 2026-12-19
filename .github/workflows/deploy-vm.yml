@@ -7,6 +7,21 @@ on:
         description: Git ref to deploy (normally the published release tag)
         required: true
         type: string
+      expected_sha:
+        description: Main commit that must still be current for automatic release deployment
+        required: false
+        type: string
+    secrets:
+      VM_APP_ENV:
+        required: true
+      VM_AI_AUTH_ENV:
+        required: false
+      ACCOUNT_MAIL_WORKER_SECRET:
+        required: false
+      RETENTION_WORKER_SECRET:
+        required: false
+      OPS_HEALTH_SECRET:
+        required: false
   workflow_dispatch:
     inputs:
       ref:
@@ -56,9 +71,36 @@ jobs:
           cache-from: type=gha,scope=worker
           cache-to: type=gha,mode=max,scope=worker
 
-  deploy:
+  verify-current:
     needs: build-worker
     if: vars.VM_DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    outputs:
+      current: ${{ steps.current.outputs.current }}
+    steps:
+      - name: Verify automatic release is still current
+        id: current
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+        run: |
+          set -Eeuo pipefail
+          if [ -z "$EXPECTED_SHA" ]; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          current="$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq '.object.sha')"
+          if [ "$current" != "$EXPECTED_SHA" ]; then
+            echo "Main advanced; skipping deployment of superseded release."
+            echo "current=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "current=true" >> "$GITHUB_OUTPUT"
+
+  deploy:
+    needs: [build-worker, verify-current]
+    if: vars.VM_DEPLOY_ENABLED == 'true' && needs.verify-current.outputs.current == 'true'
     uses: huangyingting/webstack/.github/workflows/webstack-deploy.yml@v1.0.0
     with:
       mode: deploy-webapp

@@ -6,6 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
+  actions: write
   contents: write
 
 concurrency:
@@ -23,14 +24,32 @@ jobs:
           fetch-depth: 0
 
       - name: Merge main into dev
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           set -Eeuo pipefail
-          git fetch origin main
-          if git merge-base --is-ancestor origin/main HEAD; then
-            echo "dev already contains main."
-            exit 0
-          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git merge --no-ff origin/main -m "chore: sync main into dev"
-          git push origin HEAD:dev
+          for attempt in 1 2 3; do
+            git fetch origin dev main
+            git switch --detach origin/dev
+            if git merge-base --is-ancestor origin/main HEAD; then
+              echo "dev already contains main."
+              exit 0
+            fi
+            if ! git merge --no-ff origin/main -m "chore: sync main into dev"; then
+              git merge --abort
+              echo "dev and main conflict; resolve manually." >&2
+              exit 1
+            fi
+            if git push origin HEAD:refs/heads/dev; then
+              gh workflow run ci.yml --ref dev
+              exit 0
+            fi
+            if [ "$attempt" = "3" ]; then
+              echo "dev kept moving; rerun synchronization after it settles." >&2
+              exit 1
+            fi
+            echo "dev changed concurrently; retrying from its latest tip."
+          done
