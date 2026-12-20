@@ -183,8 +183,8 @@ transaction as the matching token hash. Recipient, subject, body, and secret
 link never appear in plaintext outbox columns, logs, audit metadata, workflow
 inputs, or artifacts.
 
-The private `vibewatch/sendmail` repository polls the authenticated broker every
-five minutes. Claims atomically move a row from `pending` to `sending` and carry
+The private `vibewatch/sendmail` queue worker, a container on the WebStack VM,
+polls the authenticated broker about every 30 seconds. Claims atomically move a row from `pending` to `sending` and carry
 a random fencing token. Before returning a message, ReadWise confirms the
 invitation, pending registration, or password-reset hash is still current and
 unexpired. Rotation, revocation, consumption, or expiry therefore invalidates
