@@ -110,8 +110,13 @@ secret. See
 [`provider-operations.md`](./provider-operations.md#entra-identity-for-ai-services).
 
 Account email is queued transactionally in PostgreSQL and delivered by the
-private `vibewatch/sendmail` GitHub Actions repository. The WebStack VM does not
-open SMTP connections or hold the shared DKIM private key.
+`sendmail-worker` container that the private `vibewatch/sendmail` repository
+builds and deploys on the WebStack VM. The worker polls the ReadWise and
+UniLink brokers about every 30 seconds and sends from the VM's static IP
+(20.205.158.10), which the `genisisiq.com` SPF record authorizes, with reverse
+DNS and HELO `mail.genisisiq.com`. The ReadWise containers never open SMTP
+connections or hold the shared DKIM private key; only the worker container can
+read it. Check it with `docker logs sendmail-worker` on the VM.
 
 Email/password is the primary account-creation path. In `invitation-only` mode,
 an administrator creates a time-bounded email invitation at
@@ -154,7 +159,7 @@ private sender repository secret `READWISE_QUEUE_SECRET`. The deployment
 workflow injects it into the web container; the manual
 `account-mail-tick.yml` check uses the same repository secret.
 
-In `vibewatch/sendmail`, configure:
+In `vibewatch/sendmail`, configure (read by its worker deployment):
 
 ```text
 READWISE_QUEUE_ENABLED=true
