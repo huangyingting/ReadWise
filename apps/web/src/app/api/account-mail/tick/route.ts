@@ -65,6 +65,8 @@ export const POST = createPublicHandler({}, async ({ req }) => {
             body,
           }),
         ),
+        // The worker may acknowledge temporary refusals as "deferred"; they are retried later.
+        supportsDeferred: true,
       },
       { headers: NO_STORE_HEADERS },
     );
@@ -81,7 +83,8 @@ export const POST = createPublicHandler({}, async ({ req }) => {
     !("status" in input) ||
     (input.status !== "sent" &&
       input.status !== "failed" &&
-      input.status !== "unconfirmed")
+      input.status !== "unconfirmed" &&
+      input.status !== "deferred")
   ) {
     throw new ApiError(400, "Invalid account mail acknowledgement.");
   }
