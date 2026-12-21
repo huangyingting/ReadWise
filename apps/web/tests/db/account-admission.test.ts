@@ -25,6 +25,7 @@ import { hashOpaqueToken } from "@/lib/account-admission/tokens";
 import {
   acknowledgeAccountMail,
   claimAccountMail,
+  claimableAt,
 } from "@/lib/account-admission/account-mail-outbox";
 
 import { enabled } from "./support/db-config";
@@ -251,6 +252,63 @@ test("Account email outbox claims only the active rotated link and fences acknow
     ["failed", "sent"],
   );
   assert.equal(finalRows.every((row) => row.payload === ""), true);
+});
+
+test("Account email outbox retries temporarily refused mail and stops at the attempt limit", { skip: !enabled }, async () => {
+  const invitedById = await createAdmin();
+  const email = `${id("mail_deferred")}@example.invalid`;
+  const created = await createAccountInvitation({ email, invitedById });
+  const claimFor = async () =>
+    (await claimAccountMail()).find((message) => message.to === email);
+
+  const first = await claimFor();
+  assert.ok(first);
+  assert.equal(
+    await acknowledgeAccountMail(first.id, first.claimToken, "deferred"),
+    true,
+  );
+  const deferred = await prisma.accountEmailOutbox.findUniqueOrThrow({
+    where: { id: first.id },
+  });
+  assert.equal(deferred.status, "pending");
+  assert.equal(deferred.attempts, 1);
+  assert.notEqual(deferred.payload, "");
+  const wait = deferred.nextAttemptAt!.getTime() - Date.now();
+  assert.ok(wait > 4 * 60_000 && wait <= 5 * 60_000);
+  assert.equal(await claimFor(), undefined, "not offered again before it is due");
+  assert.equal(
+    await prisma.accountEmailOutbox.count({
+      where: { id: first.id, ...claimableAt(new Date(Date.now() + 6 * 60_000)) },
+    }),
+    1,
+  );
+
+  await prisma.accountEmailOutbox.update({
+    where: { id: first.id },
+    data: { nextAttemptAt: new Date(Date.now() - 1000) },
+  });
+  const second = await claimFor();
+  assert.ok(second);
+  assert.match(second.body, new RegExp(created.token));
+  assert.equal(
+    await acknowledgeAccountMail(first.id, first.claimToken, "sent"),
+    false,
+    "the earlier claim is fenced",
+  );
+
+  await prisma.accountEmailOutbox.update({
+    where: { id: first.id },
+    data: { attempts: 6 },
+  });
+  assert.equal(
+    await acknowledgeAccountMail(second.id, second.claimToken, "deferred"),
+    true,
+  );
+  const exhausted = await prisma.accountEmailOutbox.findUniqueOrThrow({
+    where: { id: first.id },
+  });
+  assert.equal(exhausted.status, "failed");
+  assert.equal(exhausted.payload, "");
 });
 
 test("Public Account Admission verifies email before creating the User", { skip: !enabled }, async () => {

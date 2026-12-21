@@ -149,6 +149,7 @@ test("account mail endpoint claims private payloads and strips validation metada
         body: "Private link",
       },
     ],
+    supportsDeferred: true,
   });
 });
 
@@ -173,6 +174,17 @@ test("account mail acknowledgement is fenced by the active claim token", async (
     status: "sent",
   });
   assert.deepEqual(await response.json(), { acknowledged: true });
+
+  const deferred = await postAccountMail({
+    secret: workerSecret,
+    body: { ...body, status: "deferred" },
+  });
+  assert.equal(deferred.status, 200);
+  assert.deepEqual(acknowledgement, {
+    id: "mail-1",
+    claimToken: "b".repeat(64),
+    status: "deferred",
+  });
 
   acknowledgeResult = false;
   assert.equal(

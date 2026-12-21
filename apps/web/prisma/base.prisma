@@ -544,6 +544,9 @@ model AccountEmailOutbox {
   sentAt        DateTime?
   expiresAt     DateTime
   createdAt     DateTime @default(now())
+  /// Claims so far; a temporary refusal returns the message to pending until nextAttemptAt.
+  attempts      Int      @default(0)
+  nextAttemptAt DateTime?
   invitationId  String?
 
   invitation AccountInvitation? @relation(fields: [invitationId], references: [id], onDelete: SetNull)
