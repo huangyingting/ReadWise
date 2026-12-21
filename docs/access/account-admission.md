@@ -183,16 +183,22 @@ transaction as the matching token hash. Recipient, subject, body, and secret
 link never appear in plaintext outbox columns, logs, audit metadata, workflow
 inputs, or artifacts.
 
-The private `vibewatch/sendmail` repository polls the authenticated broker every
-five minutes. Claims atomically move a row from `pending` to `sending` and carry
-a random fencing token. Before returning a message, ReadWise confirms the
+The `vibewatch/sendmail` worker on the webstack VM polls the authenticated
+broker about every 30 seconds. Claims atomically move a row from `pending` to
+`sending`, count the attempt, and carry a random fencing token. Before returning a message, ReadWise confirms the
 invitation, pending registration, or password-reset hash is still current and
 unexpired. Rotation, revocation, consumption, or expiry therefore invalidates
 stale queued links.
 
 The worker terminally acknowledges `sent`, `failed`, or `unconfirmed`. A lost
 or ambiguous SMTP acknowledgement is never retried automatically, and an
-abandoned 15-minute claim becomes `unconfirmed`. Every terminal transition
+abandoned 15-minute claim becomes `unconfirmed`. Because the claim response
+advertises `supportsDeferred`, the worker acknowledges a temporary refusal by the
+recipient's server (greylisting, a 4xx reply, an unreachable MX) as `deferred`:
+nothing was delivered, so the row returns to `pending` with its payload and
+`nextAttemptAt` set 5, 15, 30 or 60 minutes ahead, then every 2 hours, and its
+link is re-checked at the next claim. After six attempts, or when the retry would
+fall after the link's expiry, it becomes `failed`. Every terminal transition
 clears the encrypted payload. Invitation create/rotate still preserves the
 one-time copy-link fallback for administrators.
 

@@ -11,6 +11,24 @@ import { accountMailWorkflowConfig } from "@/lib/runtime-config/account-admissio
 const CLAIM_LIMIT = 10;
 const CLAIM_TIMEOUT_MS = 15 * 60 * 1000;
 const TERMINAL_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
+/**
+ * Waits before offering a temporarily refused message again (5, 15, 30, 60 minutes, then
+ * every 2 hours); after MAX_DELIVERY_ATTEMPTS claims, or once the link would expire first,
+ * the message fails.
+ */
+const DEFERRAL_DELAYS_MS = [5, 15, 30, 60, 120].map((minutes) => minutes * 60 * 1000);
+const MAX_DELIVERY_ATTEMPTS = 6;
+
+export type AccountMailOutcome = "sent" | "failed" | "unconfirmed" | "deferred";
+
+/** Pending messages that may be claimed at `now`: unexpired and not waiting after a deferral. */
+export function claimableAt(now: Date): Prisma.AccountEmailOutboxWhereInput {
+  return {
+    status: "pending",
+    expiresAt: { gt: now },
+    OR: [{ nextAttemptAt: null }, { nextAttemptAt: { lte: now } }],
+  };
+}
 
 type AccountMailBase = {
   to: string;
@@ -224,10 +242,7 @@ export async function claimAccountMail(
   });
 
   const candidates = await prisma.accountEmailOutbox.findMany({
-    where: {
-      status: "pending",
-      expiresAt: { gt: now },
-    },
+    where: claimableAt(now),
     orderBy: { createdAt: "asc" },
     take: CLAIM_LIMIT,
     select: { id: true },
@@ -237,15 +252,12 @@ export async function claimAccountMail(
   for (const candidate of candidates) {
     const claimToken = randomBytes(32).toString("hex");
     const updated = await prisma.accountEmailOutbox.updateMany({
-      where: {
-        id: candidate.id,
-        status: "pending",
-        expiresAt: { gt: now },
-      },
+      where: { id: candidate.id, ...claimableAt(now) },
       data: {
         status: "sending",
         claimToken,
         lastAttemptAt: now,
+        attempts: { increment: 1 },
       },
     });
     if (updated.count !== 1) continue;
@@ -277,11 +289,17 @@ export async function claimAccountMail(
   return claimed;
 }
 
+/**
+ * Records the worker's outcome for a claimed message. `deferred` means the recipient's server
+ * refused it temporarily and nothing was delivered, so the message is offered again later;
+ * the link is re-checked at that claim.
+ */
 export async function acknowledgeAccountMail(
   id: string,
   claimToken: string,
-  status: "sent" | "failed" | "unconfirmed",
+  status: AccountMailOutcome,
 ): Promise<boolean> {
+  if (status === "deferred") return deferAccountMail(id, claimToken);
   const result = await prisma.accountEmailOutbox.updateMany({
     where: { id, claimToken, status: "sending" },
     data: {
@@ -294,6 +312,44 @@ export async function acknowledgeAccountMail(
           ? null
           : "Recipient delivery failed or could not be confirmed.",
     },
+  });
+  return result.count === 1;
+}
+
+async function deferAccountMail(
+  id: string,
+  claimToken: string,
+): Promise<boolean> {
+  const row = await prisma.accountEmailOutbox.findFirst({
+    where: { id, claimToken, status: "sending" },
+    select: { attempts: true, expiresAt: true },
+  });
+  if (!row) return false;
+  const delay =
+    DEFERRAL_DELAYS_MS[
+      Math.min(Math.max(row.attempts, 1), DEFERRAL_DELAYS_MS.length) - 1
+    ];
+  const nextAttemptAt = new Date(Date.now() + delay);
+  const retry =
+    row.attempts < MAX_DELIVERY_ATTEMPTS && nextAttemptAt < row.expiresAt;
+  const result = await prisma.accountEmailOutbox.updateMany({
+    where: { id, claimToken, status: "sending" },
+    data: retry
+      ? {
+          status: "pending",
+          claimToken: null,
+          nextAttemptAt,
+          lastError:
+            "The recipient's mail server temporarily refused delivery; retrying automatically.",
+        }
+      : {
+          status: "failed",
+          payload: "",
+          claimToken: null,
+          nextAttemptAt: null,
+          lastError:
+            "The recipient's mail server kept refusing delivery temporarily.",
+        },
   });
   return result.count === 1;
 }
